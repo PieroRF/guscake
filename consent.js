@@ -132,7 +132,7 @@
         '<p class="cookie-modal-eyebrow">Privacidad</p>' +
         '<h2 class="cookie-modal-title" id="cookieModalTitle">Configuración de cookies</h2>' +
         '<p class="cookie-modal-text">Elige qué permites. Puedes volver a este panel desde el enlace ' +
-        '“Política de cookies” al pie de cada página.</p>' +
+        '“Política de privacidad” al pie de cada página (sección de derechos).</p>' +
         '<div class="cookie-option">' +
           '<div><p class="cookie-option-name">Necesarias</p>' +
           '<p class="cookie-option-desc">Recuerdan tu elección de cookies y evitan repetir avisos durante tu visita. ' +
