@@ -20,8 +20,8 @@
       const luces = document.createElement("div");
       luces.className = "navidad-luces";
       luces.setAttribute("aria-hidden", "true");
-      luces.innerHTML = "<span></span>".repeat(36);
       topbar.appendChild(luces);
+      guirnalda(luces);
     }
 
     // ---------- Gorro navideño sobre el logo ----------
@@ -107,11 +107,75 @@
     if (!reduceMotion) nieve();
   }
 
+  // ---------- Guirnalda de luces bajo la barra superior ----------
+  // Un cable que cuelga en ondas (curvas) a lo ancho de la página, con
+  // ampolletas de colores clásicas colgando de él, inclinadas según la curva.
+  // Las luces van cambiando de juego cada pocos segundos: una ola que recorre
+  // la guirnalda, un alternado par/impar y un titileo suave. Se redibuja si
+  // cambia el ancho de la ventana.
+  function guirnalda(luces) {
+    const COLORES = ["rojo", "oro", "verde", "azul", "calido"];
+    const SAG = 9;                       // cuánto cuelga cada onda (px)
+    let anchoPrevio = 0;
+
+    function dibujar() {
+      const w = luces.clientWidth;
+      if (!w || w === anchoPrevio) return;
+      anchoPrevio = w;
+      const tramo = w < 700 ? 92 : 118;  // ancho de cada onda
+      const n = Math.max(3, Math.round(w / tramo));
+      const lw = w / n;
+      let d = "", html = "", k = 0;
+      for (let i = 0; i < n; i++) {
+        const x0 = i * lw, x1 = x0 + lw;
+        d += `M${x0.toFixed(1)} 1 Q${(x0 + lw / 2).toFixed(1)} ${1 + SAG * 2} ${x1.toFixed(1)} 1 `;
+        // tres ampolletas por onda, sobre la curva
+        [0.22, 0.5, 0.78].forEach((t) => {
+          const x = x0 + lw * t;
+          const y = 1 + SAG * 4 * t * (1 - t);
+          const ang = Math.atan(SAG * 4 * (1 - 2 * t) / lw) * 180 / Math.PI;
+          const c = COLORES[k % COLORES.length];
+          html += `<span class="foco foco--${c}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px;` +
+            `--i:${k};--r:${ang.toFixed(1)}deg;--tw:${(1.6 + ((k * 37) % 20) / 10).toFixed(1)}s;` +
+            `--tw-d:-${((k * 53) % 30) / 10}s"></span>`;
+          k++;
+        });
+      }
+      luces.innerHTML =
+        `<svg class="navidad-cable" width="${w}" height="${SAG * 2 + 4}" viewBox="0 0 ${w} ${SAG * 2 + 4}">` +
+        `<path d="${d}"/></svg>` + html;
+      luces.style.setProperty("--total", k);
+    }
+
+    dibujar();
+    if ("ResizeObserver" in window) new ResizeObserver(dibujar).observe(luces);
+    else window.addEventListener("resize", dibujar);
+
+    // Cambio de juego de luces (no se activa con animaciones reducidas)
+    if (reduceMotion) return;
+    const JUEGOS = ["juego-ola", "juego-alterna", "juego-titila"];
+    let j = 0;
+    luces.classList.add(JUEGOS[0]);
+    setInterval(() => {
+      luces.classList.remove(JUEGOS[j]);
+      j = (j + 1) % JUEGOS.length;
+      luces.classList.add(JUEGOS[j]);
+    }, 7000);
+  }
+
   // ---------- Nieve cayendo (canvas, no bloquea clics) ----------
-  // Tres tipos de copo: puntos suaves, cristales de 6 puntas y cristales
-  // ramificados. Cada copo tiene una "profundidad" (z): los lejanos son
-  // pequeños, difusos y lentos; los cercanos, grandes, nítidos y rápidos.
-  // Un viento suave con ráfagas los empuja a todos, más a los cercanos.
+  // Cinco tipos de copo: puntos suaves, cristales de 6 puntas, cristales
+  // ramificados, estrellas de placa y hexágonos. Cada copo tiene una
+  // "profundidad" (z): los lejanos son pequeños, difusos y lentos; los
+  // cercanos, grandes, nítidos y rápidos. Además:
+  // - los cristales giran y dan vueltas en 3D (se angostan y ensanchan) y
+  //   destellan un instante cuando "les da la luz";
+  // - el vaivén combina dos ondas, así no se ven todos iguales;
+  // - un viento suave con ráfagas los empuja (y en las ráfagas caen más lento);
+  // - unos pocos copos grandes y desenfocados pasan en primer plano;
+  // - al hacer scroll, los copos cercanos se desplazan más que los lejanos
+  //   (sensación de profundidad);
+  // - el ratón aparta suavemente los copos cercanos.
   // Los dibujos se pre-renderizan una sola vez (sprites) para que sea liviano.
   function nieve() {
     const canvas = document.createElement("canvas");
@@ -120,19 +184,22 @@
     document.body.appendChild(canvas);
     const ctx = canvas.getContext("2d");
     let w = 0, h = 0, copos = [], dpr = 1, anim = null, last = 0, tiempo = 0;
+    let scrollPrev = window.scrollY;
     const raton = { x: -9999, y: -9999 };
 
     // --- Sprites ---
     const SPR = 64; // tamaño del sprite en px (se escala al dibujar)
-    function sprite(dibujar, desenfoque) {
+    function sprite(dibujar, desenfoque, sombra = true) {
       const c = document.createElement("canvas");
       c.width = c.height = SPR;
       const g = c.getContext("2d");
       g.translate(SPR / 2, SPR / 2);
       if (desenfoque) g.filter = `blur(${desenfoque}px)`;
-      // contorno azulado muy suave: los copos se ven también sobre fondos crema
-      g.shadowColor = "rgba(70, 95, 140, 0.55)";
-      g.shadowBlur = 4;
+      if (sombra) {
+        // contorno azulado muy suave: los copos se ven también sobre fondos crema
+        g.shadowColor = "rgba(70, 95, 140, 0.55)";
+        g.shadowBlur = 4;
+      }
       dibujar(g);
       return c;
     }
@@ -167,32 +234,112 @@
       g.fillStyle = "#fff";
       g.beginPath(); g.arc(0, 0, 3.2, 0, Math.PI * 2); g.fill();
     };
+    // estrella de placa: seis puntas anchas con un hexágono calado al centro
+    const estrella = (g) => {
+      g.fillStyle = "rgba(255,255,255,0.95)";
+      g.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = (Math.PI / 6) * i - Math.PI / 2, r = i % 2 ? 9 : 24;
+        g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      g.closePath(); g.fill();
+      g.strokeStyle = "rgba(190,215,240,0.9)";
+      g.lineWidth = 1.4;
+      g.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        g.lineTo(Math.cos(a) * 6, Math.sin(a) * 6);
+      }
+      g.closePath(); g.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        g.beginPath(); g.moveTo(Math.cos(a) * 7, Math.sin(a) * 7); g.lineTo(Math.cos(a) * 20, Math.sin(a) * 20); g.stroke();
+      }
+    };
+    // hexágono: placa de hielo con un borde interior y nervaduras
+    const hexagono = (g) => {
+      const forma = (r) => {
+        g.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI / 3) * i;
+          g.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        g.closePath();
+      };
+      g.fillStyle = "rgba(255,255,255,0.88)";
+      forma(20); g.fill();
+      g.strokeStyle = "rgba(185,210,238,0.95)";
+      g.lineWidth = 1.5;
+      forma(14); g.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI / 3) * i;
+        g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * 14, Math.sin(a) * 14); g.stroke();
+      }
+    };
+    // destello de cuatro puntas (cuando un cristal refleja la luz)
+    const destello = (g) => {
+      const grad = g.createRadialGradient(0, 0, 0, 0, 0, 10);
+      grad.addColorStop(0, "rgba(255,255,255,1)");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grad;
+      g.beginPath(); g.arc(0, 0, 10, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "rgba(255,255,255,0.95)";
+      [0, Math.PI / 2].forEach((a) => {
+        g.save(); g.rotate(a);
+        g.beginPath(); g.moveTo(0, -30); g.lineTo(2.2, 0); g.lineTo(0, 30); g.lineTo(-2.2, 0); g.closePath(); g.fill();
+        g.restore();
+      });
+    };
+    // bokeh: copo muy cercano y fuera de foco
+    const bokeh = (g) => {
+      const grad = g.createRadialGradient(0, 0, 0, 0, 0, 26);
+      grad.addColorStop(0, "rgba(255,255,255,0.75)");
+      grad.addColorStop(0.7, "rgba(255,255,255,0.45)");
+      grad.addColorStop(0.92, "rgba(255,255,255,0.6)");
+      grad.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = grad;
+      g.beginPath(); g.arc(0, 0, 26, 0, Math.PI * 2); g.fill();
+    };
     const SPRITES = {
       punto: [sprite(punto, 0), sprite(punto, 2)],
       cristal: [sprite(cristal(false), 0), sprite(cristal(false), 1.6)],
       ramificado: [sprite(cristal(true), 0), sprite(cristal(true), 1.6)],
+      estrella: [sprite(estrella, 0), sprite(estrella, 1.6)],
+      hexagono: [sprite(hexagono, 0), sprite(hexagono, 1.6)],
+      bokeh: [sprite(bokeh, 3, false), sprite(bokeh, 3, false)],
     };
+    const DESTELLO = sprite(destello, 0, false);
 
-    function crear(alInicio, zFijo) {
+    function crear(alInicio, zFijo, esBokeh) {
       // más copos lejanos que cercanos; al reciclar un copo conserva su z
-      const z = zFijo !== undefined ? zFijo : Math.pow(Math.random(), 1.6);
+      const z = esBokeh ? 1.15 + Math.random() * 0.2
+        : zFijo !== undefined ? zFijo : Math.pow(Math.random(), 1.6);
       const r = Math.random();
-      const tipo = r < 0.6 ? "punto" : r < 0.85 ? "cristal" : "ramificado";
-      const base = tipo === "punto" ? 3 + z * 7 : 9 + z * 15;  // diámetro en px
+      const tipo = esBokeh ? "bokeh"
+        : r < 0.5 ? "punto" : r < 0.68 ? "cristal" : r < 0.82 ? "ramificado" : r < 0.93 ? "estrella" : "hexagono";
+      const base = tipo === "bokeh" ? 34 + Math.random() * 30
+        : tipo === "punto" ? 3 + z * 7 : 9 + z * 15;  // diámetro en px
+      const solido = tipo !== "punto" && tipo !== "bokeh";
       return {
         tipo,
         img: SPRITES[tipo][z < 0.35 ? 1 : 0],    // los lejanos usan el sprite difuso
         z,
+        bokeh: !!esBokeh,
         s: base,
         x: Math.random() * w,
         y: alInicio ? Math.random() * h : -base - Math.random() * 40,
-        vy: 14 + z * 46,                          // px por segundo
+        vy: (14 + z * 46) * (0.85 + Math.random() * 0.3),  // px por segundo
         osc: Math.random() * Math.PI * 2,
         oscV: 0.5 + Math.random() * 0.9,
         amp: 6 + Math.random() * 18,
+        fase2: Math.random() * Math.PI * 2,
         rot: Math.random() * Math.PI * 2,
-        rotV: (Math.random() - 0.5) * (tipo === "punto" ? 0 : 1.4),
-        o: 0.35 + z * 0.6,
+        rotV: solido ? (Math.random() - 0.5) * 1.6 : 0,
+        // vuelta en 3D: el copo se angosta y ensancha como si girara de canto
+        flip: Math.random() * Math.PI * 2,
+        flipV: solido ? 0.6 + Math.random() * 1.4 : 0,
+        brillo: Math.random() * Math.PI * 2,
+        o: esBokeh ? 0.16 + Math.random() * 0.12 : 0.35 + Math.min(z, 1) * 0.6,
         px: 0,                                    // empujón del ratón
       };
     }
@@ -202,42 +349,65 @@
       canvas.width = w * dpr; canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const total = Math.round(Math.min(110, Math.max(35, w / 13)));
-      while (copos.length < total) copos.push(crear(true));
-      copos.length = total;
+      const totalBokeh = w < 700 ? 2 : 4;
+      let normales = copos.filter((c) => !c.bokeh);
+      let cercanos = copos.filter((c) => c.bokeh);
+      while (normales.length < total) normales.push(crear(true));
+      while (cercanos.length < totalBokeh) cercanos.push(crear(true, undefined, true));
+      normales.length = total;
+      cercanos.length = totalBokeh;
       // los cercanos se dibujan al final, encima de los lejanos
-      copos.sort((a, b) => a.z - b.z);
+      copos = normales.concat(cercanos).sort((a, b) => a.z - b.z);
     }
     // viento: mezcla de ondas lentas que de vez en cuando forman una ráfaga
     function viento(t) {
       const suave = Math.sin(t * 0.13) * 14 + Math.sin(t * 0.31 + 1.7) * 8;
-      const rafaga = Math.max(0, Math.sin(t * 0.07 + 0.5)) ** 6 * 38;
-      return suave + rafaga;
+      const rafaga = Math.max(0, Math.sin(t * 0.07 + 0.5)) ** 6;
+      return { v: suave + rafaga * 42, rafaga };
     }
     function frame(t) {
       const dt = Math.min((t - (last || t)) / 1000, 0.05);
       last = t;
       tiempo += dt;
-      const v = viento(tiempo);
+      const { v, rafaga } = viento(tiempo);
+      // scroll de la página: los copos cercanos se desplazan más (paralaje)
+      const sy = window.scrollY, dScroll = sy - scrollPrev;
+      scrollPrev = sy;
       ctx.clearRect(0, 0, w, h);
       for (const c of copos) {
-        c.y += c.vy * dt;
+        // en las ráfagas el viento "sostiene" los copos y caen más lento
+        c.y += c.vy * (1 - rafaga * 0.35) * dt;
+        c.y -= dScroll * (0.08 + 0.3 * Math.min(c.z, 1.2));
         c.osc += c.oscV * dt;
         c.rot += c.rotV * dt;
+        c.flip += c.flipV * dt;
+        c.brillo += dt * 0.9;
         c.x += v * (0.4 + c.z) * dt;
         // el ratón aparta suavemente los copos cercanos
         const dx = c.x - raton.x, dy = c.y - raton.y, d2 = dx * dx + dy * dy;
-        if (d2 < 10000) c.px += (dx / Math.sqrt(d2 || 1)) * (1 - d2 / 10000) * 160 * c.z * dt;
+        if (!c.bokeh && d2 < 10000) c.px += (dx / Math.sqrt(d2 || 1)) * (1 - d2 / 10000) * 160 * c.z * dt;
         c.px *= 1 - Math.min(1, 1.5 * dt);
-        if (c.y > h + c.s) Object.assign(c, crear(false, c.z));
-        if (c.x < -40) c.x += w + 80; else if (c.x > w + 40) c.x -= w + 80;
-        const x = c.x + Math.sin(c.osc) * c.amp + c.px;
+        if (c.y > h + c.s) Object.assign(c, crear(false, c.z, c.bokeh));
+        else if (c.y < -c.s - 80) c.y += h + c.s + 120;   // al hacer scroll hacia abajo
+        if (c.x < -60) c.x += w + 120; else if (c.x > w + 60) c.x -= w + 120;
+        // vaivén con dos ondas: más natural que una sola
+        const x = c.x + Math.sin(c.osc) * c.amp + Math.sin(c.osc * 2.3 + c.fase2) * c.amp * 0.3 + c.px;
         ctx.globalAlpha = c.o;
         if (c.rotV) {
+          const ancho = 0.3 + 0.7 * Math.abs(Math.cos(c.flip));
           ctx.save();
           ctx.translate(x, c.y);
           ctx.rotate(c.rot);
+          ctx.scale(ancho, 1);
           ctx.drawImage(c.img, -c.s / 2, -c.s / 2, c.s, c.s);
           ctx.restore();
+          // destello: un instante en que el cristal refleja la luz
+          const luz = Math.max(0, Math.sin(c.brillo + c.flip * 0.5)) ** 24;
+          if (luz > 0.04 && c.z > 0.5) {
+            const d = c.s * 1.1;
+            ctx.globalAlpha = luz * 0.9;
+            ctx.drawImage(DESTELLO, x - d / 2, c.y - d / 2, d, d);
+          }
         } else {
           ctx.drawImage(c.img, x - c.s / 2, c.y - c.s / 2, c.s, c.s);
         }
@@ -253,7 +423,7 @@
     document.addEventListener("pointerleave", () => { raton.x = raton.y = -9999; });
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) { cancelAnimationFrame(anim); anim = null; }
-      else if (!anim) { last = 0; anim = requestAnimationFrame(frame); }
+      else if (!anim) { last = 0; scrollPrev = window.scrollY; anim = requestAnimationFrame(frame); }
     });
     anim = requestAnimationFrame(frame);
   }

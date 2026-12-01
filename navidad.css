@@ -56,54 +56,96 @@ html.navidad .topbar{
       var(--xmas-wine-deep) 0%, var(--xmas-gold-mid) 22%, var(--xmas-gold-hi) 50%,
       var(--xmas-gold-mid) 78%, var(--xmas-wine-deep) 100%) 1;
 }
+/* guirnalda: cable que cuelga en ondas con ampolletas de colores (navidad.js) */
 .navidad-luces{
   position:absolute;
   left:0; right:0;
-  bottom:-14px;
-  height:15px;
-  display:flex;
-  justify-content:space-around;
+  top:100%;
+  height:36px;
   pointer-events:none;
   overflow:hidden;
 }
-/* cable fino, casi invisible: protagonismo para la luz */
-.navidad-luces::before{
+.navidad-cable{
+  position:absolute;
+  left:0; top:0;
+  overflow:visible;
+}
+.navidad-cable path{
+  fill:none;
+  stroke:#1f3d24;
+  stroke-width:1.6;
+  stroke-linecap:round;
+  filter:drop-shadow(0 1px 0 rgba(0,0,0,0.35));
+}
+/* cada ampolleta cuelga de su casquillo, inclinada según la curva del cable */
+.navidad-luces .foco{
+  position:absolute;
+  width:8px;
+  height:12px;
+  margin-left:-4px;
+  transform-origin:50% 0;
+  transform:rotate(var(--r, 0deg));
+}
+/* casquillo verde oscuro */
+.navidad-luces .foco::before{
   content:"";
   position:absolute;
-  left:0; right:0; top:0;
-  height:1px;
-  background:linear-gradient(90deg, transparent, rgba(196,154,72,0.7) 10%, rgba(196,154,72,0.7) 90%, transparent);
+  top:0; left:1.5px;
+  width:5px; height:4px;
+  border-radius:1px 1px 0 0;
+  background:linear-gradient(90deg, #14301a, #2e5a35 50%, #14301a);
 }
-.navidad-luces span{
-  position:relative;
-  width:6px;
-  height:9px;
-  margin-top:3px;
-  border-radius:50% 50% 50% 50% / 42% 42% 58% 58%;
-  background:radial-gradient(circle at 40% 35%, #fff 0 18%, var(--c) 60%);
-  box-shadow:0 0 6px 1px var(--c), 0 0 14px 2px color-mix(in srgb, var(--c) 45%, transparent);
-  animation:navidadHada var(--t, 2.6s) var(--xmas-ease) infinite;
-  animation-delay:var(--d, 0s);
-  will-change:opacity;
-}
-/* casquillo */
-.navidad-luces span::before{
+/* vidrio de la ampolleta: forma de gota, reflejo blanco y resplandor de su color */
+.navidad-luces .foco::after{
   content:"";
   position:absolute;
-  top:-3px; left:1px;
-  width:4px; height:3px;
-  border-radius:1px;
-  background:var(--xmas-gold-lo);
+  top:3.5px; left:0;
+  width:8px; height:9px;
+  border-radius:50% 50% 50% 50% / 38% 38% 62% 62%;
+  background:radial-gradient(circle at 38% 30%, #fff 0 14%, var(--c) 52%, var(--c-o) 100%);
+  box-shadow:0 0 6px 1px var(--c), 0 0 16px 3px var(--c-g);
+  transition:opacity 0.35s ease, box-shadow 0.35s ease, filter 0.35s ease;
+  animation:var(--anim, navidadFocoTitila) var(--dur, var(--tw)) ease-in-out infinite;
+  animation-delay:var(--del, var(--tw-d));
 }
-/* mayoría de luz cálida, con acentos rubí y esmeralda */
-.navidad-luces span:nth-child(3n+1){--c:#FFE4A3;}
-.navidad-luces span:nth-child(3n+2){--c:#FFF4DA; --t:3.1s; --d:-0.7s;}
-.navidad-luces span:nth-child(6n+3){--c:#FF7A8C; --t:2.3s; --d:-1.4s;}
-.navidad-luces span:nth-child(6n){--c:#7BE0B4; --t:2.9s; --d:-2s;}
-.navidad-luces span:nth-child(5n){--d:-0.3s;}
-.navidad-luces span:nth-child(7n){--d:-1.8s;}
-@media (max-width:700px){
-  .navidad-luces span:nth-child(n+19){display:none;}
+.navidad-luces .foco--rojo  {--c:#ff4d5e; --c-o:#a5102a; --c-g:rgba(255,60,80,0.5);}
+.navidad-luces .foco--oro   {--c:#ffd35c; --c-o:#c27f12; --c-g:rgba(255,200,80,0.5);}
+.navidad-luces .foco--verde {--c:#4fe39a; --c-o:#0d7a44; --c-g:rgba(70,230,150,0.45);}
+.navidad-luces .foco--azul  {--c:#5cc4ff; --c-o:#1662b8; --c-g:rgba(90,190,255,0.5);}
+.navidad-luces .foco--calido{--c:#fff1c9; --c-o:#e3b45a; --c-g:rgba(255,236,190,0.5);}
+
+/* juegos de luces (navidad.js va rotando la clase cada 7 segundos) */
+.navidad-luces.juego-ola .foco::after{
+  --anim:navidadFocoOla;
+  --dur:2.4s;
+  --del:calc(var(--i) * 0.07s);
+}
+.navidad-luces.juego-alterna .foco::after{
+  --anim:navidadFocoAlterna;
+  --dur:1.2s;
+  --del:0s;
+}
+.navidad-luces.juego-alterna .foco:nth-of-type(even)::after{--del:-0.6s;}
+.navidad-luces.juego-titila .foco::after{
+  --anim:navidadFocoTitila;
+  --dur:var(--tw);
+  --del:var(--tw-d);
+}
+@keyframes navidadFocoTitila{
+  0%, 100%{opacity:1; filter:brightness(1);}
+  50%{opacity:0.55; filter:brightness(0.8);}
+}
+@keyframes navidadFocoOla{
+  0%, 100%{opacity:0.45; filter:brightness(0.75); box-shadow:0 0 3px 0 var(--c);}
+  12%{opacity:1; filter:brightness(1.35); box-shadow:0 0 8px 2px var(--c), 0 0 22px 5px var(--c-g);}
+  30%{opacity:0.75; filter:brightness(1);}
+}
+@keyframes navidadFocoAlterna{
+  0%, 45%{opacity:1; filter:brightness(1.15);}
+  55%, 100%{opacity:0.35; filter:brightness(0.7); box-shadow:0 0 2px 0 var(--c);}
+}
+@media (prefers-reduced-motion: reduce){
+  .navidad-luces .foco::after{animation:none; opacity:1;}
 }
 @keyframes navidadHada{
   0%, 100%{opacity:1;}
@@ -851,7 +893,7 @@ html.navidad .whatsapp-float:hover .navidad-gorrito{transform:rotate(-14deg) tra
    MOVIMIENTO REDUCIDO: todo queda quieto y visible
    ========================================================== */
 @media (prefers-reduced-motion: reduce){
-  .navidad-luces span,
+  .navidad-luces .foco::after,
   .navidad-letrero,
   .navidad-letrero::before,
   .navidad-letrero-swing,
