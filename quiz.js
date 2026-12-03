@@ -64,8 +64,6 @@ const QUIZ_PREGUNTAS = [
   },
 ];
 
-const QUIZ_URL = "https://guscake.cl/#quiz";
-
 (function initQuiz() {
   // ---------- Botón flotante + ventana ----------
   // El quiz no ocupa espacio en la página: es un botón pequeño sobre el de
@@ -287,7 +285,6 @@ const QUIZ_URL = "https://guscake.cl/#quiz";
     const buyBtn = (x, label) => x.tagVariant === "encargo"
       ? `<a class="btn btn-primary quiz-add" href="encargos/?encargo=${encodeURIComponent(x.name)}#pedidos">Encargar</a>`
       : `<button type="button" class="btn btn-primary quiz-add" data-id="${esc(x.id)}" data-label="${esc(label)}">${label}</button>`;
-    const shareText = `¡Hice el quiz de GusCake y soy «${perfil.nombre}» ${perfil.emoji}! Mi dulce ideal es ${p.name}. ¿Y tú qué dulce eres?`;
     track("quiz_resultado", { perfil: perfil.nombre, producto: p.name, otros: otros.map(x => x.name).join(", ") });
 
     card.innerHTML = `
@@ -336,14 +333,6 @@ const QUIZ_URL = "https://guscake.cl/#quiz";
           </div>
         </div>` : ""}
 
-        <div class="quiz-share">
-          <span class="quiz-share-label">Compártelo y reta a tus amigos</span>
-          <div class="quiz-share-btns">
-            <a class="quiz-share-btn quiz-share-btn--wa" href="https://wa.me/?text=${encodeURIComponent(shareText + " " + QUIZ_URL)}" target="_blank" rel="noopener" data-red="whatsapp">WhatsApp</a>
-            ${navigator.share ? `<button type="button" class="quiz-share-btn quiz-share-btn--more" data-red="nativo">Más opciones…</button>` : ""}
-          </div>
-        </div>
-
         <button type="button" class="quiz-restart">↻ Volver a jugar</button>
       </div>`;
 
@@ -357,13 +346,6 @@ const QUIZ_URL = "https://guscake.cl/#quiz";
       addBtn.textContent = "¡Agregado! ✓";
       addBtn.classList.add("is-added");
       setTimeout(() => { addBtn.textContent = addBtn.dataset.label === "Agregar" ? "+1 más" : "Agregar otro"; addBtn.classList.remove("is-added"); }, 1600);
-    }));
-
-    card.querySelectorAll(".quiz-share-btn").forEach(b => b.addEventListener("click", async () => {
-      track("quiz_compartir", { red: b.dataset.red });
-      if (b.dataset.red === "nativo") {
-        try { await navigator.share({ title: "¿No sabes qué pedir? — GusCake", text: shareText, url: QUIZ_URL }); } catch (_) { /* cancelado */ }
-      }
     }));
 
     const title = card.querySelector(".quiz-result-name");
