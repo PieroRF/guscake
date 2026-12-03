@@ -3707,3 +3707,57 @@ html.legal-modal-open{overflow:hidden;}
   .cookie-banner .cookie-btn--mini{font-size:0.62rem;}
   .cookie-banner-more{font-size:0.6rem;}
 }
+
+/* ---------- Firma animada del pie de página (firma.js) ---------- */
+/* La frase se escribe letra por letra al aparecer en pantalla y luego la
+   recorre un brillo dorado. */
+.footer-id .firma{
+  position:relative;
+  display:inline-block;
+  font-size:0.72rem;
+  letter-spacing:0.14em;
+  font-weight:700;
+}
+.firma-molde{visibility:hidden;}
+.firma-texto{
+  position:absolute;
+  left:0; top:0;
+  white-space:nowrap;
+}
+.firma-letras{
+  color:var(--espresso);
+}
+.firma-cursor{
+  display:inline-block;
+  width:2px;
+  height:1.05em;
+  margin-left:2px;
+  vertical-align:-0.15em;
+  background:var(--gold);
+  opacity:0;
+}
+.firma.is-typing .firma-cursor{opacity:1;}
+.firma.is-done .firma-cursor{animation:firmaCursor 0.9s steps(2, start) 4 forwards;}
+@keyframes firmaCursor{
+  0%{opacity:1;}
+  100%{opacity:0;}
+}
+/* brillo dorado que recorre la frase terminada */
+.firma.is-done .firma-letras{
+  background:linear-gradient(100deg, var(--espresso) 0%, var(--espresso) 40%, #C8962E 48%, #F3DC9C 50%, #C8962E 52%, var(--espresso) 60%, var(--espresso) 100%);
+  background-size:300% 100%;
+  background-position:100% 0;
+  -webkit-background-clip:text;
+  background-clip:text;
+  color:transparent;
+  animation:firmaBrillo 4.5s ease-in-out 0.4s infinite;
+}
+@keyframes firmaBrillo{
+  0%{background-position:100% 0;}
+  45%, 100%{background-position:0% 0;}
+}
+@media (prefers-reduced-motion: reduce){
+  .firma.is-done .firma-letras{animation:none; background:none; color:var(--espresso);}
+  .firma.is-done .firma-cursor{animation:none; opacity:0;}
+}
+.footer-id:has(.firma){opacity:0.9;}

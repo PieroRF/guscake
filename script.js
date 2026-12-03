@@ -154,6 +154,62 @@ const SHEET_CATEGORIES = {
 };
 const CATEGORY_EMOJI = { tortas: "🎂", tartas: "🍰", "peque-dulces": "🍪", premium: "⭐", navidad: "🎄" };
 
+// ---------- Productos de temporada (cuenta regresiva) ----------
+// Los productos de estas categorías se venden solo hasta la fecha indicada:
+// su fila de la vitrina lleva el banner "Edición limitada" con la cuenta
+// regresiva y, al pasar la fecha, desaparecen solos de la vitrina.
+// Un producto también puede tener su propia fecha en la columna "hasta" de
+// la planilla (dd/mm/aaaa); esa fecha manda sobre la de su categoría.
+// Los meses van de 0 a 11: new Date(2026, 11, 24, …) = 24 de diciembre de 2026.
+const SEASON_DEADLINES = {
+  navidad: new Date(2026, 11, 24, 23, 59, 59),   // Navidad: hasta el 24 de diciembre, fin del día
+};
+const productDeadline = (p) => p.until || SEASON_DEADLINES[p.category] || null;
+
+// Quita de la lista los productos cuya fecha ya pasó.
+function dropExpiredProducts() {
+  const now = Date.now();
+  for (let i = PRODUCTS.length - 1; i >= 0; i--) {
+    const d = productDeadline(PRODUCTS[i]);
+    if (d && d.getTime() <= now) PRODUCTS.splice(i, 1);
+  }
+}
+
+const pad2 = (n) => String(n).padStart(2, "0");
+
+// Banner "Edición limitada" con el reloj, para la fila de la vitrina
+// (usa la fecha más próxima de los productos de esa fila).
+function seasonBannerHTML(items, cat) {
+  const dates = items.map(productDeadline).filter(Boolean);
+  if (!dates.length) return "";
+  const d = new Date(Math.min(...dates.map(x => x.getTime())));
+  const unit = (key, label) => `<span class="season-unit"><b data-unit="${key}">00</b><small>${label}</small></span>`;
+  const sep = `<span class="season-sep" aria-hidden="true">:</span>`;
+  return `
+    <div class="season-banner" data-deadline="${d.getTime()}">
+      <span class="season-ribbon"><i aria-hidden="true">✦</i>Edición limitada<i aria-hidden="true">✦</i></span>
+      <div class="season-countdown" role="timer" aria-label="Tiempo que queda de la temporada">
+        ${unit("d", "días")}${sep}${unit("h", "horas")}${sep}${unit("m", "min")}${sep}${unit("s", "seg")}
+      </div>
+    </div>`;
+}
+
+// Un solo reloj para toda la página: actualiza los banners cada segundo.
+function updateSeasonTimers() {
+  const now = Date.now();
+  document.querySelectorAll(".season-banner").forEach((b) => {
+    const left = Math.max(0, Number(b.dataset.deadline) - now);
+    const s = Math.floor(left / 1000);
+    const values = { d: Math.floor(s / 86400), h: Math.floor(s / 3600) % 24, m: Math.floor(s / 60) % 60, s: s % 60 };
+    b.querySelectorAll("[data-unit]").forEach((el) => {
+      const v = pad2(values[el.dataset.unit]);
+      if (el.textContent !== v) el.textContent = v;
+    });
+    b.classList.toggle("is-urgent", left <= 3 * 864e5);
+  });
+}
+setInterval(updateSeasonTimers, 1000);
+
 // Columnas de tamaños que se leen de la planilla: opcion1/precio1 … opcion6/precio6.
 // Las que no existan o queden vacías simplemente no se muestran.
 const OPTION_NUMBERS = [1, 2, 3, 4, 5, 6];
@@ -197,7 +253,7 @@ function productsFromCSV(text) {
   const [header, ...rows] = parseCSV(text.replace(/^﻿/, ""));
   const col = (name) => header.findIndex(h => h.trim().toLowerCase() === name);
   const idx = Object.fromEntries(
-    ["id", "nombre", "descripcion", "categoria", "imagen", "etiqueta", "visible",
+    ["id", "nombre", "descripcion", "categoria", "imagen", "etiqueta", "visible", "hasta",
      ...OPTION_NUMBERS.flatMap(n => [`opcion${n}`, `precio${n}`])].map(n => [n, col(n)])
   );
   const get = (r, n) => (idx[n] >= 0 ? (r[idx[n]] || "").trim() : "");
@@ -223,7 +279,9 @@ function productsFromCSV(text) {
     const name = get(r, "nombre");
     if (!name || !category || !prices.length || /^no$/i.test(get(r, "visible"))) return null;
     const tag = get(r, "etiqueta");
+    const until = parseSheetDate(get(r, "hasta"), true);   // fecha propia de temporada (opcional)
     return {
+      ...(until && { until }),
       id: uniqueId(get(r, "id") || `s${i + 1}`),
       name,
       desc: get(r, "descripcion"),
@@ -310,10 +368,10 @@ function cardHTML(p, selected = defaultOption(p)) {
   // cualquier tarjeta pero con el botón de compra deshabilitado.
   const isAgotado = p.tagVariant === "agotado";
   // Producto "Por encargo": no se vende en el día a día. Foto en gris y, en vez de
-  // "Agregar", un botón "Encargar" que lleva al formulario de pedidos especiales.
+  // "Agregar", un botón "Encargar" que lleva al formulario de pedidos especiales (encargos/).
   const isEncargo = p.tagVariant === "encargo";
   const actionBtn = isEncargo
-    ? `<a href="#pedidos" class="encargo-btn" data-encargo="${p.name}">Encargar</a>`
+    ? `<a href="encargos/#pedidos" class="encargo-btn" data-encargo="${p.name}">Encargar</a>`
     : `<button class="add-btn${isAgotado ? " add-btn--agotado" : ""}" data-id="${p.id}"${isAgotado ? " disabled" : ""}>${isAgotado ? "Agotado" : "Agregar"}</button>`;
 
   return `
@@ -367,6 +425,7 @@ function renderGrid() {
       <h3 class="product-section-title">
         <span class="section-title-pill">${titleContent}</span>
       </h3>
+      ${seasonBannerHTML(items, cat)}
       <div class="product-grid">
         ${items.length
           ? `<div class="product-track">${items.map(p => cardHTML(p)).join("")}</div>`
@@ -645,17 +704,17 @@ function renderCart() {
   cartTotal.textContent = clp(total);
 }
 
-// Botón "Encargar" (productos por encargo): baja al formulario de pedidos
-// especiales y deja escrito el producto con el tamaño elegido.
+// Botón "Encargar" (productos por encargo): lleva al formulario de pedidos
+// especiales de la página de Encargos y deja escrito el producto con el
+// tamaño elegido (encargos/encargos.js lee el parámetro "encargo").
 vitrinaEl.addEventListener("click", (e) => {
   const link = e.target.closest(".encargo-btn");
   if (!link) return;
-  const detalle = document.querySelector('#orderForm textarea[name="detalle"]');
-  if (!detalle) return;
+  e.preventDefault();
   const chip = link.closest(".product-card").querySelector(".price-chip.active");
-  const texto = `Quiero encargar: ${link.dataset.encargo}${chip ? ` (${chip.dataset.label})` : ""}. `;
-  if (!detalle.value.includes(texto.trim())) detalle.value = (texto + detalle.value).trim() + " ";
-  setTimeout(() => detalle.focus({ preventScroll: true }), 700);
+  const texto = `Quiero encargar: ${link.dataset.encargo}${chip ? ` (${chip.dataset.label})` : ""}.`;
+  document.body.classList.add("is-leaving");
+  setTimeout(() => { window.location.href = `encargos/?encargo=${encodeURIComponent(texto)}#pedidos`; }, 320);
 });
 
 vitrinaEl.addEventListener("click", (e) => {
@@ -851,7 +910,7 @@ function wireFormspreeForm(formId, okMessage) {
   });
 }
 
-wireFormspreeForm("orderForm", "Te confirmaremos por WhatsApp a la brevedad.");
+// El formulario de encargos ahora vive en encargos/ (ver encargos/encargos.js).
 
 // ---------- Carrusel de fotos del hero ----------
 const HERO_SLIDES = [
@@ -1458,7 +1517,8 @@ function initVitrinaFilters() {
       .filter(cat => PRODUCTS.some(p => p.category === cat))
       .map(cat => ({ key: "cat:" + cat, label: cat === "premium" ? "Dulce variedad 🍭" : (CATEGORY_LABELS[cat] || cat) })));
   if (PRODUCTS.some(p => p.tagVariant === "nuevo")) chips.push({ key: "tag:nuevo", label: "✨ Nuevos" });
-  if (PRODUCTS.some(p => p.tagVariant === "limitada")) chips.push({ key: "tag:limitada", label: "⏳ Edición limitada" });
+  const isLimited = (p) => p.tagVariant === "limitada" || Boolean(productDeadline(p));
+  if (PRODUCTS.some(isLimited)) chips.push({ key: "tag:limitada", label: "⏳ Edición limitada" });
   catWrap.innerHTML = chips.map((c, i) =>
     `<button type="button" class="filter-chip${i === 0 ? " is-active" : ""}" data-filter="${c.key}" aria-pressed="${i === 0}">${c.label}</button>`
   ).join("");
@@ -1490,7 +1550,7 @@ function initVitrinaFilters() {
     // tarjeta queda elegido el primer tamaño que calza, con su precio.
     const list = PRODUCTS.map(p => {
       if (category.startsWith("cat:") && p.category !== category.slice(4)) return null;
-      if (category.startsWith("tag:") && p.tagVariant !== category.slice(4)) return null;
+      if (category === "tag:limitada" ? !isLimited(p) : category.startsWith("tag:") && p.tagVariant !== category.slice(4)) return null;
       const selected = price === "todos"
         ? defaultOption(p)
         : p.prices.findIndex(x => PRICE_RANGES[price].test(x.price));
@@ -1574,13 +1634,19 @@ initHeroSlider();
 // La vitrina se dibuja de inmediato (invisible) con la lista del código, para
 // que ya ocupe su espacio y la página no salte cuando llegue la planilla.
 // Al responder la planilla se rellena con los productos actualizados.
+dropExpiredProducts();
 renderGrid();
 grid.classList.add("is-loading");
 loadProductsFromSheet().finally(() => {
+  dropExpiredProducts();
   renderGrid();
+  updateSeasonTimers();
   grid.classList.remove("is-loading");
   initProductRows();
   initVitrinaFilters();
+  // Aviso para otros scripts (quiz.js) de que la lista de productos ya es la definitiva.
+  window.__gcProductsReady = true;
+  window.dispatchEvent(new Event("gc:products"));
 });
 // Anuncio emergente: aparece cuando ya terminó la animación del logo y llegó
 // la planilla (lo que ocurra último), con una pequeña pausa para no tapar

@@ -9,6 +9,7 @@
 <script src="consent.js" defer></script>
 <!-- Ventanas emergentes de los enlaces legales (ver legal-modal.js) -->
 <script src="legal-modal.js" defer></script>
+<script src="firma.js" defer></script>
 
 <!-- ==================== SEO ====================
      Dominio del sitio: https://guscake.cl/ (ver SEO.md para conectar el
@@ -56,6 +57,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;0,9..144,900;1,9..144,400;1,9..144,500;1,9..144,600&family=Space+Mono:wght@400;700&family=Work+Sans:wght@400;500;600&family=Great+Vibes&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<!-- Quiz flotante y banner de edición limitada (Arma tu torta está en encargos/) -->
+<link rel="stylesheet" href="interactivos.css">
 <!-- Decoración navideña temporal: borrar esta línea y la de navidad.js para quitarla -->
 <link rel="stylesheet" href="navidad.css">
 
@@ -172,12 +175,12 @@
       </span>
     </a>
     <nav class="nav">
-      <a href="#vitrina">Catálogo</a>
       <a href="#nosotros">Historia</a>
+      <a href="#vitrina">Catálogo</a>
+      <a href="encargos/">Encargos</a>
+      <a href="#ubicacion">Ubicación</a>
       <a href="cursos-online/">Cursos</a>
       <a href="banqueteria-catering/">Banquetería</a>
-      <a href="#pedidos">Encargos</a>
-      <a href="#ubicacion">Ubicación</a>
       <a href="mayoristas.html" class="nav-stack">Precios<br>Mayoristas</a>
     </nav>
     <div class="topbar-actions">
@@ -190,12 +193,12 @@
     </div>
   </div>
   <nav class="mobile-nav" id="mobileNav">
-    <a href="#vitrina">Catálogo</a>
     <a href="#nosotros">Historia</a>
+    <a href="#vitrina">Catálogo</a>
+    <a href="encargos/">Encargos</a>
+    <a href="#ubicacion">Ubicación</a>
     <a href="cursos-online/">Cursos</a>
     <a href="banqueteria-catering/">Banquetería</a>
-    <a href="#pedidos">Encargos</a>
-    <a href="#ubicacion">Ubicación</a>
     <a href="mayoristas.html" class="nav-stack">Precios Mayoristas</a>
   </nav>
 </header>
@@ -218,7 +221,7 @@
         <p class="hero-text hero-in hero-swap-text" style="--i:3" id="heroText">Delicadas capas de hojarasca rellenas de manjar tradicional, crema de vainilla y frambuesas frescas.</p>
         <div class="hero-actions hero-in" style="--i:4">
           <a href="#vitrina" class="btn btn-primary">Ver catálogo</a>
-          <a href="#pedidos" class="btn btn-outline-light">Pedir por encargo</a>
+          <a href="encargos/" class="btn btn-outline-light">Pedir por encargo</a>
         </div>
         <ul class="hero-facts hero-in" style="--i:5">
           <li><span class="dot"></span>Entrega en 48 horas</li>
@@ -352,40 +355,6 @@
       <div class="resenas-viewport">
         <div class="resenas-track" id="resenasTrack"></div>
       </div>
-    </div>
-  </section>
-
-  <!-- PEDIDOS -->
-  <section class="pedidos" id="pedidos">
-    <div class="wrap pedidos-grid">
-      <div class="reveal">
-        <p class="eyebrow">Pedidos especiales</p>
-        <h2>¿Quieres encargar algo especial?</h2>
-        <p class="pedidos-text">Déjanos tus datos a continuación. Revisaremos la disponibilidad y te responderemos vía WhatsApp a la brevedad.</p>
-        <p class="pedidos-text">Para garantizar la mejor calidad, agenda tu pedido con al menos 48 horas de anticipación.</p>
-      </div>
-
-<form class="order-form reveal reveal-delay-1" id="orderForm" action="https://formspree.io/f/mljewqqa" method="POST">
-        <input type="text" class="form-hp" name="_gotcha" tabindex="-1" autocomplete="off" aria-hidden="true">
-        <label>
-          Nombre
-          <input type="text" name="nombre" required placeholder="Tu nombre">
-        </label>
-        <label>
-          Teléfono / WhatsApp
-          <input type="tel" name="telefono" required placeholder="+56 9 ...">
-        </label>
-        <label>
-          Correo electrónico
-          <input type="email" name="email" required placeholder="tu@correo.cl">
-        </label>
-        <label>
-          ¿Qué quieres encargar?
-          <textarea name="detalle" rows="3" required placeholder="Ej: Torta de mil hojas para 12 personas, sábado 14:00"></textarea>
-        </label>
-        <button type="submit" class="btn btn-primary">Enviar solicitud de encargo</button>
-        <p class="form-note" id="formNote"></p>
-      </form>
     </div>
   </section>
 
@@ -534,6 +503,8 @@
 <!-- Reseñas de la comunidad: se editan en resenas.js -->
 <script src="resenas.js"></script>
 <script src="script.js"></script>
+<!-- Quiz flotante: usa funciones de script.js, por eso va después -->
+<script src="quiz.js"></script>
 <script src="navidad.js"></script>
 </body>
 </html>
