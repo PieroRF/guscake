@@ -851,7 +851,7 @@ function wireFormspreeForm(formId, okMessage) {
   });
 }
 
-wireFormspreeForm("orderForm", "Te confirmaremos por WhatsApp dentro de 2 horas.");
+wireFormspreeForm("orderForm", "Te confirmaremos por WhatsApp a la brevedad.");
 
 // ---------- Carrusel de fotos del hero ----------
 const HERO_SLIDES = [
