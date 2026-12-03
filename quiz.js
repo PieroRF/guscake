@@ -340,8 +340,6 @@ const QUIZ_URL = "https://guscake.cl/#quiz";
           <span class="quiz-share-label">Compártelo y reta a tus amigos</span>
           <div class="quiz-share-btns">
             <a class="quiz-share-btn quiz-share-btn--wa" href="https://wa.me/?text=${encodeURIComponent(shareText + " " + QUIZ_URL)}" target="_blank" rel="noopener" data-red="whatsapp">WhatsApp</a>
-            <a class="quiz-share-btn quiz-share-btn--fb" href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(QUIZ_URL)}" target="_blank" rel="noopener" data-red="facebook">Facebook</a>
-            <button type="button" class="quiz-share-btn quiz-share-btn--copy" data-red="copiar">Copiar enlace</button>
             ${navigator.share ? `<button type="button" class="quiz-share-btn quiz-share-btn--more" data-red="nativo">Más opciones…</button>` : ""}
           </div>
         </div>
@@ -363,15 +361,7 @@ const QUIZ_URL = "https://guscake.cl/#quiz";
 
     card.querySelectorAll(".quiz-share-btn").forEach(b => b.addEventListener("click", async () => {
       track("quiz_compartir", { red: b.dataset.red });
-      if (b.dataset.red === "copiar") {
-        try {
-          await navigator.clipboard.writeText(`${shareText} ${QUIZ_URL}`);
-          b.textContent = "¡Copiado! ✓";
-        } catch (_) {
-          b.textContent = QUIZ_URL;
-        }
-        setTimeout(() => { b.textContent = "Copiar enlace"; }, 2000);
-      } else if (b.dataset.red === "nativo") {
+      if (b.dataset.red === "nativo") {
         try { await navigator.share({ title: "¿No sabes qué pedir? — GusCake", text: shareText, url: QUIZ_URL }); } catch (_) { /* cancelado */ }
       }
     }));

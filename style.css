@@ -3761,3 +3761,13 @@ html.legal-modal-open{overflow:hidden;}
   .firma.is-done .firma-cursor{animation:none; opacity:0;}
 }
 .footer-id:has(.firma){opacity:0.9;}
+
+/* ---------- Campos de formulario en celulares ----------
+   Safari (iPhone) agranda la página al tocar un campo con letra menor a
+   16px y no vuelve a su tamaño, dejando todo "desbordado". Con 16px en
+   pantallas táctiles eso no ocurre. */
+@media (pointer:coarse), (max-width:900px){
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea{font-size:16px !important;}
+}

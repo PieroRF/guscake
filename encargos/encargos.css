@@ -224,7 +224,7 @@
   margin:0;
   padding:0;
   display:grid;
-  grid-template-columns:repeat(5, 1fr);
+  grid-template-columns:repeat(5, minmax(0, 1fr));
   gap:4px;
 }
 .at-step{
@@ -627,3 +627,54 @@
   .at-cake-scale, .at-deco, .at-progress span{transition:none;}
 }
 .at-nav-total[hidden]{display:none !important;}
+
+/* ---------- Campo de fecha: igual en todos los navegadores ----------
+   En iPhone/iPad (Safari) el selector de fecha nativo ignora el ancho,
+   se sale del recuadro al elegir un día y cambia de alto. Se le quita el
+   estilo nativo para que se comporte como los demás campos. */
+.at-field input[type="date"]{
+  -webkit-appearance:none;
+  appearance:none;
+  display:block;
+  min-width:0;
+  max-width:100%;
+  min-height:48px;
+  line-height:1.3;
+  text-align:left;
+  background-color:#fff;
+}
+.at-field input[type="date"]::-webkit-date-and-time-value{
+  min-height:1.3em;
+  margin:0;
+  text-align:left;
+}
+.at-field input[type="date"]::-webkit-datetime-edit{padding:0;}
+.at-field input[type="date"]::-webkit-calendar-picker-indicator{
+  margin-left:auto;
+  cursor:pointer;
+  opacity:0.7;
+}
+/* El campo vacío en Safari no muestra nada: se agrega una guía */
+.at-field input[type="date"]:not(:valid)::-webkit-datetime-edit{color:var(--espresso-soft);}
+/* Que ningún contenido del configurador pueda ensanchar la página */
+.armatorta, .armatorta-grid, .at-panel, .at-field{max-width:100%;}
+.armatorta{overflow-x:clip;}
+
+/* ---------- Pantallas muy angostas (320–380px) ---------- */
+.at-total{align-items:center;}
+.at-total span{min-width:0; line-height:1.4;}
+.at-total strong{flex:none; white-space:nowrap;}
+@media (max-width:380px){
+  .at-total{padding:12px 14px; gap:10px;}
+  .at-total span{font-size:0.62rem; letter-spacing:0.08em;}
+  .at-total strong{font-size:1.45rem;}
+  .at-total:not(.is-ready) strong{font-size:0.85rem;}
+  .at-send{padding-left:12px; padding-right:12px; font-size:0.86rem; gap:8px;}
+  .at-steps{gap:0;}
+  .at-step{padding:4px 0; font-size:0.58rem;}
+  .at-builder{padding:16px 12px;}
+  .at-options--size{gap:6px;}
+  .at-options--size .at-option{padding:12px 2px 10px;}
+  .at-options--size .at-option-name{font-size:0.84rem; line-height:1.25;}
+}
+.at-step-label{max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}

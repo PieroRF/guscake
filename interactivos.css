@@ -654,7 +654,6 @@ body.quiz-locked{overflow:hidden;}
 }
 .quiz-share-btn:hover{transform:translateY(-2px); filter:brightness(1.08); border-color:var(--gold);}
 .quiz-share-btn--wa{background:#25D366; border-color:#25D366; color:#fff;}
-.quiz-share-btn--fb{background:#1877F2; border-color:#1877F2; color:#fff;}
 .quiz-restart{
   margin-top:22px;
   padding:6px;
