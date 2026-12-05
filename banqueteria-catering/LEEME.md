@@ -8,7 +8,7 @@ Página de **Banquetería / Catering** (guscake.cl/banqueteria-catering/). Tiene
 | `banqueteria.css` | Estilos de la página y del cotizador. |
 | `cotizador.js` | El cotizador: lee la planilla, calcula el total y arma el mensaje de WhatsApp. |
 | `banqueteria.csv` | Plantilla para crear la pestaña en la planilla de Google. |
-| `img/` | Fotos propias de esta página (opcional). La galería usa fotos de `../img/`. |
+| `img/` | **Fotos de la galería de esta sección** (`foto-1.jpg`, `foto-2.jpg`…). |
 
 ## Pestaña `banqueteria` de la planilla
 
@@ -27,3 +27,17 @@ Página de **Banquetería / Catering** (guscake.cl/banqueteria-catering/). Tiene
 - El enlace CSV publicado de la pestaña va en `BANQ_SHEET_URL`, al inicio de `cotizador.js`.
 - Ajustes rápidos (en `BANQ_AJUSTES`, al inicio de `cotizador.js`): número de WhatsApp y días mínimos de anticipación del evento (hoy: 3).
 - La selección del cliente queda guardada en su navegador: si vuelve a la página, sigue ahí.
+
+## Fotos de la galería (carpeta `img/`)
+
+Las fotos que aparecen arriba del cotizador están en **`banqueteria-catering/img/`** y se llaman `foto-1.jpg`, `foto-2.jpg`, `foto-3.jpg`… La página las busca sola: no hay que tocar el código.
+
+**Para agregar una foto:** pégala en esa carpeta con el número que sigue (si la última es `foto-3.jpg`, la nueva es `foto-4.jpg`) y sube el sitio a Vercel.
+
+- Formatos: `.jpg`, `.jpeg`, `.png` o `.webp`. Las fotos HEIC del iPhone no sirven: conviértelas a JPG antes (al enviártelas por WhatsApp o correo suelen llegar ya en JPG).
+- Nombre en minúsculas, con guion y sin espacios: `foto-4.jpg` ✔ · `Foto 4.jpg` ✘ · `foto4.jpg` ✘.
+- Los números deben ser seguidos: si falta uno (por ejemplo, hay `foto-3` y `foto-5` pero no `foto-4`), la página se detiene en el que falta.
+- El orden de los números es el orden en que aparecen.
+- **Cambiar una foto:** reemplaza el archivo con el mismo nombre. **Quitar una:** bórrala y renumera las siguientes.
+- Tamaño recomendado: horizontal (4:3), unos 1200 px de ancho y menos de 400 KB, para que la página cargue rápido.
+- Con 3 fotos se muestran las 3 lado a lado; con 4 o más, la galería pasa a ser un carrusel con flechas que avanza solo.

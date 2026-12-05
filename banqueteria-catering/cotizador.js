@@ -37,11 +37,81 @@ const BANQ_RESPALDO = [
   { categoria: "Mini dulces", producto: "Mini alfajores tradicionales",             descripcion: "El sabor de siempre en formato bocado." },
 ];
 
+// ==========================================================
+// Fotos de la galería (carpeta banqueteria-catering/img/)
+// La página busca sola foto-1, foto-2, foto-3… (en .jpg, .jpeg, .png o .webp)
+// y se detiene en el primer número que no exista. Para agregar una foto,
+// pégala en esa carpeta con el número que sigue. Ver LEEME.md.
+// ==========================================================
+const GALERIA_CARPETA = "img/";
+const GALERIA_MAX = 40;
+const GALERIA_EXT = ["jpg", "jpeg", "png", "webp", "JPG", "JPEG", "PNG"];
+
+// Pregunta al servidor si la foto existe sin descargarla (HEAD); si el
+// servidor no admite esa consulta, la carga como imagen.
+async function existeImagen(src) {
+  try {
+    const res = await fetch(src, { method: "HEAD", cache: "no-cache" });
+    if (res.status !== 405 && res.status !== 501) return res.ok;
+  } catch (_) { /* sin red: se intenta como imagen */ }
+  return new Promise((ok) => {
+    const im = new Image();
+    im.onload = () => ok(true);
+    im.onerror = () => ok(false);
+    im.src = src;
+  });
+}
+async function buscarFoto(n) {
+  for (const ext of GALERIA_EXT) {
+    const src = `${GALERIA_CARPETA}foto-${n}.${ext}`;
+    if (await existeImagen(src)) return src;
+  }
+  return null;
+}
+async function cargarFotosGaleria(g) {
+  const encontradas = [];
+  for (let n = 1; n <= GALERIA_MAX; n++) {
+    const src = await buscarFoto(n);
+    if (!src) break;
+    encontradas.push(src);
+  }
+  if (!encontradas.length) { g.hidden = true; return; }
+  const actuales = [...g.querySelectorAll(".cotizador-foto img")].map(i => i.getAttribute("src"));
+  if (actuales.join("|") !== encontradas.join("|")) {
+    g.innerHTML = encontradas.map((src, i) => `
+      <figure class="cotizador-foto">
+        <img src="${src}" alt="Banquetería GusCake: dulces para eventos, foto ${i + 1}" loading="lazy">
+      </figure>`).join("");
+  }
+  // Con más de 3 fotos, la galería pasa a ser un carrusel con flechas.
+  if (encontradas.length > 3) {
+    g.classList.add("is-carrusel");
+    const wrap = document.createElement("div");
+    wrap.className = "cz-galeria-wrap";
+    g.parentNode.insertBefore(wrap, g);
+    wrap.appendChild(g);
+    [["prev", "‹", "Foto anterior", -1], ["next", "›", "Foto siguiente", 1]].forEach(([cls, txt, label, dir]) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `cz-galeria-flecha cz-galeria-flecha--${cls}`;
+      b.setAttribute("aria-label", label);
+      b.textContent = txt;
+      b.addEventListener("click", () => {
+        if (typeof g._flecha === "function") g._flecha(dir);
+        else g.scrollBy({ left: dir * g.querySelector(".cotizador-foto").offsetWidth, behavior: "smooth" });
+      });
+      wrap.appendChild(b);
+    });
+  }
+}
+
 // Galería de fotos: entrada tipo cortina, foco que recorre las fotos e
 // inclinación 3D con el mouse. En celular, el carrusel avanza solo.
-(function initGaleria() {
+(async function initGaleria() {
   const g = document.querySelector(".cotizador-galeria");
-  if (!g || !("IntersectionObserver" in window)) return;
+  if (!g) return;
+  await cargarFotosGaleria(g);
+  if (g.hidden || !("IntersectionObserver" in window)) return;
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const fotos = [...g.querySelectorAll(".cotizador-foto")];
   if (!fotos.length) return;
@@ -64,6 +134,9 @@ const BANQ_RESPALDO = [
       g.scrollTo({ left: f.offsetLeft - (g.clientWidth - f.offsetWidth) / 2, behavior: "smooth" });
     }
   }
+  // Flechas del carrusel (si hay más de 3 fotos).
+  g._flecha = (dir) => { pausaHasta = 0; destacar(actual + dir); programar(); };
+
   function programar() {
     clearTimeout(timer);
     if (!visible || hover) return;

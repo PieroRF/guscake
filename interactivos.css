@@ -713,6 +713,7 @@ body.quiz-locked{overflow:hidden;}
   color:var(--espresso-soft);
 }
 .quiz-alt .quiz-add{margin-top:auto; padding:6px 14px; font-size:0.76rem;}
+.quiz-alt-tag{font-family:var(--font-mono); font-size:0.6rem; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:var(--accent);}
 @media (max-width:600px){
   .quiz-more-grid{grid-auto-flow:row;}
 }

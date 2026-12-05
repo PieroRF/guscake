@@ -636,3 +636,65 @@
   .cotizador-foto::before, .cotizador-foto::after, .cz-foto-barra{display:none;}
   .cotizador-galeria .cotizador-foto{clip-path:none !important; filter:none !important;}
 }
+
+/* ---------- Galería con más de 3 fotos: carrusel con flechas ---------- */
+.cz-galeria-wrap{position:relative; margin:0 0 34px;}
+.cz-galeria-wrap .cotizador-galeria{margin-bottom:0;}
+.cotizador-galeria.is-carrusel{
+  display:flex;
+  gap:16px;
+  overflow-x:auto;
+  scroll-snap-type:x mandatory;
+  scrollbar-width:none;
+  /* aire para que la foto destacada se eleve sin cortarse */
+  margin:-16px -12px 0;
+  padding:16px 12px 24px;
+  scroll-padding:0 12px;
+}
+.cotizador-galeria.is-carrusel::-webkit-scrollbar{display:none;}
+.cotizador-galeria.is-carrusel .cotizador-foto{flex:0 0 calc((100% - 32px) / 3); scroll-snap-align:start;}
+.cz-galeria-flecha{
+  position:absolute;
+  top:50%;
+  z-index:5;
+  display:grid;
+  place-items:center;
+  width:44px; height:44px;
+  margin-top:-26px;
+  border:0;
+  border-radius:50%;
+  background:rgba(31,17,8,0.78);
+  color:var(--gold-pale, #F3DC9C);
+  font-size:1.7rem;
+  line-height:1;
+  cursor:pointer;
+  box-shadow:0 6px 18px rgba(0,0,0,0.25);
+  transition:background 0.25s var(--ease), transform 0.25s var(--ease);
+}
+.cz-galeria-flecha:hover{background:var(--gold-deep); color:#fff; transform:scale(1.08);}
+.cz-galeria-flecha:focus-visible{outline:3px solid var(--gold); outline-offset:2px;}
+.cz-galeria-flecha--prev{left:-18px;}
+.cz-galeria-flecha--next{right:-18px;}
+@media (max-width:700px){
+  .cz-galeria-wrap{margin-bottom:28px;}
+  .cotizador-galeria.is-carrusel{margin:0 -28px; padding:14px 28px 20px; scroll-padding:0 28px;}
+  .cotizador-galeria.is-carrusel .cotizador-foto{flex:0 0 78%; scroll-snap-align:center;}
+  .cz-galeria-flecha{width:36px; height:36px; font-size:1.4rem; margin-top:-21px;}
+  .cz-galeria-flecha--prev{left:-6px;}
+  .cz-galeria-flecha--next{right:-6px;}
+}
+@media (max-width:480px){
+  .cotizador-galeria.is-carrusel{margin:0 -20px; padding:14px 20px 20px; scroll-padding:0 20px;}
+}
+/* Dentro de un carrusel la sombra se recorta en el borde: se usa una más
+   corta y se deja aire abajo para que no se vea un "rectángulo". */
+.cotizador-galeria.is-carrusel .cotizador-foto{box-shadow:0 6px 14px rgba(46,29,20,0.14);}
+.cotizador-galeria.is-carrusel .cotizador-foto.is-active{box-shadow:0 12px 20px rgba(46,29,20,0.26), 0 0 0 1px rgba(217,169,79,0.25);}
+.cotizador-galeria.is-carrusel{padding-bottom:36px; margin-bottom:-12px;}
+@media (max-width:700px){
+  .cotizador-galeria .cotizador-foto{box-shadow:0 6px 14px rgba(46,29,20,0.14);}
+  .cotizador-galeria .cotizador-foto.is-active{box-shadow:0 12px 20px rgba(46,29,20,0.26), 0 0 0 1px rgba(217,169,79,0.25);}
+  .cotizador-galeria, .cotizador-galeria.is-carrusel{padding-bottom:34px;}
+  .cotizador-galeria{margin-bottom:14px;}
+  .cz-galeria-wrap .cotizador-galeria{margin-bottom:-14px;}
+}

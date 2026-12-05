@@ -1,24 +1,28 @@
 // ==========================================================
-// GUS CAKE — Quiz "¿Qué dulce eres?"
-// Botón flotante que abre una ventana con 4 preguntas divertidas; cada respuesta suma puntos a un perfil y el
-// resultado recomienda un producto real de la vitrina (con botón para
-// agregarlo al carrito) y se puede compartir en redes.
+// GUS CAKE — Quiz "¿No sabes qué pedir?"
+// Botón flotante que abre una ventana con 4 preguntas divertidas; cada
+// respuesta suma puntos a un perfil y el resultado recomienda 3 productos
+// reales de la vitrina: 2 grandes (tortas o tartas) y 1 de menor valor.
 // Usa PRODUCTS, clp(), addToCart(), defaultOption() y trackEvent() de
 // script.js (debe cargarse después de él).
 // ==========================================================
 
 // ---------- Perfiles (edita aquí) ----------
 // productos: partes del nombre de los productos que se recomiendan, en orden
-// de preferencia. Se usa el primero que exista en la vitrina; si ninguno
-// existe, ese perfil no puede salir como resultado.
+// de preferencia (solo se usan los que están a la venta). El resultado muestra
+// primero 2 productos grandes (categorías de QUIZ_CATEGORIAS_GRANDES: tortas y
+// tartas) y, como tercera opción, uno de menor valor (dulces pequeños, cajas…).
+// Si a un perfil le faltan productos de algún tipo, se completa con los de los
+// perfiles que quedaron más cerca y, al final, con cualquiera de la vitrina.
+const QUIZ_CATEGORIAS_GRANDES = ["tortas", "tartas"];
 const QUIZ_PERFILES = {
-  clasico:   { nombre: "Clásico de corazón",      emoji: "🍯", texto: "Sabes que lo tradicional nunca falla. Eres cálido, leal y con alma de once en familia: el manjar corre por tus venas.", productos: ["alfajor de amor", "manjar nuez", "hoja manjar", "alfajor tradicional"] },
-  choco:     { nombre: "Chocolatero sin remedio", emoji: "🍫", texto: "Intenso, apasionado y sin medias tintas. Cuando algo te gusta, te gusta de verdad (y si lleva chocolate, mejor).", productos: ["choco ganache", "choco brownie", "cookies and cream"] },
-  frutal:    { nombre: "Fresco y frutal",         emoji: "🍋", texto: "Luminoso y lleno de energía. Te encanta el equilibrio entre lo dulce y un toque ácido que despierta los sentidos.", productos: ["pie de limon", "frambuesa", "maracuya"] },
-  elegante:  { nombre: "Elegante y detallista",   emoji: "✨", texto: "Te fijas en cada detalle y disfrutas lo bonito. Para ti, un dulce también se come con los ojos.", productos: ["macarons", "red velvet"] },
-  compartir: { nombre: "Alma de la fiesta",       emoji: "🎉", texto: "Donde llegas hay celebración. Lo tuyo es compartir, probar un poquito de todo y que nadie se quede sin su parte.", productos: ["gusbox", "pastelitos premium", "mix de tartas"] },
-  sureno:    { nombre: "Corazón sureño",          emoji: "🌧️", texto: "Lluvia en la ventana, chimenea y algo rico al horno. Te gustan los sabores honestos que abrazan.", productos: ["kuchen", "tres leches"] },
-  navidad:   { nombre: "Espíritu navideño",       emoji: "🎄", texto: "Para ti diciembre es el mejor mes del año. Luces, regalos y el aroma de las especias te hacen feliz.", productos: ["box navideno xl", "pan de pascua grande", "box navideno", "galletas jengibre"] },
+  clasico:   { nombre: "Clásico de corazón",      emoji: "🍯", texto: "Sabes que lo tradicional nunca falla. Eres cálido, leal y con alma de once en familia: el manjar corre por tus venas.", productos: ["alfajor de amor", "manjar nuez", "hoja manjar", "tres leches", "alfajor tradicional", "alfajor maicena", "barquillos"] },
+  choco:     { nombre: "Chocolatero sin remedio", emoji: "🍫", texto: "Intenso, apasionado y sin medias tintas. Cuando algo te gusta, te gusta de verdad (y si lleva chocolate, mejor).", productos: ["choco ganache", "choco brownie", "cookies and cream", "alfajor tradicional", "muffins"] },
+  frutal:    { nombre: "Fresco y frutal",         emoji: "🍋", texto: "Luminoso y lleno de energía. Te encanta el equilibrio entre lo dulce y un toque ácido que despierta los sentidos.", productos: ["pie de limon", "frambuesa", "maracuya", "kuchen", "macarons", "muffins"] },
+  elegante:  { nombre: "Elegante y detallista",   emoji: "✨", texto: "Te fijas en cada detalle y disfrutas lo bonito. Para ti, un dulce también se come con los ojos.", productos: ["red velvet", "frambuesa", "hoja manjar", "macarons"] },
+  compartir: { nombre: "Alma de la fiesta",       emoji: "🎉", texto: "Donde llegas hay celebración. Lo tuyo es compartir, probar un poquito de todo y que nadie se quede sin su parte.", productos: ["tres leches", "cookies and cream", "choco ganache", "box empolvados", "gusbox", "pastelitos premium", "mix de tartas"] },
+  sureno:    { nombre: "Corazón sureño",          emoji: "🌧️", texto: "Lluvia en la ventana, chimenea y algo rico al horno. Te gustan los sabores honestos que abrazan.", productos: ["kuchen", "tres leches", "carrot cake", "box empolvados", "alfajor hojarasca"] },
+  navidad:   { nombre: "Espíritu navideño",       emoji: "🎄", texto: "Para ti diciembre es el mejor mes del año. Luces, regalos y el aroma de las especias te hacen feliz.", productos: ["carrot cake", "red velvet", "kuchen", "pan de pascua grande", "galletas jengibre", "box navideno"] },
 };
 
 // ---------- Preguntas (edita aquí) ----------
@@ -157,25 +161,37 @@ const QUIZ_PREGUNTAS = [
   }
   const productFor = (key) => productsFor(key)[0] || null;
 
-  // Recomendaciones del resultado (hasta 3): el dulce ideal y, para completar,
-  // otros del mismo perfil, luego del perfil que quedó segundo (y así), y si
-  // aún faltan, de la misma categoría del dulce ideal.
+  // Producto grande = torta o tarta (según su categoría en la planilla).
+  const GRANDES = QUIZ_CATEGORIAS_GRANDES.map(norm);
+  const esGrande = (x) => GRANDES.includes(norm(x.category));
+  const precioDe = (x) => {
+    const o = x.prices[typeof defaultOption === "function" ? defaultOption(x) : 0];
+    return o && Number(o.price) || 0;
+  };
+
+  // Recomendaciones del resultado (3):
+  //   1.º y 2.º: productos grandes (tortas o tartas) que van con el perfil.
+  //   3.º: un producto de menor valor (más barato que los grandes elegidos).
+  // Candidatos en orden: el perfil ganador, luego los perfiles que quedaron más
+  // cerca (por puntaje) y, si aún falta, el resto de la vitrina.
   function recommendationsFor(key) {
-    const out = [];
-    const add = (p) => { if (p && out.length < 3 && !out.includes(p)) out.push(p); };
-    const propios = productsFor(key);
-    propios.slice(0, 2).forEach(add);
-    // El tercero viene del perfil que quedó más cerca, para dar variedad
-    // (solo perfiles que sumaron puntos en sus respuestas).
-    Object.keys(QUIZ_PERFILES)
-      .filter(k => k !== key && (puntos[k] || 0) > 0)
-      .sort((a, b) => (puntos[b] || 0) - (puntos[a] || 0))
-      .forEach(k => productsFor(k).forEach(add));
-    propios.forEach(add);
-    const main = out[0];
-    if (main) list().filter(x => onSale(x) && x.category === main.category).forEach(add);
-    list().filter(onSale).forEach(add);
-    return out;
+    const orden = [key, ...Object.keys(QUIZ_PERFILES)
+      .filter(k => k !== key)
+      .sort((a, b) => (puntos[b] || 0) - (puntos[a] || 0))];
+    const candidatos = [];
+    orden.forEach(k => productsFor(k).forEach(p => { if (!candidatos.includes(p)) candidatos.push(p); }));
+    list().filter(onSale).forEach(p => { if (!candidatos.includes(p)) candidatos.push(p); });
+
+    const grandes = candidatos.filter(esGrande).slice(0, 2);
+    const tope = grandes.length ? Math.min(...grandes.map(precioDe)) : Infinity;
+    const menores = candidatos.filter(p => !esGrande(p));
+    const tercero = menores.find(p => precioDe(p) < tope) || menores[0];
+
+    const out = [...grandes];
+    if (tercero) out.push(tercero);
+    // Si faltara algún tipo (p. ej. sin tortas a la venta), se completa igual.
+    candidatos.forEach(p => { if (out.length < 3 && !out.includes(p)) out.push(p); });
+    return out.slice(0, 3);
   }
 
   let preguntas = [];
@@ -268,7 +284,8 @@ const QUIZ_PREGUNTAS = [
   function renderResult() {
     const key = pickProfile();
     const perfil = key && QUIZ_PERFILES[key];
-    const p = key && productFor(key);
+    const recs = key ? recommendationsFor(key) : [];
+    const p = recs[0];   // el dulce ideal siempre es grande (torta o tarta) si hay a la venta
     if (!perfil || !p) {
       card.innerHTML = `
         <div class="quiz-screen quiz-result">
@@ -278,7 +295,6 @@ const QUIZ_PREGUNTAS = [
         </div>`;
       return;
     }
-    const recs = recommendationsFor(key);
     const otros = recs.slice(1);
     const optOf = (x) => x.prices[typeof defaultOption === "function" ? defaultOption(x) : 0];
     const opt = optOf(p);
@@ -324,6 +340,7 @@ const QUIZ_PREGUNTAS = [
                   <span class="quiz-alt-emoji" aria-hidden="true">${x.emoji || "🍰"}</span>
                 </div>
                 <div class="quiz-alt-body">
+                  ${esGrande(x) ? "" : `<span class="quiz-alt-tag">Para darte un gusto</span>`}
                   <strong class="quiz-alt-name">${esc(x.name)}</strong>
                   <span class="quiz-alt-price">${money(o.price)}${x.prices.length > 1 ? `<small> · ${esc(o.label)}</small>` : ""}</span>
                   ${buyBtn(x, "Agregar")}

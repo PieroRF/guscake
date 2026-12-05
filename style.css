@@ -1365,6 +1365,8 @@ html:not(.no-splash) .hero-in{
   background:var(--cream-deep);
   position:relative;
   z-index:1;
+  overflow-x:clip;  /* la cinta de productos va casi a todo lo ancho */
+  container-type:inline-size;
 }
 .section-head{
   display:flex;
@@ -1641,17 +1643,19 @@ html:not(.no-splash) .hero-in{
 }
 /* Ventana de cada fila: recorta la cinta de productos que se mueve por dentro */
 .product-grid{
-  width:100%;
   overflow:hidden;
   /* aire arriba y abajo para que la tarjeta pueda elevarse y mostrar su sombra */
-  padding:10px 0 18px;
+  padding:10px 0 40px;
+  margin-bottom:-22px;  /* el aire extra abajo es solo para que la sombra no se corte */
   /* el dedo puede seguir bajando por la página; el gesto horizontal lo maneja el JS */
   touch-action:pan-y;
-  /* Suavizado tenue de los bordes para que los productos entren y salgan sin corte seco */
-  --fade: linear-gradient(to right,
-    transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%);
-  -webkit-mask-image:var(--fade);
-          mask-image:var(--fade);
+  /* Cinta casi a todo lo ancho: deja un margen pequeño e igual a cada lado
+     de la pantalla. Sin difuminado: los productos se ven nítidos de punta a
+     punta y entran y salen por un borde limpio. */
+  --vitrina-margen:clamp(14px, 2.6vw, 44px);
+  width:calc(100vw - var(--vitrina-margen) * 2);
+  width:calc(100cqw - var(--vitrina-margen) * 2);  /* ancho real de la vitrina, sin la barra de desplazamiento */
+  max-width:none;
 }
 /* Cinta de productos: el JS la desplaza con transform (fluido también en celular) */
 .product-track{
@@ -1674,10 +1678,6 @@ html:not(.no-splash) .hero-in{
 @media (max-width:600px){
   .product-columns{gap:32px;}
   .product-track{gap:16px;}
-  .product-grid{
-    --fade: linear-gradient(to right,
-      transparent 0, #000 5%, #000 95%, transparent 100%);
-  }
   .product-track > .product-card{flex-basis:min(70vw, 240px);}
 }
 

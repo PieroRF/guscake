@@ -1,0 +1,10 @@
+FOTOS DE LA GALERÍA DE BANQUETERÍA
+==================================
+Pega aquí las fotos con estos nombres, en orden:
+  foto-1.jpg, foto-2.jpg, foto-3.jpg, foto-4.jpg, ...
+
+- Usa el número que sigue al último (sin saltarte números).
+- Minúsculas, con guion, sin espacios.
+- Formatos: .jpg, .jpeg, .png o .webp (no HEIC).
+- La página las detecta sola; solo falta subir el sitio a Vercel.
+Más detalles en ../LEEME.md
