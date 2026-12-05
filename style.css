@@ -2084,7 +2084,7 @@ html:not(.no-splash) .hero-in{
   color:var(--espresso-soft);
   margin:0 0 8px;
   width:100%;
-  text-align:justify;
+  text-align:center;
   text-align-last:center;
   hyphens:none;
   /* Se muestra el texto completo cuando cabe (hasta 5 líneas); solo las
@@ -3770,4 +3770,26 @@ html.legal-modal-open{overflow:hidden;}
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select,
   textarea{font-size:16px !important;}
+}
+
+/* =====================================================================
+   ALINEACIÓN DE TEXTOS
+   · Títulos (y su etiqueta superior) alineados a la izquierda, también en
+     celular.
+   · Textos largos justificados (la última línea queda a la izquierda, como
+     en un libro). La separación en sílabas, solo en palabras largas, evita
+     espacios grandes entre palabras en pantallas angostas.
+   ===================================================================== */
+@media (max-width:600px){
+  .hero, .hero-grid{text-align:left;}
+  .hero-text{margin-left:0; margin-right:0;}
+  .hero-actions, .hero-facts{justify-content:flex-start;}
+}
+main :is(.hero-text, .historia-texto, .nosotros-copy p, .pedidos-text, .chef-bio,
+         .banqueteria-texto, .armatorta-sub, .legal-lead, .legal-doc p, .legal-doc li){
+  text-align:justify;
+  text-align-last:left;
+  -webkit-hyphens:auto;
+          hyphens:auto;
+  hyphenate-limit-chars:8 3 3;
 }

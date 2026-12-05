@@ -181,7 +181,7 @@ html.navidad .topbar{
 /* El letrero cabe en el espacio que la portada ya tiene arriba; solo en
    tablet/celular, donde ese espacio es menor, se agrega lo justo. */
 @media (max-width:900px){ html.navidad .hero{padding-top:104px;} }
-@media (max-width:600px){ html.navidad .hero{padding-top:100px;} }
+@media (max-width:600px){ html.navidad .hero{padding-top:128px;} }
 
 .navidad-letrero{
   --neon-rojo:#ff2d55;

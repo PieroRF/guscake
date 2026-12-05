@@ -229,9 +229,9 @@
   .legal-doc a{color:#000; text-decoration:underline;}
 }
 
-/* ---------- Alineación del texto legal: bloque centrado y texto justificado ---------- */
+/* ---------- Alineación del texto legal: títulos a la izquierda y texto justificado ---------- */
 .legal-doc h2,
-.legal-doc h3{text-align:center;}
+.legal-doc h3{text-align:left;}
 .legal-doc p,
 .legal-doc li{
   text-align:justify;
@@ -261,7 +261,7 @@
 @media (max-width:600px){
   .legal-doc .legal-id{width:100%;}
   .legal-doc .legal-id dt,
-  .legal-doc .legal-id dd{text-align:center;}
+  .legal-doc .legal-id dd{text-align:left;}
 }
 
 /* Misma separación entre todas las secciones: el último elemento de cada
