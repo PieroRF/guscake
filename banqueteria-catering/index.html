@@ -95,31 +95,49 @@
 <main>
 
   <!-- PRESENTACIÓN
-       Página en construcción: aquí irá el detalle de los servicios de banquetería y catering.
-       Las fotos de esta sección pueden ir en la carpeta banqueteria-catering/img/. -->
+       Las fotos de esta página pueden ir en la carpeta banqueteria-catering/img/. -->
   <section class="banqueteria-intro" id="banqueteria">
     <div class="wrap">
       <p class="eyebrow">Banquetería / Catering</p>
       <h1 class="banqueteria-titulo">Pastelería de autor para <em>tus eventos</em></h1>
-      <p class="banqueteria-texto">Estamos preparando esta sección con todo lo que GusCake puede ofrecer para tus celebraciones y eventos. Mientras tanto, escríbenos y te ayudamos a cotizar.</p>
+      <p class="banqueteria-texto">Cumpleaños, matrimonios, coffee breaks o eventos de empresa: elige los dulces y las cantidades que necesitas, mira el total estimado al instante y envíanos tu cotización por WhatsApp.</p>
       <div class="banqueteria-acciones">
-        <a class="btn btn-primary" href="https://wa.me/56920679622?text=Hola%20GusCake,%20quiero%20cotizar%20un%20servicio%20de%20banqueter%C3%ADa%2Fcatering%20para%20un%20evento." target="_blank" rel="noopener">Cotizar por WhatsApp</a>
-        <a class="btn btn-outline-light" href="../index.html#vitrina">Ver catálogo</a>
+        <a class="btn btn-primary" href="#cotizador-banqueteria">Armar mi cotización ↓</a>
+        <a class="btn btn-outline-light" href="https://wa.me/56920679622?text=Hola%20GusCake,%20quiero%20cotizar%20un%20servicio%20de%20banqueter%C3%ADa%2Fcatering%20para%20un%20evento." target="_blank" rel="noopener">Hablar por WhatsApp</a>
       </div>
+      <ol class="banqueteria-pasos" aria-label="Cómo cotizar">
+        <li><b>1</b> Elige productos y cantidades</li>
+        <li><b>2</b> Completa los datos del evento</li>
+        <li><b>3</b> Envía tu cotización por WhatsApp</li>
+      </ol>
     </div>
   </section>
 
-  <!-- CONTENIDO
-       Espacio reservado para los servicios, menús, fotos de eventos, etc. -->
-  <section class="banqueteria-proximamente">
+  <!-- COTIZADOR
+       Productos y precios: pestaña "banqueteria" de la planilla (ver LEEME.md).
+       El código está en cotizador.js y los estilos en banqueteria.css. -->
+  <section class="cotizador-seccion" id="cotizador-banqueteria">
     <div class="wrap">
-      <div class="banqueteria-aviso">
-        <span class="banqueteria-aviso-icono" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
-        </span>
-        <p class="banqueteria-aviso-titulo">Próximamente</p>
-        <p class="banqueteria-aviso-texto">Muy pronto encontrarás aquí nuestros servicios de banquetería y catering.</p>
+      <div class="cotizador-head">
+        <p class="eyebrow">Cotizador</p>
+        <h2 class="cotizador-titulo">Arma tu <em>mesa dulce</em></h2>
+        <p class="cotizador-texto">Suma los productos que quieras con <b>+</b> o escribe la cantidad. El total se calcula solo.</p>
       </div>
+
+      <!-- Galería de formatos cocktail (fotos de la carpeta img/) -->
+      <div class="cotizador-galeria" aria-label="Así se ven nuestros dulces en formato cocktail">
+        <figure class="cotizador-foto">
+          <img src="../img/productos/gusbox.jpg" alt="GusBox: caja con mini pastelitos surtidos" loading="lazy">
+        </figure>
+        <figure class="cotizador-foto">
+          <img src="../img/hero-torta-3.jpg" alt="Mix de tartas, cheesecake, pie de limón y brownie" loading="lazy">
+        </figure>
+        <figure class="cotizador-foto">
+          <img src="../img/productos/pastelitospremium.jpg" alt="Pastelitos premium surtidos" loading="lazy">
+        </figure>
+      </div>
+
+      <div id="cotizador"></div>
     </div>
   </section>
 
@@ -171,6 +189,7 @@
   </svg>
 </a>
 
+<script src="cotizador.js" defer></script>
 <script>
   // Año dinámico del pie de página
   document.getElementById("year").textContent = new Date().getFullYear();

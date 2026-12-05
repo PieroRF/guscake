@@ -31,38 +31,608 @@
 }
 .banqueteria-acciones{display:flex;flex-wrap:wrap;gap:12px;}
 
-/* ---------- Espacio reservado mientras se arma el contenido ---------- */
-.banqueteria-proximamente{padding:80px 0 96px;}
-.banqueteria-aviso{
-  max-width:560px;
-  margin:0 auto;
-  padding:40px 28px;
-  text-align:center;
-  border:1.5px dashed var(--gold-deep);
-  border-radius:var(--radius);
-  background:rgba(255,252,242,0.45);
-}
-.banqueteria-aviso-icono{
-  width:52px;
-  height:52px;
-  margin:0 auto 12px;
-  border-radius:50%;
-  display:grid;
-  place-items:center;
-  border:1.5px solid var(--gold-deep);
-  color:var(--gold-deep);
-}
-.banqueteria-aviso-icono svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
-.banqueteria-aviso-titulo{
-  font-family:"Great Vibes", cursive;
-  font-size:2.4rem;
-  line-height:1;
-  color:var(--gold-deep);
-  margin:0 0 8px;
-}
-.banqueteria-aviso-texto{color:var(--espresso-soft);margin:0;}
-
 @media (max-width:640px){
   .banqueteria-intro{padding:64px 0 72px;}
-  .banqueteria-proximamente{padding:56px 0 72px;}
+}
+
+/* ---------- Pasos bajo la presentación ---------- */
+.banqueteria-pasos{
+  list-style:none;
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px 22px;
+  margin:34px 0 0;
+  padding:0;
+  color:rgba(246,241,231,0.85);
+  font-size:0.9rem;
+}
+.banqueteria-pasos li{display:flex; align-items:center; gap:10px;}
+.banqueteria-pasos b{
+  width:28px; height:28px;
+  display:grid;
+  place-items:center;
+  border-radius:50%;
+  border:1.5px solid var(--gold);
+  color:var(--gold);
+  font-family:var(--font-mono);
+  font-size:0.8rem;
+}
+
+/* ==========================================================
+   COTIZADOR (cotizador.js)
+   ========================================================== */
+.cotizador-seccion{padding:72px 0 96px; scroll-margin-top:70px;}
+.cotizador-head{max-width:640px; margin:0 0 30px;}
+.cotizador-titulo{
+  margin:6px 0 10px;
+  font-size:clamp(1.9rem, 3.6vw, 2.6rem);
+  font-style:italic;
+  font-weight:600;
+  line-height:1.1;
+  color:var(--espresso);
+}
+.cotizador-titulo em{color:var(--accent);}
+.cotizador-texto{margin:0; color:var(--espresso-soft);}
+.cz-loading{padding:40px 0; text-align:center; color:var(--espresso-soft);}
+
+.cz-layout{
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) minmax(300px, 380px);
+  gap:28px;
+  align-items:start;
+}
+
+.cz-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill, minmax(210px, 1fr));
+  gap:16px;
+}
+
+/* Tarjeta de producto */
+.cz-card{
+  display:flex;
+  flex-direction:column;
+  min-width:0;
+  border-radius:16px;
+  overflow:hidden;
+  background:var(--white);
+  border:1.5px solid transparent;
+  box-shadow:var(--shadow-soft);
+  transition:border-color 0.25s var(--ease), box-shadow 0.25s var(--ease), transform 0.25s var(--ease);
+}
+.cz-card:hover{transform:translateY(-2px);}
+.cz-card.is-selected{border-color:var(--gold-deep); box-shadow:0 0 0 3px rgba(217,169,79,0.22), var(--shadow-soft);}
+/* Contador de unidades, arriba del nombre */
+.cz-card-top{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-height:22px;
+}
+.cz-card-count{
+  padding:4px 10px;
+  border-radius:999px;
+  font-family:var(--font-mono);
+  font-size:0.62rem;
+  font-weight:700;
+  letter-spacing:0.08em;
+  text-transform:uppercase;
+  white-space:nowrap;
+}
+.cz-card-count{
+  margin-left:auto;
+  background:var(--navy);
+  color:var(--gold-pale);
+}
+.cz-card-count:empty{display:none;}
+/* Línea dorada superior: da presencia a la tarjeta sin foto */
+.cz-card{border-top:4px solid var(--cream-deep);}
+.cz-card-body{
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+  flex:1;
+  padding:14px 16px 16px;
+}
+.cz-card-name{
+  margin:0;
+  font-family:var(--font-display);
+  font-size:1.08rem;
+  font-weight:600;
+  line-height:1.25;
+  color:var(--espresso);
+}
+.cz-card-desc{margin:0; font-size:0.82rem; line-height:1.45; color:var(--espresso-soft);}
+.cz-card-price{
+  margin:2px 0 0;
+  font-family:var(--font-display);
+  font-size:1.1rem;
+  font-weight:700;
+  color:var(--espresso);
+}
+.cz-card-price small{font-family:var(--font-body); font-size:0.75rem; font-weight:500; color:var(--espresso-soft);}
+.cz-tbd{font-family:var(--font-body); font-size:0.82rem; font-weight:600; font-style:italic; color:var(--accent);}
+.cz-card-qty{display:flex; flex-direction:column; gap:8px; margin-top:auto; padding-top:8px;}
+
+/* Selector de cantidad */
+.cz-stepper{
+  display:grid;
+  grid-template-columns:38px minmax(0, 1fr) 38px;
+  align-items:center;
+  height:40px;
+  border:1.5px solid var(--line);
+  border-radius:999px;
+  background:#fff;
+  overflow:hidden;
+}
+.cz-step{
+  height:100%;
+  border:0;
+  background:none;
+  color:var(--espresso);
+  font-size:1.2rem;
+  font-weight:600;
+  line-height:1;
+  cursor:pointer;
+  transition:background 0.2s var(--ease), color 0.2s var(--ease);
+}
+.cz-step:hover:not(:disabled){background:var(--cream);}
+.cz-step--plus{background:var(--gold); color:var(--navy-deep);}
+.cz-step--plus:hover{background:var(--gold-pale) !important;}
+.cz-step:disabled{color:rgba(46,29,20,0.25); cursor:default;}
+.cz-qty{
+  width:100%;
+  min-width:0;
+  height:100%;
+  border:0;
+  background:none;
+  text-align:center;
+  font-family:var(--font-mono);
+  font-size:0.95rem;
+  font-weight:700;
+  color:var(--espresso);
+  -moz-appearance:textfield;
+  appearance:textfield;
+}
+.cz-qty::-webkit-outer-spin-button,
+.cz-qty::-webkit-inner-spin-button{-webkit-appearance:none; margin:0;}
+.cz-qty:focus{outline:none; background:#FFF8E8;}
+.cz-stepper:focus-within{border-color:var(--gold-deep); box-shadow:0 0 0 3px rgba(217,169,79,0.22);}
+
+/* Resumen de la cotización */
+.cz-summary{position:sticky; top:96px; scroll-margin-top:90px;}
+.cz-summary-card{
+  border-radius:20px;
+  background:var(--white);
+  box-shadow:var(--shadow-soft);
+  padding:22px 22px 20px;
+}
+.cz-summary-head{display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px;}
+.cz-summary-title{
+  margin:0;
+  font-family:var(--font-display);
+  font-size:1.35rem;
+  font-style:italic;
+  font-weight:600;
+  color:var(--espresso);
+}
+.cz-clear{
+  padding:4px 2px;
+  border:0;
+  background:none;
+  font-family:var(--font-body);
+  font-size:0.8rem;
+  font-weight:600;
+  color:var(--accent);
+  text-decoration:underline;
+  cursor:pointer;
+}
+.cz-clear[hidden]{display:none;}
+.cz-empty{
+  margin:0 0 14px;
+  padding:16px;
+  border:1.5px dashed var(--line);
+  border-radius:12px;
+  font-size:0.86rem;
+  line-height:1.5;
+  color:var(--espresso-soft);
+  text-align:center;
+}
+.cz-empty[hidden]{display:none;}
+.cz-lines{list-style:none; margin:0; padding:0; max-height:300px; overflow-y:auto;}
+.cz-line{
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) auto auto;
+  align-items:center;
+  gap:10px;
+  padding:9px 0;
+  border-bottom:1px dashed var(--line);
+}
+.cz-line-main{display:flex; flex-direction:column; min-width:0;}
+.cz-line-name{font-size:0.88rem; font-weight:600; color:var(--espresso); overflow-wrap:anywhere;}
+.cz-line-detail{font-family:var(--font-mono); font-size:0.7rem; color:var(--espresso-soft);}
+.cz-line-sub{font-family:var(--font-mono); font-size:0.8rem; font-weight:700; color:var(--espresso); white-space:nowrap;}
+.cz-line-sub.is-tbd{font-family:var(--font-body); font-style:italic; font-weight:600; font-size:0.74rem; color:var(--accent);}
+.cz-line-remove{
+  width:24px; height:24px;
+  display:grid;
+  place-items:center;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:var(--cream);
+  color:var(--espresso);
+  font-size:0.9rem;
+  line-height:1;
+  cursor:pointer;
+}
+.cz-line-remove:hover{background:var(--cream-deep);}
+.cz-totals{margin:12px 0 4px;}
+.cz-totals[hidden]{display:none;}
+.cz-total-row{display:flex; justify-content:space-between; font-size:0.84rem; color:var(--espresso-soft); margin-bottom:8px;}
+.cz-total-row b{font-family:var(--font-mono); color:var(--espresso);}
+.cz-total-main{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:12px 16px;
+  border-radius:14px;
+  background:linear-gradient(135deg, var(--navy) 0%, var(--navy-deep) 100%);
+  color:var(--cream);
+}
+.cz-total-main span{font-family:var(--font-mono); font-size:0.7rem; letter-spacing:0.1em; text-transform:uppercase; min-width:0;}
+.cz-total-main strong{
+  flex:none;
+  font-family:var(--font-display);
+  font-size:1.6rem;
+  color:var(--gold-pale);
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+.cz-total-main strong.is-tbd{font-family:var(--font-body); font-size:0.95rem; font-weight:600; color:rgba(246,241,231,0.8);}
+.cz-total-note{margin:8px 0 0; font-size:0.76rem; color:var(--espresso-soft); text-align:center;}
+
+/* Datos del evento */
+.cz-form{margin-top:18px; padding-top:16px; border-top:1px solid var(--line);}
+.cz-form-title{
+  margin:0 0 12px;
+  font-family:var(--font-mono);
+  font-size:0.7rem;
+  font-weight:700;
+  letter-spacing:0.12em;
+  text-transform:uppercase;
+  color:var(--accent);
+}
+.cz-field{display:flex; flex-direction:column; gap:5px; min-width:0; margin-bottom:12px; font-size:0.82rem; font-weight:600; color:var(--espresso);}
+.cz-field small{font-weight:400; color:var(--espresso-soft);}
+.cz-req{color:var(--accent) !important;}
+.cz-field-row{display:grid; grid-template-columns:minmax(0, 1.25fr) minmax(0, 1fr); gap:10px;}
+.cz-field input,
+.cz-field textarea{
+  -webkit-appearance:none;
+  appearance:none;
+  display:block;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  min-height:44px;
+  padding:10px 12px;
+  border:1.5px solid var(--line);
+  border-radius:10px;
+  background:#fff;
+  font-family:var(--font-body);
+  font-size:0.92rem;
+  line-height:1.3;
+  color:var(--espresso);
+  text-align:left;
+  transition:border-color 0.25s var(--ease), box-shadow 0.25s var(--ease);
+}
+.cz-field textarea{resize:vertical; min-height:62px;}
+.cz-field input::-webkit-date-and-time-value{text-align:left; margin:0; min-height:1.3em;}
+.cz-field input::-webkit-calendar-picker-indicator{margin-left:auto; cursor:pointer; opacity:0.7;}
+.cz-field input:focus,
+.cz-field textarea:focus{outline:none; border-color:var(--gold-deep); box-shadow:0 0 0 3px rgba(217,169,79,0.22);}
+.cz-hint{margin:2px 0 10px; min-height:1.2em; font-size:0.78rem; color:var(--espresso-soft); text-align:center;}
+.cz-hint:empty{display:none;}
+.cz-send{
+  width:100%;
+  justify-content:center;
+  gap:10px;
+  background:#25D366;
+  color:#fff;
+  box-shadow:0 10px 22px rgba(37,211,102,0.32);
+}
+.cz-send:hover:not(:disabled){background:#1EBE5A;}
+.cz-send svg{width:20px; height:20px; flex:none;}
+.cz-send:disabled{opacity:0.5; cursor:not-allowed; box-shadow:none; transform:none;}
+.cz-legal{margin:10px 0 0; font-size:0.72rem; line-height:1.45; color:var(--espresso-soft); text-align:center;}
+
+/* Barra inferior en celular */
+.cz-bar{
+  position:fixed;
+  left:16px;
+  right:84px;               /* deja libre el botón de WhatsApp */
+  bottom:16px;
+  z-index:45;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  min-height:52px;
+  padding:8px 16px;
+  border:1.5px solid rgba(240,217,160,0.5);
+  border-radius:999px;
+  background:linear-gradient(135deg, var(--navy) 0%, var(--navy-deep) 100%);
+  color:var(--cream);
+  font-family:var(--font-body);
+  font-size:0.85rem;
+  box-shadow:0 12px 28px rgba(31,17,8,0.45);
+  cursor:pointer;
+  animation:czBarIn 0.35s var(--ease);
+}
+.cz-bar[hidden]{display:none;}
+.cz-bar-info{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.cz-bar-info b{font-family:var(--font-mono); color:var(--gold-pale);}
+.cz-bar-cta{flex:none; font-weight:700; color:var(--gold);}
+@keyframes czBarIn{from{opacity:0; transform:translateY(12px);} to{opacity:1; transform:none;}}
+
+@media (max-width:900px){
+  .cz-layout{grid-template-columns:minmax(0, 1fr);}
+  .cz-summary{position:static;}
+  .cz-lines{max-height:none;}
+}
+@media (max-width:560px){
+  .cotizador-seccion{padding:52px 0 80px;}
+  .cz-grid{grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px;}
+  .cz-card-body{padding:10px 10px 12px; gap:4px;}
+  .cz-card-name{font-size:0.92rem;}
+  .cz-card-desc{display:none;}
+  .cz-card-price{font-size:0.98rem;}
+  .cz-stepper{grid-template-columns:32px minmax(0, 1fr) 32px; height:36px;}
+  .cz-summary-card{padding:18px 16px;}
+  .cz-field-row{grid-template-columns:minmax(0, 1fr);}
+  .banqueteria-pasos{flex-direction:column; gap:10px;}
+}
+@media (max-width:360px){
+  .cz-bar{padding:8px 14px;}
+  .cz-bar-cta{display:none;}
+  .cz-card-count{font-size:0.55rem; padding:3px 7px;}
+}
+@media (prefers-reduced-motion: reduce){
+  .cz-card, .cz-bar{transition:none; animation:none;}
+  .cz-card:hover{transform:none;}
+}
+
+/* ---------- Galería de formatos cocktail ---------- */
+.cotizador-galeria{
+  display:grid;
+  grid-template-columns:repeat(3, minmax(0, 1fr));
+  gap:16px;
+  margin:0 0 34px;
+}
+.cotizador-foto{
+  position:relative;
+  margin:0;
+  aspect-ratio:4 / 3;
+  border-radius:18px;
+  overflow:hidden;
+  background:var(--cream-deep);
+  box-shadow:var(--shadow-soft);
+}
+.cotizador-foto img{
+  width:100%; height:100%;
+  object-fit:cover;
+  display:block;
+  transition:transform 0.6s var(--ease);
+}
+@media (max-width:700px){
+  /* en celular, carrusel horizontal que se desliza con el dedo */
+  .cotizador-galeria{
+    display:flex;
+    gap:12px;
+    margin:0 -28px 28px;
+    padding:0 28px 6px;
+    overflow-x:auto;
+    scroll-snap-type:x mandatory;
+    scrollbar-width:none;
+  }
+  .cotizador-galeria::-webkit-scrollbar{display:none;}
+  .cotizador-foto{flex:0 0 78%; scroll-snap-align:center;}
+}
+@media (max-width:480px){
+  .cotizador-galeria{margin:0 -20px 28px; padding:0 20px 6px;}
+}
+@media (prefers-reduced-motion: reduce){
+  .cotizador-foto img{transition:none;}
+}
+
+/* ---------- Tarjetas del mismo tamaño ----------
+   Todas las filas miden lo mismo (lo que necesite la tarjeta más alta) y
+   el nombre, la descripción y el precio quedan alineados entre tarjetas;
+   el selector de cantidad siempre va abajo. */
+.cz-grid{grid-auto-rows:1fr;}
+.cz-card{height:100%;}
+.cz-card-name{min-height:calc(1.25em * 2);}
+.cz-card-desc{
+  min-height:calc(1.45em * 2);
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+}
+.cz-card-price{min-height:1.6em;}
+@media (max-width:560px){
+  .cz-card-name{min-height:calc(1.25em * 3);}
+}
+.cz-card-qty{gap:6px;}
+@media (max-width:560px){
+  .cz-card-desc{display:none;}
+}
+
+/* ---------- Grilla pareja ----------
+   3 columnas en computador y 2 en celular. La tarjeta de cierre ocupa los
+   espacios que falten en la última fila, así ningún recuadro queda suelto. */
+.cz-grid{grid-template-columns:repeat(3, minmax(0, 1fr));}
+.cz-card--cierre{grid-column:span var(--s3, 1);}
+@media (max-width:640px){
+  .cz-grid{grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px;}
+  .cz-card--cierre{grid-column:span var(--s2, 1);}
+}
+.cz-card--cierre{
+  justify-content:center;
+  gap:6px;
+  padding:18px 20px;
+  text-decoration:none;
+  color:var(--gold-pale);
+  border-top-color:var(--gold-deep);
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(217,169,79,0.28) 0%, transparent 60%),
+    linear-gradient(150deg, #3A2418 0%, #1F1108 100%);
+}
+.cz-card--cierre:hover{box-shadow:0 0 0 3px rgba(217,169,79,0.25), var(--shadow-soft);}
+.cz-card--cierre:focus-visible{outline:3px solid var(--gold); outline-offset:3px;}
+.cz-cierre-ico{font-size:1.1rem; color:var(--gold);}
+.cz-cierre-title{font-family:var(--font-display); font-size:1.15rem; font-style:italic; color:#fff; line-height:1.2;}
+.cz-cierre-text{font-size:0.84rem; line-height:1.45; color:rgba(255,248,235,0.78);}
+.cz-cierre-cta{margin-top:4px; font-weight:700; font-size:0.88rem; color:var(--gold);}
+@media (max-width:560px){
+  .cz-card--cierre{padding:12px;}
+  .cz-cierre-title{font-size:0.98rem;}
+  .cz-cierre-text{display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; font-size:0.78rem;}
+}
+
+/* ---------- Galería animada ----------
+   1) Entrada tipo "cortina": cada foto se descubre de abajo hacia arriba.
+   2) Foco que recorre las fotos: la destacada se eleva, gira un borde dorado a
+      su alrededor, le cruza un destello y una barra marca cuándo pasa a la otra.
+      En celular el carrusel avanza solo hasta la foto destacada.
+   3) En computador: inclinación 3D que sigue al mouse, con un brillo que se
+      mueve con el cursor. */
+@property --czAng{syntax:"<angle>"; inherits:false; initial-value:0deg;}
+.cotizador-galeria{position:relative; perspective:1100px;}
+.cotizador-foto{
+  --rx:0deg; --ry:0deg; --lift:0px; --sc:1;
+  --mx:50%; --my:50%;
+  padding:0;
+  background:var(--cream-deep);
+  transform:rotateX(var(--rx)) rotateY(var(--ry)) translateY(var(--lift)) scale(var(--sc));
+  transform-style:preserve-3d;
+  transition:transform 0.6s var(--ease), box-shadow 0.6s var(--ease), filter 0.6s var(--ease);
+  will-change:transform;
+}
+.cotizador-foto.is-tilting{transition:transform 0.12s linear, box-shadow 0.6s var(--ease), filter 0.6s var(--ease);}
+/* borde dorado giratorio (solo en la foto destacada) */
+.cotizador-foto::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:3;
+  padding:3px;
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  border-radius:inherit;
+  background:conic-gradient(from var(--czAng), #F3DC9C, #B8873A 25%, rgba(184,135,58,0.15) 45%, #F3DC9C 60%, #D9A94F 80%, #F3DC9C);
+  opacity:0;
+  transition:opacity 0.6s var(--ease);
+  animation:czGiro 3.2s linear infinite;
+  pointer-events:none;
+}
+@keyframes czGiro{to{--czAng:360deg;}}
+.cotizador-foto img{
+  position:relative;
+  z-index:1;
+  border-radius:inherit;
+  animation:none;
+  transform:scale(1);
+  transition:transform 1.4s var(--ease), filter 0.6s var(--ease);
+}
+/* destello que cruza + brillo que sigue al mouse */
+.cotizador-foto::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:2;
+  border-radius:inherit;
+  pointer-events:none;
+  background:
+    radial-gradient(circle at var(--mx) var(--my), rgba(255,240,205,0.32) 0%, transparent 45%),
+    linear-gradient(110deg, transparent 38%, rgba(255,236,190,0.55) 50%, transparent 62%);
+  background-size:100% 100%, 260% 100%;
+  background-position:0 0, 160% 0;
+  background-repeat:no-repeat;
+  opacity:0;
+  transform:none;
+  animation:none;
+  transition:opacity 0.4s var(--ease);
+}
+/* barra de progreso del foco */
+.cz-foto-barra{
+  position:absolute;
+  left:14px; right:14px; bottom:12px;
+  z-index:3;
+  height:4px;
+  border-radius:999px;
+  background:rgba(255,255,255,0.35);
+  overflow:hidden;
+  opacity:0;
+  transition:opacity 0.4s var(--ease);
+  pointer-events:none;
+}
+.cz-foto-barra::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  background:linear-gradient(90deg, #D9A94F, #F3DC9C);
+  transform:scaleX(0);
+  transform-origin:left center;
+}
+
+/* foto destacada */
+.cotizador-foto.is-active{
+  --lift:-10px; --sc:1.035;
+  box-shadow:0 22px 44px rgba(46,29,20,0.30), 0 0 0 1px rgba(217,169,79,0.25);
+  z-index:2;
+}
+.cotizador-foto.is-active::before{opacity:1;}
+.cotizador-foto.is-active img{transform:scale(1.1);}
+.cotizador-foto.is-active::after{opacity:1; animation:czDestello 1.3s var(--ease) 0.15s both;}
+@keyframes czDestello{from{background-position:0 0, 160% 0;} to{background-position:0 0, -60% 0;}}
+.cotizador-foto.is-active .cz-foto-barra{opacity:1;}
+.cotizador-foto.is-active .cz-foto-barra::before{animation:czBarra var(--czCiclo, 3.6s) linear both;}
+.cotizador-galeria.is-paused .cz-foto-barra::before{animation-play-state:paused;}
+@keyframes czBarra{to{transform:scaleX(1);}}
+/* las otras quedan un poco atrás para que el foco resalte */
+.cotizador-galeria.is-cycling .cotizador-foto:not(.is-active){filter:saturate(0.75) brightness(0.9);}
+
+/* entrada tipo cortina */
+.cotizador-galeria.js-reveal .cotizador-foto{
+  opacity:1;
+  clip-path:inset(100% 0 0 0 round 18px);
+  transition:clip-path 1.1s cubic-bezier(0.7, 0, 0.2, 1), transform 0.6s var(--ease), box-shadow 0.6s var(--ease), filter 0.6s var(--ease);
+}
+.cotizador-galeria.js-reveal .cotizador-foto img{transform:scale(1.35);}
+.cotizador-galeria.js-reveal.is-visible .cotizador-foto{clip-path:inset(0 0 0 0 round 18px);}
+.cotizador-galeria.js-reveal.is-visible .cotizador-foto img{transform:scale(1);}
+.cotizador-galeria.js-reveal.is-visible .cotizador-foto.is-active img{transform:scale(1.1);}
+.cotizador-galeria.js-reveal.is-visible .cotizador-foto:nth-child(2){transition-delay:0.18s, 0s, 0s, 0s;}
+.cotizador-galeria.js-reveal.is-visible .cotizador-foto:nth-child(3){transition-delay:0.36s, 0s, 0s, 0s;}
+.cotizador-galeria.js-reveal.is-visible .cotizador-foto:nth-child(2) img{transition-delay:0.18s;}
+.cotizador-galeria.js-reveal.is-visible .cotizador-foto:nth-child(3) img{transition-delay:0.36s;}
+/* una vez terminada la entrada, la cortina ya no recorta el borde ni la sombra */
+.cotizador-galeria.js-reveal.is-ready .cotizador-foto{clip-path:none; transition-delay:0s;}
+.cotizador-galeria.js-reveal.is-ready .cotizador-foto img{transition-delay:0s;}
+
+/* en celular: el carrusel deja espacio para que la foto destacada se eleve */
+@media (max-width:700px){
+  .cotizador-galeria{padding-top:14px; padding-bottom:20px; perspective:none;}
+  .cotizador-foto.is-active{--lift:-6px; --sc:1;}
+}
+@media (prefers-reduced-motion: reduce){
+  .cotizador-foto, .cotizador-foto img{transition:none; transform:none !important;}
+  .cotizador-foto::before, .cotizador-foto::after, .cz-foto-barra{display:none;}
+  .cotizador-galeria .cotizador-foto{clip-path:none !important; filter:none !important;}
 }

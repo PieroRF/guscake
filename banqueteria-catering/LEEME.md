@@ -1,0 +1,29 @@
+# Carpeta `banqueteria-catering/`
+
+Página de **Banquetería / Catering** (guscake.cl/banqueteria-catering/). Tiene un **cotizador**: el cliente elige productos y cantidades, ve el total estimado y envía la cotización por WhatsApp con los datos del evento.
+
+| Archivo | Qué contiene |
+|---|---|
+| `index.html` | La página (textos de la presentación y del cotizador). |
+| `banqueteria.css` | Estilos de la página y del cotizador. |
+| `cotizador.js` | El cotizador: lee la planilla, calcula el total y arma el mensaje de WhatsApp. |
+| `banqueteria.csv` | Plantilla para crear la pestaña en la planilla de Google. |
+| `img/` | Fotos propias de esta página (opcional). La galería usa fotos de `../img/`. |
+
+## Pestaña `banqueteria` de la planilla
+
+**Cómo se calcula:** el cliente elige de a una unidad (cada « + » suma 1). Total = cantidad × `precio_unidad` de cada producto, sumado.
+
+| Columna | Qué poner |
+|---|---|
+| `categoria` | Tipo de producto (`Clásicos`, `Premium`, `Mini dulces`…). Todos se muestran en una sola lista, en el orden de la planilla; la categoría no se ve en la página; en el mensaje de WhatsApp los de categoría `Premium` aparecen con "(línea premium)" (no escribas "premium" en el nombre). Al final de la lista se agrega sola una tarjeta "¿Buscas otro dulce?" que completa la última fila. |
+| `producto` | Nombre que ve el cliente. |
+| `descripcion` | Texto corto bajo el nombre (opcional). |
+| `precio_unidad` | Valor de **una unidad**, sin puntos ni `$` (ej. `1200`). Vacío = "Precio por confirmar". |
+| `disponible` | `si` o `no`. Con `no` el producto no aparece (sin borrarlo). |
+
+- Las filas vacías y las que empiezan con `AYUDA` no aparecen en la página.
+- Si la planilla no responde, la página usa la lista de respaldo de `cotizador.js` (`BANQ_RESPALDO`).
+- El enlace CSV publicado de la pestaña va en `BANQ_SHEET_URL`, al inicio de `cotizador.js`.
+- Ajustes rápidos (en `BANQ_AJUSTES`, al inicio de `cotizador.js`): número de WhatsApp y días mínimos de anticipación del evento (hoy: 3).
+- La selección del cliente queda guardada en su navegador: si vuelve a la página, sigue ahí.

@@ -1,0 +1,18 @@
+categoria,producto,descripcion,precio_unidad,disponible
+Clásicos,Brownie de chocolate,"Húmedo, intenso y con chocolate bitter.",,si
+Clásicos,Queque de arándanos,"Esponjoso, con arándanos en cada bocado.",,si
+Clásicos,Blondie de Oreo,Bizcocho de vainilla con trozos de galleta Oreo.,,si
+Clásicos,Pie de limón con gel de frambuesa,"Formato cuadrado, con gel de frambuesa natural.",,si
+Clásicos,Pie de limón,"Formato cuadrado, crema de limón natural y merengue.",,si
+,,,,
+Premium,Suspiro limeño,Manjar suave coronado con merengue al oporto.,,si
+Premium,Cheesecake de frambuesa,Cremoso cheesecake con salsa de frambuesa.,,si
+Premium,Cheesecake de maracuyá,Cremoso cheesecake con gel de maracuyá.,,si
+,,,,
+Mini dulces,Mini maicenas con manjar artesanal,Suaves alfajores de maicena rellenos de manjar.,,si
+Mini dulces,Mini hojarascas con manjar artesanal,Finas capas crujientes con manjar artesanal.,,si
+Mini dulces,Mini alfajores tradicionales,El sabor de siempre en formato bocado.,,si
+,,,,
+AYUDA,"precio_unidad: valor de UNA unidad (sin puntos ni $, ej: 1200). El cliente elige de a una unidad. Si lo dejas vacío, aparece ""Precio por confirmar"".",,,
+AYUDA,"disponible: escribe no para ocultar un producto sin borrarlo.",,,
+AYUDA,"categoria: tipo de producto. No se muestra en la página; los de categoría Premium aparecen como ""(línea premium)"" solo en el mensaje de WhatsApp. No escribas premium en el nombre. Los productos aparecen en el orden de esta lista. Las filas vacías y las filas AYUDA no aparecen en la página.",,,
