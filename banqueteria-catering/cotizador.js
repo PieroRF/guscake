@@ -38,14 +38,87 @@ const BANQ_RESPALDO = [
 ];
 
 // ==========================================================
-// Fotos de la galería (carpeta banqueteria-catering/img/)
-// La página busca sola foto-1, foto-2, foto-3… (en .jpg, .jpeg, .png o .webp)
-// y se detiene en el primer número que no exista. Para agregar una foto,
-// pégala en esa carpeta con el número que sigue. Ver LEEME.md.
+// Fotos de la galería
+// 1) Google Drive: filas de la pestaña banqueteria con categoria "Galería"
+//    y el enlace de la foto en la columna foto_drive (en orden de arriba
+//    abajo). La foto N de Drive reemplaza a foto-N de la carpeta.
+// 2) Respaldo, carpeta banqueteria-catering/img/: la página busca sola
+//    foto-1, foto-2, foto-3… (.jpg, .jpeg, .png o .webp) y se detiene en el
+//    primer número que no exista. Si la foto N de Drive no carga, se muestra
+//    foto-N de la carpeta; si tampoco existe, esa foto se oculta.
+//    Las fotos de la carpeta sin reemplazo se siguen mostrando.
+// Ver LEEME.md.
 // ==========================================================
 const GALERIA_CARPETA = "img/";
 const GALERIA_MAX = 40;
 const GALERIA_EXT = ["jpg", "jpeg", "png", "webp", "JPG", "JPEG", "PNG"];
+
+// Convierte un enlace de Google Drive (Compartir → Copiar enlace) en una
+// dirección que el navegador puede mostrar como imagen, ya achicada por
+// Google al ancho indicado. Otros textos se devuelven tal cual.
+function fotoNube(url, ancho = 1400) {
+  const u = String(url || "").trim();
+  if (!/^https?:\/\/(drive|docs)\.google\.com\//i.test(u)) return u;
+  const id = (u.match(/\/d\/([\w-]{20,})/) || u.match(/[?&]id=([\w-]{20,})/) || [])[1];
+  return id ? `https://lh3.googleusercontent.com/d/${id}=w${ancho}` : "";
+}
+
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(field); rows.push(row); row = []; field = "";
+    } else field += c;
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+const normBanq = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
+const esFilaGaleria = (categoria) => /^(galeria|fotos?)$/.test(normBanq(categoria));
+
+// Lee la pestaña banqueteria una sola vez (la usan el cotizador y la galería).
+// Devuelve las filas como objetos { columna: valor }, o null si no responde.
+let _pestanaBanq = null;
+function leerPestanaBanq() {
+  if (!_pestanaBanq) _pestanaBanq = (async () => {
+    if (!BANQ_SHEET_URL) return null;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      const res = await fetch(BANQ_SHEET_URL, { signal: controller.signal, cache: "no-store" });
+      clearTimeout(timer);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const [header, ...lines] = parseCSV((await res.text()).replace(/^﻿/, ""));
+      const keys = header.map(h => normBanq(h).replace(/\s+/g, "_"));
+      return lines.map(l => Object.fromEntries(keys.map((k, i) => [k, (l[i] || "").trim()])));
+    } catch (err) {
+      console.warn("No se pudo leer la pestaña banqueteria.", err);
+      return null;
+    }
+  })();
+  return _pestanaBanq;
+}
+
+// Enlaces de Drive de las filas "Galería" (columna foto_drive; si quedó en
+// otra columna, se toma la primera celda de la fila que sea un enlace).
+async function fotosGaleriaNube() {
+  const filas = await leerPestanaBanq();
+  if (!filas) return [];
+  return filas
+    .filter(r => esFilaGaleria(r.categoria) && !/^no$/i.test(r.disponible || ""))
+    .map(r => fotoNube(r.foto_drive || r.fotodrive || Object.values(r).find(v => /^https?:\/\//i.test(v)) || ""))
+    .filter(Boolean);
+}
 
 // Pregunta al servidor si la foto existe sin descargarla (HEAD); si el
 // servidor no admite esa consulta, la carga como imagen.
@@ -68,23 +141,42 @@ async function buscarFoto(n) {
   }
   return null;
 }
-async function cargarFotosGaleria(g) {
+async function fotosGaleriaCarpeta() {
   const encontradas = [];
   for (let n = 1; n <= GALERIA_MAX; n++) {
     const src = await buscarFoto(n);
     if (!src) break;
     encontradas.push(src);
   }
-  if (!encontradas.length) { g.hidden = true; return; }
+  return encontradas;
+}
+async function cargarFotosGaleria(g) {
+  const [nube, carpeta] = await Promise.all([fotosGaleriaNube(), fotosGaleriaCarpeta()]);
+  // La foto N de Drive reemplaza a foto-N de la carpeta (que queda de respaldo);
+  // las fotos de la carpeta que no tienen reemplazo se siguen mostrando.
+  const fotos = [
+    ...nube.map((src, i) => ({ src, respaldo: carpeta[i] || "" })),
+    ...carpeta.slice(nube.length).map(src => ({ src, respaldo: "" })),
+  ];
+  if (!fotos.length) { g.hidden = true; return; }
   const actuales = [...g.querySelectorAll(".cotizador-foto img")].map(i => i.getAttribute("src"));
-  if (actuales.join("|") !== encontradas.join("|")) {
-    g.innerHTML = encontradas.map((src, i) => `
+  if (actuales.join("|") !== fotos.map(f => f.src).join("|")) {
+    g.innerHTML = fotos.map((f, i) => `
       <figure class="cotizador-foto">
-        <img src="${src}" alt="Banquetería GusCake: dulces para eventos, foto ${i + 1}" loading="lazy">
+        <img src="${f.src}" alt="Banquetería GusCake: dulces para eventos, foto ${i + 1}" loading="lazy"${f.respaldo ? ` data-respaldo="${f.respaldo}"` : ""}${/googleusercontent\.com/.test(f.src) ? ` referrerpolicy="no-referrer"` : ""}>
       </figure>`).join("");
   }
+  // Foto de Drive que no carga → foto de la carpeta con el mismo número; si no hay, se oculta.
+  g.querySelectorAll(".cotizador-foto img").forEach(img => {
+    const fallar = () => {
+      if (img.dataset.respaldo) { img.src = img.dataset.respaldo; img.dataset.respaldo = ""; }
+      else img.closest(".cotizador-foto").style.display = "none";
+    };
+    img.addEventListener("error", fallar);
+    if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) fallar();
+  });
   // Con más de 3 fotos, la galería pasa a ser un carrusel con flechas.
-  if (encontradas.length > 3) {
+  if (fotos.length > 3) {
     g.classList.add("is-carrusel");
     const wrap = document.createElement("div");
     wrap.className = "cz-galeria-wrap";
@@ -233,7 +325,7 @@ async function cargarFotosGaleria(g) {
       const nombreOriginal = String(col(r, "producto", "nombre")).trim();
       const categoria = String(col(r, "categoria") || "Otros").trim();
       // Filas vacías, de ayuda (AYUDA) o marcadas como no disponibles: no se muestran
-      if (!nombreOriginal || /^ayuda$/i.test(categoria) || /^no$/i.test(String(col(r, "disponible")).trim())) return;
+      if (!nombreOriginal || /^ayuda$/i.test(categoria) || esFilaGaleria(categoria) || /^no$/i.test(String(col(r, "disponible")).trim())) return;
       const premium = /premium/i.test(categoria) || /\bpremium\b/i.test(nombreOriginal);
       // La palabra "premium" no se muestra en el nombre: la etiqueta dorada ya lo indica.
       const name = nombreOriginal.replace(/\s*\bpremium\b\s*/gi, " ").replace(/\s+/g, " ").trim() || nombreOriginal;
@@ -251,43 +343,12 @@ async function cargarFotosGaleria(g) {
     return out.length ? out : null;
   }
 
-  function parseCSV(text) {
-    const rows = [];
-    let row = [], field = "", quoted = false;
-    for (let i = 0; i < text.length; i++) {
-      const c = text[i];
-      if (quoted) {
-        if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-        else if (c === '"') quoted = false;
-        else field += c;
-      } else if (c === '"') quoted = true;
-      else if (c === ",") { row.push(field); field = ""; }
-      else if (c === "\n" || c === "\r") {
-        if (c === "\r" && text[i + 1] === "\n") i++;
-        row.push(field); rows.push(row); row = []; field = "";
-      } else field += c;
-    }
-    if (field || row.length) { row.push(field); rows.push(row); }
-    return rows;
-  }
-
   async function loadProducts() {
-    if (BANQ_SHEET_URL) {
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 6000);
-        const res = await fetch(BANQ_SHEET_URL, { signal: controller.signal, cache: "no-store" });
-        clearTimeout(timer);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const [header, ...lines] = parseCSV((await res.text()).replace(/^﻿/, ""));
-        const keys = header.map(h => norm(h).replace(/\s+/g, ""));
-        const rows = lines.map(l => Object.fromEntries(keys.map((k, i) => [k, (l[i] || "").trim()])));
-        const P = buildProducts(rows);
-        if (P) return P;
-        console.warn("La pestaña banqueteria no tiene productos disponibles; se usa la lista de respaldo.");
-      } catch (err) {
-        console.warn("No se pudo leer la pestaña banqueteria; se usa la lista de respaldo.", err);
-      }
+    const rows = await leerPestanaBanq();
+    if (rows) {
+      const P = buildProducts(rows);
+      if (P) return P;
+      console.warn("La pestaña banqueteria no tiene productos disponibles; se usa la lista de respaldo.");
     }
     return buildProducts(BANQ_RESPALDO);
   }

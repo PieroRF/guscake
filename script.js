@@ -139,6 +139,9 @@ const OPTIONAL_CATEGORIES = ["navidad"];
 // Para editar productos y precios sin tocar código: pega aquí el enlace CSV
 // de la planilla publicada (Archivo → Compartir → Publicar en la web → CSV).
 // Si queda vacío, o la planilla no responde, se usa la lista PRODUCTS de arriba.
+// Fotos: columna opcional "foto_drive" con el enlace de Google Drive (compartido
+// como "Cualquier persona con el enlace"). Si está, se usa esa foto y la de la
+// columna "imagen" (carpeta img/productos) queda de respaldo si Drive no carga.
 const PRODUCTS_SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTfpLLzVDhyd1qpwdR8iY_Il7QmbC7cegz5YgQltEQCCL5_w2eHrHusu3BxZbSdGjB4k6GR8oPEue-S/pub?gid=1908333832&single=true&output=csv";
 
 const SHEET_CATEGORIES = {
@@ -246,6 +249,26 @@ function parseCSV(text) {
   return rows;
 }
 
+// ---------- Fotos en Google Drive ----------
+// Convierte un enlace de Drive (Compartir → Copiar enlace) en una dirección que
+// el navegador puede mostrar como imagen. "ancho" es el tamaño máximo en
+// píxeles: Google entrega la foto ya achicada, así la página carga rápido.
+// Cualquier otro texto (p. ej. "img/productos/x.jpg") se devuelve tal cual.
+function fotoNube(url, ancho = 1000) {
+  const u = String(url || "").trim();
+  if (!/^https?:\/\/(drive|docs)\.google\.com\//i.test(u)) return u;
+  const id = (u.match(/\/d\/([\w-]{20,})/) || u.match(/[?&]id=([\w-]{20,})/) || [])[1];
+  return id ? `https://lh3.googleusercontent.com/d/${id}=w${ancho}` : "";
+}
+// Si la foto de Drive no carga, se muestra la foto de respaldo de la carpeta
+// (data-respaldo); si tampoco hay, el emoji del producto.
+const FOTO_ONERROR = "if(this.dataset.respaldo){this.src=this.dataset.respaldo;this.dataset.respaldo='';}else{this.style.display='none';this.nextElementSibling.style.display='flex';}";
+// Atributos extra de la foto: la de respaldo y, para Drive, sin "referer"
+// (Google a veces rechaza fotos pedidas desde otra página).
+const fotoAttrs = (p) =>
+  (p.imgRespaldo ? ` data-respaldo="${p.imgRespaldo}"` : "") +
+  (/googleusercontent\.com/.test(p.img || "") ? ` referrerpolicy="no-referrer"` : "");
+
 // Convierte cada fila de la planilla al mismo formato que PRODUCTS.
 // Las filas sin nombre, sin precio, con categoría desconocida o con
 // visible = "no" se ignoran.
@@ -256,6 +279,8 @@ function productsFromCSV(text) {
     ["id", "nombre", "descripcion", "categoria", "imagen", "etiqueta", "visible", "hasta",
      ...OPTION_NUMBERS.flatMap(n => [`opcion${n}`, `precio${n}`])].map(n => [n, col(n)])
   );
+  // Columna opcional con el enlace de Google Drive (acepta "foto_drive" o "foto drive").
+  idx.foto_drive = header.findIndex(h => /^foto[\s_]*drive$/i.test(h.trim()));
   const get = (r, n) => (idx[n] >= 0 ? (r[idx[n]] || "").trim() : "");
   const toPrice = (v) => Number(String(v).replace(/[^\d]/g, ""));
 
@@ -280,6 +305,11 @@ function productsFromCSV(text) {
     if (!name || !category || !prices.length || /^no$/i.test(get(r, "visible"))) return null;
     const tag = get(r, "etiqueta");
     const until = parseSheetDate(get(r, "hasta"), true);   // fecha propia de temporada (opcional)
+    // Foto: primero la de Drive (foto_drive); la de la carpeta (imagen) queda de respaldo.
+    // Si la celda "imagen" está vacía, el respaldo es la foto que el producto
+    // (mismo id) tiene en la lista del código.
+    const nube = fotoNube(get(r, "foto_drive"));
+    const local = get(r, "imagen") || (nube && (PRODUCTS.find(x => x.id === get(r, "id")) || {}).img) || "";
     return {
       ...(until && { until }),
       id: uniqueId(get(r, "id") || `s${i + 1}`),
@@ -287,7 +317,8 @@ function productsFromCSV(text) {
       desc: get(r, "descripcion"),
       prices,
       emoji: CATEGORY_EMOJI[category],
-      img: get(r, "imagen"),
+      img: nube || local,
+      ...(nube && local && { imgRespaldo: local }),
       category,
       ...(tag && { tag }),
       ...(/^agotado$/i.test(tag) && { tagVariant: "agotado" }),
@@ -332,8 +363,8 @@ function cardHTML(p, selected = defaultOption(p)) {
     <article class="product-card product-card--soon" data-id="${p.id}">
       <div class="product-media">
         <span class="product-tag product-tag--soon">Próximamente</span>
-        <img src="${p.img}" alt="${p.name} — próximamente" class="product-photo"
-             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+        <img src="${p.img}" alt="${p.name} — próximamente" class="product-photo"${fotoAttrs(p)}
+             onerror="${FOTO_ONERROR}">
         <span class="product-emoji-fallback">${p.emoji}</span>
       </div>
       <div class="product-body">
@@ -378,8 +409,8 @@ function cardHTML(p, selected = defaultOption(p)) {
     <article class="product-card${isAgotado ? " product-card--agotado" : ""}${isEncargo ? " product-card--encargo" : ""}" data-id="${p.id}">
       <div class="product-media">
         ${p.tag ? `<span class="product-tag${p.tagVariant ? ` product-tag--${p.tagVariant}` : ""}">${p.tag}</span>` : ""}
-        <img src="${p.img}" alt="${p.name}" class="product-photo"
-             onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+        <img src="${p.img}" alt="${p.name}" class="product-photo"${fotoAttrs(p)}
+             onerror="${FOTO_ONERROR}">
         <span class="product-emoji-fallback">${p.emoji}</span>
         <span class="product-zoom-hint">
           <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">

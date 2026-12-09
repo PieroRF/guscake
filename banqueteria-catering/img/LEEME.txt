@@ -8,3 +8,8 @@ Pega aquí las fotos con estos nombres, en orden:
 - Formatos: .jpg, .jpeg, .png o .webp (no HEIC).
 - La página las detecta sola; solo falta subir el sitio a Vercel.
 Más detalles en ../LEEME.md
+
+FOTOS DESDE GOOGLE DRIVE
+También puedes usar fotos de Google Drive (filas "Galería" con la
+columna foto_drive en la planilla). Estas fotos de la carpeta quedan
+como respaldo: si la foto N de Drive no carga, se muestra foto-N.

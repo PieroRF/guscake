@@ -313,7 +313,7 @@ const QUIZ_PREGUNTAS = [
 
         <div class="quiz-match">
           <div class="quiz-match-media">
-            ${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy" onerror="this.remove()">` : ""}
+            ${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy"${p.imgRespaldo ? ` data-respaldo="${esc(p.imgRespaldo)}"` : ""} referrerpolicy="no-referrer" onerror="if(this.dataset.respaldo){this.src=this.dataset.respaldo;this.dataset.respaldo='';}else this.remove()">` : ""}
             <span class="quiz-match-emoji" aria-hidden="true">${p.emoji || "🍰"}</span>
           </div>
           <div class="quiz-match-body">
@@ -336,7 +336,7 @@ const QUIZ_PREGUNTAS = [
               return `
               <article class="quiz-alt" style="--i:${i}">
                 <div class="quiz-alt-media">
-                  ${x.img ? `<img src="${esc(x.img)}" alt="${esc(x.name)}" loading="lazy" onerror="this.remove()">` : ""}
+                  ${x.img ? `<img src="${esc(x.img)}" alt="${esc(x.name)}" loading="lazy"${x.imgRespaldo ? ` data-respaldo="${esc(x.imgRespaldo)}"` : ""} referrerpolicy="no-referrer" onerror="if(this.dataset.respaldo){this.src=this.dataset.respaldo;this.dataset.respaldo='';}else this.remove()">` : ""}
                   <span class="quiz-alt-emoji" aria-hidden="true">${x.emoji || "🍰"}</span>
                 </div>
                 <div class="quiz-alt-body">

@@ -41,3 +41,16 @@ Las fotos que aparecen arriba del cotizador están en **`banqueteria-catering/im
 - **Cambiar una foto:** reemplaza el archivo con el mismo nombre. **Quitar una:** bórrala y renumera las siguientes.
 - Tamaño recomendado: horizontal (4:3), unos 1200 px de ancho y menos de 400 KB, para que la página cargue rápido.
 - Con 3 fotos se muestran las 3 lado a lado; con 4 o más, la galería pasa a ser un carrusel con flechas que avanza solo.
+
+## Fotos desde Google Drive (sin subir el sitio)
+
+También puedes poner las fotos de la galería en Google Drive y pegarlas en la planilla; aparecen en la página sin volver a subir el sitio.
+
+1. Sube la foto a Drive → clic derecho → **Compartir** → en « Acceso general » elige **Cualquier persona con el enlace** (Lector) → **Copiar enlace**.
+2. En la pestaña `banqueteria` agrega (una sola vez) la columna **`foto_drive`** al final.
+3. Por cada foto, una fila con `categoria` = **`Galería`** y el enlace en `foto_drive`. Las demás celdas pueden quedar vacías. El orden de las filas es el orden de las fotos. Con `disponible` = `no` la foto se oculta sin borrarla.
+
+- La foto de la 1.ª fila `Galería` reemplaza a `foto-1` de la carpeta, la de la 2.ª a `foto-2`, y así. Las fotos de la carpeta sin reemplazo se siguen mostrando a continuación (para mostrar menos fotos, borra las sobrantes de la carpeta).
+- **Respaldo:** si la foto N de Drive no carga, se muestra `img/foto-N` de la carpeta; si tampoco existe, esa foto se oculta.
+- Google entrega la foto ya achicada (1400 px de ancho), así que el peso del archivo original no afecta mucho; igual conviene no subir fotos de más de 5 MB.
+- Las filas `Galería` no aparecen como productos en el cotizador.
