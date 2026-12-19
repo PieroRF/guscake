@@ -269,6 +269,25 @@ const fotoAttrs = (p) =>
   (p.imgRespaldo ? ` data-respaldo="${p.imgRespaldo}"` : "") +
   (/googleusercontent\.com/.test(p.img || "") ? ` referrerpolicy="no-referrer"` : "");
 
+// ---------- Promoción del día (promo.js) ----------
+// Con promoción activa, cada precio pasa a ser el rebajado y el normal queda
+// en "regular" (se muestra tachado). Así el carrito, el total, el quiz y el
+// mensaje de WhatsApp usan solos el precio con descuento.
+function aplicarPromo(list) {
+  if (!(window.GC_PROMO && GC_PROMO.activa)) return;
+  list.forEach(p => (p.prices || []).forEach(opt => {
+    if (opt.regular || !(opt.price > 0)) return;   // ya aplicado
+    opt.regular = opt.price;
+    opt.price = GC_PROMO.precio(opt.price);
+  }));
+}
+function precioVitrina(opt) {
+  if (opt.regular && opt.regular > opt.price) {
+    return `<s class="promo-antes" aria-label="Precio normal ${clp(opt.regular)}">${clp(opt.regular)}</s><span class="promo-ahora">${clp(opt.price)}</span>`;
+  }
+  return clp(opt.price);
+}
+
 // Convierte cada fila de la planilla al mismo formato que PRODUCTS.
 // Las filas sin nombre, sin precio, con categoría desconocida o con
 // visible = "no" se ignoran.
@@ -385,7 +404,7 @@ function cardHTML(p, selected = defaultOption(p)) {
     const shortLabel = isSlice(opt)
       ? "Porción"
       : opt.label.replace(/^Torta\s+0*/i, "").replace(/\s*porciones/i, " porc.");
-    return `<button type="button" class="price-chip${isSlice(opt) ? " price-chip--slice" : ""}${i === selected ? " active" : ""}" data-price="${opt.price}" data-label="${opt.label}">${shortLabel}</button>`;
+    return `<button type="button" class="price-chip${isSlice(opt) ? " price-chip--slice" : ""}${i === selected ? " active" : ""}" data-price="${opt.price}"${opt.regular ? ` data-regular="${opt.regular}"` : ""} data-label="${opt.label}">${shortLabel}</button>`;
   };
   // La porción va en su propia fila, debajo de los tamaños de torta entera.
   const sliceChips = p.prices.map((opt, i) => isSlice(opt) ? chip(opt, i) : "").join("");
@@ -423,7 +442,7 @@ function cardHTML(p, selected = defaultOption(p)) {
         <p class="product-desc">${p.desc}</p>
         ${priceOptions}
         <div class="product-footer">
-          <span class="product-price">${clp(p.prices[selected].price)}</span>
+          <span class="product-price">${precioVitrina(p.prices[selected])}</span>
           ${actionBtn}
         </div>
       </div>
@@ -668,7 +687,7 @@ vitrinaEl.addEventListener("click", (e) => {
   card.querySelectorAll(".price-chip").forEach(c => c.classList.remove("active"));
   chip.classList.add("active");
   const priceEl = card.querySelector(".product-price");
-  priceEl.textContent = clp(Number(chip.dataset.price));
+  priceEl.innerHTML = precioVitrina({ price: Number(chip.dataset.price), regular: Number(chip.dataset.regular) || 0 });
   priceEl.classList.remove("price-pulse");
   void priceEl.offsetWidth; // reinicia la animación aunque se repita
   priceEl.classList.add("price-pulse");
@@ -732,7 +751,9 @@ function renderCart() {
       </div>
     `;
   }).join("");
-  cartTotal.textContent = clp(total);
+  cartTotal.innerHTML = window.GC_PROMO && GC_PROMO.activa
+    ? `${clp(total)}<small class="promo-cart-nota">Incluye ${GC_PROMO.porcentaje}% de descuento (promoción ${GC_PROMO.fechasCortas})</small>`
+    : clp(total);
 }
 
 // Botón "Encargar" (productos por encargo): lleva al formulario de pedidos
@@ -853,7 +874,11 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
     value: items.reduce((sum, it) => sum + it.price * it.qty, 0),
     items: items.map(analyticsItem),
   });
-  const mensaje = encodeURIComponent(`Hola! Quiero encargar: ${resumen}`);
+  const totalPedido = items.reduce((sum, it) => sum + it.price * it.qty, 0);
+  const promoTxt = window.GC_PROMO && GC_PROMO.activa
+    ? ` — Precios con el ${GC_PROMO.porcentaje}% de descuento de la promoción (${GC_PROMO.fechasCortas}). Total: ${clp(totalPedido)}`
+    : "";
+  const mensaje = encodeURIComponent(`Hola! Quiero encargar: ${resumen}${promoTxt}`);
   window.open(`https://wa.me/56920679622?text=${mensaje}`, "_blank");
 });
 
@@ -1666,10 +1691,12 @@ initHeroSlider();
 // que ya ocupe su espacio y la página no salte cuando llegue la planilla.
 // Al responder la planilla se rellena con los productos actualizados.
 dropExpiredProducts();
+aplicarPromo(PRODUCTS);
 renderGrid();
 grid.classList.add("is-loading");
 loadProductsFromSheet().finally(() => {
   dropExpiredProducts();
+  aplicarPromo(PRODUCTS);
   renderGrid();
   updateSeasonTimers();
   grid.classList.remove("is-loading");
@@ -1682,6 +1709,10 @@ loadProductsFromSheet().finally(() => {
 // Anuncio emergente: aparece cuando ya terminó la animación del logo y llegó
 // la planilla (lo que ocurra último), con una pequeña pausa para no tapar
 // la entrada de la portada.
-Promise.all([loadAnnouncements(), splashDone]).then(([list]) => {
-  setTimeout(() => showAnnouncementPopup(list), 700);
-});
+// Mientras hay una promoción activa (promo.js) se muestra su ventana en lugar
+// del anuncio, para no abrir dos ventanas seguidas.
+if (!(window.GC_PROMO && GC_PROMO.activa)) {
+  Promise.all([loadAnnouncements(), splashDone]).then(([list]) => {
+    setTimeout(() => showAnnouncementPopup(list), 700);
+  });
+}

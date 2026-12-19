@@ -321,7 +321,7 @@ const QUIZ_PREGUNTAS = [
             <strong class="quiz-match-name">${esc(p.name)}</strong>
             <span class="quiz-match-desc">${esc(p.desc || "")}</span>
             <span class="quiz-match-buy">
-              <span class="quiz-match-price">${money(opt.price)}${p.prices.length > 1 ? `<small> · ${esc(opt.label)}</small>` : ""}</span>
+              <span class="quiz-match-price">${opt.regular > opt.price ? `<s class="promo-antes">${money(opt.regular)}</s> ` : ""}${money(opt.price)}${p.prices.length > 1 ? `<small> · ${esc(opt.label)}</small>` : ""}</span>
               ${buyBtn(p, "Agregar al carrito")}
             </span>
           </div>
@@ -342,7 +342,7 @@ const QUIZ_PREGUNTAS = [
                 <div class="quiz-alt-body">
                   ${esGrande(x) ? "" : `<span class="quiz-alt-tag">Para darte un gusto</span>`}
                   <strong class="quiz-alt-name">${esc(x.name)}</strong>
-                  <span class="quiz-alt-price">${money(o.price)}${x.prices.length > 1 ? `<small> · ${esc(o.label)}</small>` : ""}</span>
+                  <span class="quiz-alt-price">${o.regular > o.price ? `<s class="promo-antes">${money(o.regular)}</s> ` : ""}${money(o.price)}${x.prices.length > 1 ? `<small> · ${esc(o.label)}</small>` : ""}</span>
                   ${buyBtn(x, "Agregar")}
                 </div>
               </article>`;

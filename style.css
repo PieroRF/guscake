@@ -3793,3 +3793,151 @@ main :is(.hero-text, .historia-texto, .nosotros-copy p, .pedidos-text, .chef-bio
           hyphens:auto;
   hyphenate-limit-chars:8 3 3;
 }
+
+/* =====================================================================
+   PROMOCIÓN (promo.js) · solo se ve mientras la promoción está activa
+   Ventana flotante con el descuento y temporizador, y precios normales
+   tachados junto al precio rebajado.
+   ===================================================================== */
+.pd-overlay{
+  position:fixed;
+  inset:0;
+  z-index:120;
+  display:grid;
+  place-items:center;
+  padding:18px;
+  background:rgba(20,10,4,0.62);
+  backdrop-filter:blur(4px);
+  opacity:0;
+  transition:opacity 0.3s ease;
+}
+.pd-overlay.is-open{opacity:1;}
+.pd-card{
+  position:relative;
+  width:min(420px, 100%);
+  max-height:calc(100dvh - 36px);
+  overflow:auto;
+  padding:34px 28px 24px;
+  text-align:center;
+  color:#fff;
+  border-radius:24px;
+  background:
+    radial-gradient(420px 220px at 50% -10%, rgba(255,214,128,0.28), transparent 70%),
+    linear-gradient(165deg, #4a1d10 0%, #2a1309 55%, #1f1108 100%);
+  border:1px solid rgba(217,169,79,0.55);
+  box-shadow:0 30px 80px rgba(0,0,0,0.55), inset 0 0 0 1px rgba(255,255,255,0.04);
+  transform:translateY(18px) scale(0.96);
+  transition:transform 0.45s cubic-bezier(.2,1.2,.3,1);
+  isolation:isolate;
+}
+.pd-overlay.is-open .pd-card{transform:none;}
+/* brillo que cruza la tarjeta una vez al abrir */
+.pd-brillo{
+  position:absolute; inset:0; z-index:-1; border-radius:inherit; overflow:hidden; pointer-events:none;
+}
+.pd-brillo::after{
+  content:""; position:absolute; top:-20%; bottom:-20%; width:40%; left:-90%;
+  background:linear-gradient(100deg, transparent, rgba(255,227,163,0.16), transparent);
+  transform:skewX(-18deg);
+}
+.pd-overlay.is-open .pd-brillo::after{animation:pdBrillo 1.6s 0.35s ease-out both;}
+@keyframes pdBrillo{to{left:130%;}}
+.pd-close{
+  position:absolute; top:12px; right:12px;
+  width:36px; height:36px; border-radius:50%;
+  border:1px solid rgba(255,255,255,0.18);
+  background:rgba(255,255,255,0.06);
+  color:#fff; font-size:0.95rem; cursor:pointer;
+  transition:background 0.2s ease;
+}
+.pd-close:hover, .pd-close:focus-visible{background:rgba(255,255,255,0.16);}
+.pd-eyebrow{
+  margin:0 0 14px;
+  padding:0 34px;   /* no pasa bajo el botón de cerrar */
+  font-family:var(--font-mono);
+  font-size:0.68rem;
+  letter-spacing:0.16em;
+  text-transform:uppercase;
+  color:var(--gold);
+}
+.pd-sello{
+  width:132px; height:132px;
+  margin:0 auto 14px;
+  border-radius:50%;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  color:#3a170a;
+  background:
+    radial-gradient(circle at 35% 30%, #fff1c9 0%, #f3cf7f 45%, #d9a94f 100%);
+  box-shadow:0 0 0 6px rgba(217,169,79,0.18), 0 0 0 12px rgba(217,169,79,0.08), 0 14px 30px rgba(0,0,0,0.35);
+  animation:pdLatido 2.2s ease-in-out infinite;
+}
+.pd-sello-num{font-family:var(--font-display); font-weight:800; font-size:3.4rem; line-height:0.9; letter-spacing:-0.02em;}
+.pd-sello-num small{font-size:0.5em; vertical-align:top; margin-left:2px;}
+.pd-sello-txt{font-family:var(--font-mono); font-weight:700; font-size:0.8rem; letter-spacing:0.14em; text-transform:uppercase;}
+@keyframes pdLatido{0%,100%{transform:scale(1);}50%{transform:scale(1.05);}}
+.pd-titulo{
+  margin:0 0 8px;
+  font-family:var(--font-display);
+  font-style:italic;
+  font-size:1.65rem;
+  line-height:1.15;
+  color:#fff;
+  text-align:center;
+}
+.pd-texto{margin:0 auto 18px; max-width:32ch; font-size:0.95rem; line-height:1.5; color:rgba(255,255,255,0.82); text-align:center;}
+.pd-label{
+  margin:0 0 8px;
+  font-family:var(--font-mono); font-size:0.66rem; letter-spacing:0.14em; text-transform:uppercase;
+  color:rgba(255,255,255,0.6);
+}
+.pd-reloj{display:flex; justify-content:center; gap:8px; margin:0 0 20px;}
+.pd-reloj span{
+  min-width:76px;
+  padding:10px 6px 8px;
+  display:flex; flex-direction:column; align-items:center; gap:2px;
+  border-radius:14px;
+  background:rgba(0,0,0,0.3);
+  border:1px solid rgba(217,169,79,0.35);
+}
+.pd-reloj b{font-family:var(--font-mono); font-size:1.75rem; line-height:1; color:#ffe3a3; font-variant-numeric:tabular-nums;}
+.pd-reloj small{font-size:0.62rem; letter-spacing:0.08em; text-transform:uppercase; color:rgba(255,255,255,0.6);}
+.pd-cta{
+  display:block;
+  padding:14px 18px;
+  border-radius:999px;
+  font-weight:700;
+  color:#2a1309;
+  text-decoration:none;
+  background:linear-gradient(135deg, #ffe3a3, var(--gold));
+  box-shadow:0 10px 24px rgba(217,169,79,0.3);
+  transition:transform 0.2s ease, box-shadow 0.2s ease;
+}
+.pd-cta:hover, .pd-cta:focus-visible{transform:translateY(-2px); box-shadow:0 14px 28px rgba(217,169,79,0.42);}
+.pd-legal{margin:12px 0 0; font-size:0.72rem; line-height:1.4; color:rgba(255,255,255,0.5); text-align:center;}
+@media (max-width:420px){
+  .pd-card{padding:30px 18px 20px;}
+  .pd-sello{width:112px; height:112px;}
+  .pd-sello-num{font-size:2.9rem;}
+  .pd-titulo{font-size:1.4rem;}
+  .pd-reloj span{min-width:66px;}
+  .pd-reloj b{font-size:1.5rem;}
+}
+@media (prefers-reduced-motion: reduce){
+  .pd-overlay, .pd-card{transition:none;}
+  .pd-sello, .pd-overlay.is-open .pd-brillo::after{animation:none;}
+}
+
+/* precio normal tachado + precio rebajado */
+.promo-antes{
+  font-weight:500;
+  font-size:0.82em;
+  color:#8a6f5a;
+  text-decoration:line-through;
+  text-decoration-color:#b3263a;
+  text-decoration-thickness:2px;
+  margin-right:6px;
+  white-space:nowrap;
+}
+.product-price .promo-antes{display:block; margin:0 0 1px; line-height:1.1;}
+.promo-ahora{color:#b3263a; white-space:nowrap;}
+.promo-cart-nota{display:block; font-size:0.7rem; font-weight:500; color:#b3263a; text-align:right;}
