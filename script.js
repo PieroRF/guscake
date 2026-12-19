@@ -270,12 +270,13 @@ const fotoAttrs = (p) =>
   (/googleusercontent\.com/.test(p.img || "") ? ` referrerpolicy="no-referrer"` : "");
 
 // ---------- Promoción del día (promo.js) ----------
-// Con promoción activa, cada precio pasa a ser el rebajado y el normal queda
+// Solo en las categorías con promoción (PROMO.categorias, en promo.js), cada
+// precio pasa a ser el rebajado y el normal queda
 // en "regular" (se muestra tachado). Así el carrito, el total, el quiz y el
 // mensaje de WhatsApp usan solos el precio con descuento.
 function aplicarPromo(list) {
   if (!(window.GC_PROMO && GC_PROMO.activa)) return;
-  list.forEach(p => (p.prices || []).forEach(opt => {
+  list.filter(p => GC_PROMO.aplica(p.category)).forEach(p => (p.prices || []).forEach(opt => {
     if (opt.regular || !(opt.price > 0)) return;   // ya aplicado
     opt.regular = opt.price;
     opt.price = GC_PROMO.precio(opt.price);
@@ -462,6 +463,7 @@ function renderGrid() {
     if (!items.length && OPTIONAL_CATEGORIES.includes(cat)) return;
     const section = document.createElement("div");
     section.className = "product-section product-section--" + cat;
+    section.id = "fila-" + cat;   // para enlazar directo a una fila (p. ej. #fila-navidad)
     // Todos los títulos llevan la misma animación: el texto "late" y el
     // emoji se balancea. "Dulce variedad" lleva un dulce a cada lado (🍭 y 🍬).
     const [, label, emoji] = (CATEGORY_LABELS[cat] || cat).match(/^(.*?)\s*(\p{Extended_Pictographic}*)$/u);
@@ -751,8 +753,9 @@ function renderCart() {
       </div>
     `;
   }).join("");
-  cartTotal.innerHTML = window.GC_PROMO && GC_PROMO.activa
-    ? `${clp(total)}<small class="promo-cart-nota">Incluye ${GC_PROMO.porcentaje}% de descuento (promoción ${GC_PROMO.fechasCortas})</small>`
+  // La nota aparece solo si la boleta tiene algún producto con descuento.
+  cartTotal.innerHTML = window.GC_PROMO && keys.some(k => GC_PROMO.aplica(cart[k].category))
+    ? `${clp(total)}<small class="promo-cart-nota">Incluye ${GC_PROMO.porcentaje}% de descuento en ${GC_PROMO.nombre}</small>`
     : clp(total);
 }
 
@@ -875,8 +878,8 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
     items: items.map(analyticsItem),
   });
   const totalPedido = items.reduce((sum, it) => sum + it.price * it.qty, 0);
-  const promoTxt = window.GC_PROMO && GC_PROMO.activa
-    ? ` — Precios con el ${GC_PROMO.porcentaje}% de descuento de la promoción (${GC_PROMO.fechasCortas}). Total: ${clp(totalPedido)}`
+  const promoTxt = window.GC_PROMO && items.some(it => GC_PROMO.aplica(it.category))
+    ? ` — Con el ${GC_PROMO.porcentaje}% de descuento en ${GC_PROMO.nombre} (${GC_PROMO.fechasCortas}). Total: ${clp(totalPedido)}`
     : "";
   const mensaje = encodeURIComponent(`Hola! Quiero encargar: ${resumen}${promoTxt}`);
   window.open(`https://wa.me/56920679622?text=${mensaje}`, "_blank");

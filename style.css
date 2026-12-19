@@ -3941,3 +3941,6 @@ main :is(.hero-text, .historia-texto, .nosotros-copy p, .pedidos-text, .chef-bio
 .product-price .promo-antes{display:block; margin:0 0 1px; line-height:1.1;}
 .promo-ahora{color:#b3263a; white-space:nowrap;}
 .promo-cart-nota{display:block; font-size:0.7rem; font-weight:500; color:#b3263a; text-align:right;}
+
+/* al llegar a una fila por enlace, que no quede bajo el menú fijo */
+.product-section[id^="fila-"]{scroll-margin-top:100px;}

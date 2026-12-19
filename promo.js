@@ -1,19 +1,22 @@
 // ==========================================================
 // PROMOCIÓN DEL DÍA
-// Descuento en los productos de la vitrina y en los cursos, solo entre
-// "inicio" y "fin" (hora de Chile). Fuera de ese rango este archivo no hace
-// nada y la página se ve normal. Banquetería y Arma tu torta no tienen
-// descuento (esas páginas no cargan este archivo).
+// Descuento solo en las categorías de la vitrina indicadas en "categorias"
+// (hoy: Navidad), entre "inicio" y "fin" (hora de Chile). Fuera de ese rango
+// este archivo no hace nada y la página se ve normal. Los demás productos,
+// Cursos, Banquetería y Arma tu torta mantienen sus precios normales
+// (esas páginas no cargan este archivo).
 //
 // Al entrar al sitio aparece una ventana flotante con el descuento y un
 // temporizador (una vez por visita). Al terminar el plazo, la página
 // abierta se recarga sola para volver a los precios normales.
 //
-// Para una promoción futura: cambia porcentaje, inicio, fin y textos.
+// Para una promoción futura: cambia porcentaje, categorias, nombre, inicio, fin y textos.
 // ==========================================================
 (function () {
   const PROMO = {
     porcentaje: 10,
+    categorias: ["navidad"],               // otras: "tortas", "tartas", "premium" (Dulce variedad), "peque-dulces"
+    nombre: "productos de Navidad",        // cómo se nombran en la boleta y en WhatsApp
     inicio: "2026-12-19T00:00:00-03:00",   // sábado 19 de diciembre de 2026, 00:00 (Chile)
     fin:    "2026-12-21T00:00:00-03:00",   // lunes 21 de diciembre, 00:00 → vuelve a la normalidad
     fechas: "19 y 20 de diciembre",
@@ -25,7 +28,7 @@
   const ahora = Date.now();
   const activa = ahora >= ini && ahora < fin;
 
-  // Lo usan script.js, quiz.js y cursos.js.
+  // Lo usa script.js (vitrina, boleta y WhatsApp); el quiz toma esos mismos precios.
   window.GC_PROMO = {
     activa,
     porcentaje: PROMO.porcentaje,
@@ -34,12 +37,9 @@
     fin,
     // Precio con descuento (redondeado al peso). Sin promoción, el mismo precio.
     precio: (n) => (activa && n > 0 ? Math.round(n * (1 - PROMO.porcentaje / 100)) : n),
-    // Precio normal tachado + precio rebajado, para mostrar en la página.
-    html: (n) => {
-      const f = (v) => "$" + Math.round(v).toLocaleString("es-CL");
-      if (!activa || !(n > 0)) return f(n);
-      return `<s class="promo-antes" aria-label="Precio normal ${f(n)}">${f(n)}</s> <span class="promo-ahora">${f(window.GC_PROMO.precio(n))}</span>`;
-    },
+    nombre: PROMO.nombre,
+    // ¿Esta categoría de la vitrina tiene descuento?
+    aplica: (categoria) => activa && PROMO.categorias.includes(categoria),
   };
   if (!activa) return;
 
@@ -58,8 +58,9 @@
 
   function mostrarVentana() {
     if (document.getElementById("pdOverlay")) return;
-    const enCursos = /\/cursos-online\//.test(location.pathname);
-    const destino = enCursos ? "#cursos-disponibles" : (document.getElementById("vitrina") ? "#vitrina" : "/index.html#vitrina");
+    // El botón lleva a la fila de la primera categoría con descuento.
+    const fila = "fila-" + PROMO.categorias[0];
+    const destino = document.getElementById(fila) ? "#" + fila : "#vitrina";
     const ov = document.createElement("div");
     ov.id = "pdOverlay";
     ov.className = "pd-overlay";
@@ -73,7 +74,7 @@
           <span class="pd-sello-txt">dcto.</span>
         </div>
         <h2 class="pd-titulo" id="pdTitulo">${PROMO.fechas}</h2>
-        <p class="pd-texto" id="pdTexto">${PROMO.porcentaje}% de descuento en todos los productos de la vitrina y en los cursos online.</p>
+        <p class="pd-texto" id="pdTexto">${PROMO.porcentaje}% de descuento en todos nuestros productos de Navidad.</p>
         <p class="pd-label">La promoción termina en</p>
         <div class="pd-reloj" role="timer" aria-live="off">
           <span><b data-u="h">00</b><small>horas</small></span>
@@ -81,7 +82,7 @@
           <span><b data-u="s">00</b><small>segundos</small></span>
         </div>
         <a class="pd-cta" href="${destino}">Ver productos con descuento</a>
-        <p class="pd-legal">No aplica a Banquetería ni a Arma tu torta. Válido hasta el ${PROMO.fechas.split(" y ").pop()} a las 23:59 (hora de Chile).</p>
+        <p class="pd-legal">Válido solo para los productos de la sección Navidad, hasta el ${PROMO.fechas.split(" y ").pop()} a las 23:59 (hora de Chile).</p>
       </div>`;
     document.body.appendChild(ov);
 

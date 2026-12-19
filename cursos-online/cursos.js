@@ -266,10 +266,7 @@ async function buscarSerie(base) {
   function enlaceWhatsApp(n, datos) {
     const texto =
       `Hola GusCake, me interesa el curso "${datos.nombre}" (curso ${n}) ` +
-      "que vi en la página de cursos online. ¿Me pueden indicar cómo comprarlo?" +
-      (window.GC_PROMO && GC_PROMO.activa && datos.precio
-        ? ` (con el ${GC_PROMO.porcentaje}% de descuento de la promoción, ${GC_PROMO.fechasCortas}: $${GC_PROMO.precio(Number(String(datos.precio).replace(/[^\d]/g, ""))).toLocaleString("es-CL")})`
-        : "");
+      "que vi en la página de cursos online. ¿Me pueden indicar cómo comprarlo?";
     return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}`;
   }
 
@@ -308,10 +305,7 @@ async function buscarSerie(base) {
     }
     if (datos.precio) {
       const p = card.querySelector(".curso-precio");
-      // Promoción del día (promo.js): precio normal tachado y precio rebajado.
-      const valor = Number(String(datos.precio).replace(/[^\d]/g, ""));
-      if (valor > 0 && window.GC_PROMO && GC_PROMO.activa) p.innerHTML = GC_PROMO.html(valor);
-      else p.textContent = datos.precio;
+      p.textContent = datos.precio;
       p.hidden = false;
     }
     card.querySelector(".curso-cta").href = wa;
