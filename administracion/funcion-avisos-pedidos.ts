@@ -196,7 +196,9 @@ Deno.serve(async (req) => {
   let datos: Record<string, unknown> = {};
   try { datos = await req.json(); } catch { /* sin cuerpo */ }
 
-  const { data: priv } = await db.from("ajustes_privados").select("cron_secreto, vapid").eq("id", 1).maybeSingle();
+  if (!claveSecreta()) return responder({ error: "La función no recibió la clave secreta de Supabase (SUPABASE_SERVICE_ROLE_KEY)." }, 500);
+  const { data: priv, error: errPriv } = await db.from("ajustes_privados").select("cron_secreto, vapid").eq("id", 1).maybeSingle();
+  if (errPriv) return responder({ error: "La función no pudo leer la base de datos: " + errPriv.message }, 500);
   if (!priv) return responder({ error: "Falta ejecutar supabase.sql (tabla ajustes_privados)." }, 500);
   let vapid = priv.vapid as Vapid | null;
   if (!vapid?.publico) {
@@ -214,7 +216,8 @@ Deno.serve(async (req) => {
   const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   const { data: quien } = token ? await db.auth.getUser(token) : { data: null };
   if (!quien?.user) return responder({ error: "Tu sesión expiró. Vuelve a ingresar." }, 401);
-  const { data: perfil } = await db.from("perfiles").select("email, nombre, activo").eq("id", quien.user.id).maybeSingle();
+  const { data: perfil, error: errPerfil } = await db.from("perfiles").select("email, nombre, activo").eq("id", quien.user.id).maybeSingle();
+  if (errPerfil) return responder({ error: "La función no pudo leer los perfiles: " + errPerfil.message }, 500);
   if (!perfil?.activo) return responder({ error: "Tu usuario no tiene acceso." }, 403);
 
   if (datos.accion === "clave") return responder({ clave: vapid.publico });

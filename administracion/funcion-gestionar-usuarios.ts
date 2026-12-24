@@ -44,7 +44,8 @@ Deno.serve(async (req) => {
   if (!token) return responder({ error: "Debes iniciar sesión." }, 401);
   const { data: quien, error: errQuien } = await admin.auth.getUser(token);
   if (errQuien || !quien?.user) return responder({ error: "Tu sesión expiró. Vuelve a ingresar." }, 401);
-  const { data: perfil } = await admin.from("perfiles").select("rol, activo").eq("id", quien.user.id).maybeSingle();
+  const { data: perfil, error: errPerfil } = await admin.from("perfiles").select("rol, activo").eq("id", quien.user.id).maybeSingle();
+  if (errPerfil) return responder({ error: "La función no pudo leer los perfiles: " + errPerfil.message }, 500);
   if (!perfil || perfil.rol !== "admin" || !perfil.activo) {
     return responder({ error: "Solo un administrador puede gestionar usuarios." }, 403);
   }

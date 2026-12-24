@@ -287,6 +287,16 @@ drop policy if exists presencia_anunciar on realtime.messages;
 create policy presencia_anunciar on realtime.messages for insert to authenticated
   with check (realtime.topic() = 'presencia' and public.es_activo());
 
+-- ---------- Permisos de las funciones del servidor ----------
+-- Las Edge Functions (gestionar-usuarios, avisos-pedidos) usan el rol
+-- interno service_role. En proyectos nuevos Supabase no siempre se los da.
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
+
 -- ---------- Avisos de entregas (correo y notificación en el celular) ----------
 -- Cuánto antes de cada entrega se avisa (en minutos: 1440 = 1 día, 120 = 2 horas)
 -- y punto de partida de la «Ruta del día».
