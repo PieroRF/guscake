@@ -294,15 +294,25 @@ function precioVitrina(opt) {
 // visible = "no" se ignoran.
 function productsFromCSV(text) {
   const [header, ...rows] = parseCSV(text.replace(/^﻿/, ""));
-  const col = (name) => header.findIndex(h => h.trim().toLowerCase() === name);
-  const idx = Object.fromEntries(
-    ["id", "nombre", "descripcion", "categoria", "imagen", "etiqueta", "visible", "hasta",
-     ...OPTION_NUMBERS.flatMap(n => [`opcion${n}`, `precio${n}`])].map(n => [n, col(n)])
-  );
-  // Columna opcional con el enlace de Google Drive (acepta "foto_drive" o "foto drive").
-  idx.foto_drive = header.findIndex(h => /^foto[\s_]*drive$/i.test(h.trim()));
-  const get = (r, n) => (idx[n] >= 0 ? (r[idx[n]] || "").trim() : "");
+  // Nombre de cada columna (la del enlace de Drive acepta "foto_drive" o "foto drive").
+  const names = header.map(h => {
+    const t = h.trim().toLowerCase();
+    return /^foto[\s_]*drive$/.test(t) ? "foto_drive" : t;
+  });
+  return productsFromRecords(rows.map(r => {
+    const rec = {};
+    names.forEach((n, i) => { if (!(n in rec)) rec[n] = r[i]; });
+    return rec;
+  }));
+}
+
+// Convierte registros con las columnas de la planilla (id, nombre, descripcion,
+// categoria, imagen, etiqueta, visible, hasta, opcion1/precio1…, foto_drive)
+// al formato de PRODUCTS. Lo usan la planilla y el inventario del panel.
+function productsFromRecords(records) {
+  const get = (r, n) => String(r[n] == null ? "" : r[n]).trim();
   const toPrice = (v) => Number(String(v).replace(/[^\d]/g, ""));
+  const rows = records;
 
   // Si dos filas tienen el mismo id (p. ej. al copiar una fila), se les da
   // uno distinto: el carrito y la foto ampliada buscan los productos por id.
@@ -348,6 +358,78 @@ function productsFromCSV(text) {
       ...(/^(solo )?por encargo$/i.test(tag) && { tagVariant: "encargo" }),
     };
   }).filter(Boolean);
+}
+
+// ---------- Productos desde el inventario del panel de Administración ----------
+// El pastelero agrega, edita o quita productos en Administración → Inventario
+// (base de datos Supabase). Si el inventario no responde o está vacío, la
+// vitrina usa la planilla de Google Sheets y, si tampoco, la lista del código.
+// Estas dos claves son públicas por diseño: solo permiten LEER los productos
+// marcados como visibles.
+const INVENTARIO = {
+  url: "https://qnouwlstcidixjdqzbpk.supabase.co",
+  key: "sb_publishable_UTjz04Yr4UYXg9wlzpcQJQ_FiihhVt8",
+};
+async function loadProductsFromInventario() {
+  if (!INVENTARIO.url) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`${INVENTARIO.url}/rest/v1/productos?select=*&visible=eq.true&order=orden.asc,id.asc`, {
+      headers: { apikey: INVENTARIO.key }, signal: controller.signal, cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const filas = await res.json();
+    const list = productsFromRecords(filas.map(p => {
+      const rec = {
+        id: p.slug, nombre: p.nombre, descripcion: p.descripcion, categoria: p.categoria,
+        imagen: p.imagen, etiqueta: p.etiqueta, visible: p.visible ? "si" : "no",
+        hasta: p.hasta || "", foto_drive: p.foto,
+      };
+      (Array.isArray(p.opciones) ? p.opciones : []).slice(0, OPTION_NUMBERS.length).forEach((o, i) => {
+        rec[`opcion${i + 1}`] = o.label;
+        rec[`precio${i + 1}`] = String(o.price);
+      });
+      return rec;
+    }));
+    if (!list.length) return false;
+    PRODUCTS.splice(0, PRODUCTS.length, ...list);
+    return true;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Contenido que el pastelero edita en Administración → Página web (avisos,
+// arma tu torta, banquetería). Devuelve las filas con las mismas columnas que
+// tenía la planilla, o null si esa sección aún no existe en el panel o no
+// responde (entonces se usa la planilla de Google).
+async function leerContenidoPanel(clave) {
+  if (!INVENTARIO.url) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`${INVENTARIO.url}/rest/v1/contenido?clave=eq.${clave}&select=filas`, {
+      headers: { apikey: INVENTARIO.key }, signal: controller.signal, cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const [fila] = await res.json();
+    if (!fila || !Array.isArray(fila.filas)) return null;
+    return fila.filas.map(o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, String(v ?? "").trim()])));
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadProducts() {
+  try {
+    if (await loadProductsFromInventario()) return;
+  } catch (err) {
+    console.warn("No se pudo leer el inventario; se usa la planilla.", err);
+  }
+  await loadProductsFromSheet();
 }
 
 async function loadProductsFromSheet() {
@@ -1332,17 +1414,29 @@ function parseSheetDate(v, endOfDay) {
   return endOfDay ? new Date(y, m - 1, d, 23, 59, 59) : new Date(y, m - 1, d);
 }
 
-async function loadAnnouncements() {
+// Primero lo que el pastelero edita en Administración → Página web → Avisos;
+// si esa sección aún no existe o no responde, la pestaña de la planilla.
+async function filasAnuncios() {
+  const panel = await leerContenidoPanel("avisos");
+  if (panel) return panel;
   if (!ANNOUNCEMENT_SHEET_URL) return [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
     const res = await fetch(ANNOUNCEMENT_SHEET_URL, { signal: controller.signal, cache: "no-store" });
-    clearTimeout(timer);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const [header, ...rows] = parseCSV((await res.text()).replace(/^﻿/, ""));
-    const col = (name) => header.findIndex(h => h.trim().toLowerCase() === name);
-    const get = (r, n) => (col(n) >= 0 ? (r[col(n)] || "").trim() : "");
+    const keys = header.map(h => h.trim().toLowerCase());
+    return rows.map(r => Object.fromEntries(keys.map((k, i) => [k, (r[i] || "").trim()])));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadAnnouncements() {
+  try {
+    const rows = await filasAnuncios();
+    const get = (r, n) => String(r[n] || "").trim();
     const now = new Date();
     return rows.map(r => {
       const title = get(r, "titulo");
@@ -1713,7 +1807,7 @@ dropExpiredProducts();
 aplicarPromo(PRODUCTS);
 renderGrid();
 grid.classList.add("is-loading");
-loadProductsFromSheet().finally(() => {
+loadProducts().finally(() => {
   dropExpiredProducts();
   aplicarPromo(PRODUCTS);
   renderGrid();

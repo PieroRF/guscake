@@ -14,6 +14,32 @@
 // Mientras quede vacío se usa la lista de respaldo.
 const BANQ_SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTfpLLzVDhyd1qpwdR8iY_Il7QmbC7cegz5YgQltEQCCL5_w2eHrHusu3BxZbSdGjB4k6GR8oPEue-S/pub?gid=967917566&single=true&output=csv";
 
+// Lo que el pastelero edita en Administración → Página web (base de datos
+// Supabase). Claves públicas por diseño: solo permiten LEER. Devuelve las
+// filas con las mismas columnas que la planilla, o null si esa sección aún no
+// existe en el panel o no responde (entonces se usa la planilla).
+const PANEL_CONTENIDO = {
+  url: "https://qnouwlstcidixjdqzbpk.supabase.co",
+  key: "sb_publishable_UTjz04Yr4UYXg9wlzpcQJQ_FiihhVt8",
+};
+async function leerContenidoPanel(clave) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch(`${PANEL_CONTENIDO.url}/rest/v1/contenido?clave=eq.${clave}&select=filas`, {
+      headers: { apikey: PANEL_CONTENIDO.key }, signal: controller.signal, cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const [fila] = await res.json();
+    if (!fila || !Array.isArray(fila.filas)) return null;
+    return fila.filas.map(o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, String(v ?? "").trim()])));
+  } catch (_) {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const BANQ_AJUSTES = {
   whatsapp: "56920679622",
   anticipacionDias: 3,      // fecha más próxima que se puede elegir para el evento
@@ -91,6 +117,9 @@ const esFilaGaleria = (categoria) => /^(galeria|fotos?)$/.test(normBanq(categori
 let _pestanaBanq = null;
 function leerPestanaBanq() {
   if (!_pestanaBanq) _pestanaBanq = (async () => {
+    // Primero Administración → Página web → Banquetería; si no existe, la planilla.
+    const panel = await leerContenidoPanel("banqueteria");
+    if (panel) return panel.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [normBanq(k).replace(/\s+/g, "_"), v])));
     if (!BANQ_SHEET_URL) return null;
     try {
       const controller = new AbortController();

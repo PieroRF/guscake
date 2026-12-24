@@ -101,6 +101,12 @@
     perfil: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
     usuarios: svg('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/>'),
     ajustes: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>'),
+    inventario: svg('<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>'),
+    camara: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+    control: svg('<rect x="3" y="3" width="7.5" height="9" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="1.8"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.8"/><rect x="3" y="15" width="7.5" height="6" rx="1.8"/>'),
+    web: svg('<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 8.5h19"/><circle cx="5.5" cy="6.3" r=".4"/><circle cx="7.6" cy="6.3" r=".4"/><path d="M7 13h6M7 16h10"/>'),
+    arriba: svg('<path d="M6 15l6-6 6 6"/>'),
+    abajo: svg('<path d="M6 9l6 6 6-6"/>'),
     salir: svg('<path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>'),
     mas: svg('<path d="M12 5v14M5 12h14"/>'),
     izq: svg('<path d="M15 6l-6 6 6 6"/>'),
@@ -140,8 +146,95 @@
       async actualizar(tabla, id, cambios) { return ok(await sb.from(tabla).update(cambios).eq("id", id).select().single()); },
       async borrar(tabla, id) { ok(await sb.from(tabla).delete().eq("id", id)); },
       async borrarDonde(tabla, col, val) { ok(await sb.from(tabla).delete().eq(col, val)); },
+      // Función segura en Supabase (Edge Function) para invitar, crear o eliminar usuarios.
+      async funcion(nombre, cuerpo) {
+        const r = await sb.functions.invoke(nombre, { body: cuerpo });
+        if (r.error) {
+          let msg = r.error.message;
+          try { const j = await r.error.context.json(); if (j && j.error) msg = j.error; } catch (e) { /* sin cuerpo */ }
+          if (/Failed to send a request|Function not found|404/i.test(msg)) msg = "FUNCION_NO_INSTALADA";
+          throw { message: msg };
+        }
+        if (r.data && r.data.error) throw { message: r.data.error };
+        return r.data;
+      },
+      // Fotos del inventario (almacenamiento público «productos»).
+      async subirFoto(blob, nombre) {
+        ok(await sb.storage.from("productos").upload(nombre, blob, { contentType: blob.type || "image/jpeg", upsert: false, cacheControl: "31536000" }));
+        return sb.storage.from("productos").getPublicUrl(nombre).data.publicUrl;
+      },
+      async borrarFoto(url) {
+        const m = String(url || "").match(/\/storage\/v1\/object\/public\/productos\/(.+)$/);
+        if (m) await sb.storage.from("productos").remove([decodeURIComponent(m[1])]);
+      },
+      // Contenido de la página (avisos, arma tu torta, banquetería). null = aún no existe.
+      async leerContenido(clave) {
+        const r = ok(await sb.from("contenido").select("filas").eq("clave", clave).maybeSingle());
+        return r ? r.filas || [] : null;
+      },
+      async guardarContenido(clave, filas) {
+        ok(await sb.from("contenido").upsert({ clave, filas, actualizado: new Date().toISOString() }));
+      },
+      geocodificar: geocodificarOSM,
+      // Presencia en tiempo real: quién tiene abierto el panel en este momento.
+      async presencia(clave, estado, alCambiar) {
+        try { await sb.realtime.setAuth(); } catch (e) { /* versión sin setAuth */ }
+        const ch = sb.channel("presencia", { config: { private: true, presence: { key: clave } } });
+        ch.on("presence", { event: "sync" }, () => alCambiar(ch.presenceState()));
+        ch.subscribe((st) => { if (st === "SUBSCRIBED") ch.track(estado); });
+        return { actualizar: (e) => ch.track(e), salir: () => sb.removeChannel(ch) };
+      },
     };
   }
+
+  /* ------------------------------------------------------------------
+     Direcciones y mapa (OpenStreetMap: gratis y sin clave)
+     ------------------------------------------------------------------ */
+  // Busca una dirección y devuelve sus coordenadas. Se prioriza la zona de
+  // San Pedro de la Paz / Concepción. Nominatim pide máximo 1 búsqueda por segundo.
+  let ultimaBusqueda = 0;
+  async function geocodificarOSM(texto) {
+    const espera = 1100 - (Date.now() - ultimaBusqueda);
+    if (espera > 0) await new Promise((r) => setTimeout(r, espera));
+    ultimaBusqueda = Date.now();
+    const u = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=cl&accept-language=es" +
+      "&viewbox=-73.35,-36.65,-72.85,-37.05&q=" + encodeURIComponent(texto);
+    const r = await fetch(u, { referrerPolicy: "strict-origin-when-cross-origin", headers: { Accept: "application/json" } });
+    if (!r.ok) throw { message: "El buscador de direcciones no respondió. Marca el lugar tocando el mapa." };
+    const j = await r.json();
+    return j && j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon), nombre: j[0].display_name } : null;
+  }
+
+  const CENTRO_MAPA = [-36.8436, -73.1083]; // San Pedro de la Paz
+  // Crea un mapa con un pin. editable: el pin se arrastra o se marca tocando el mapa.
+  function crearMapa(el, lat, lng, editable, alMover) {
+    if (!window.L) { el.innerHTML = '<div class="tl-aviso">No se pudo cargar el mapa.</div>'; return null; }
+    const hay = lat != null && lng != null;
+    const map = window.L.map(el, { scrollWheelZoom: !!editable, attributionControl: true }).setView(hay ? [lat, lng] : CENTRO_MAPA, hay ? 17 : 13);
+    window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: "© OpenStreetMap", referrerPolicy: "strict-origin-when-cross-origin",
+    }).addTo(map);
+    const icono = window.L.divIcon({ className: "tl-pin", html: "<span></span>", iconSize: [30, 40], iconAnchor: [15, 38] });
+    let pin = null;
+    const poner = (ll) => {
+      if (pin) { pin.setLatLng(ll); return; }
+      pin = window.L.marker(ll, { icon: icono, draggable: !!editable, keyboard: false }).addTo(map);
+      if (editable) pin.on("dragend", () => alMover(pin.getLatLng()));
+    };
+    if (hay) poner([lat, lng]);
+    if (editable) map.on("click", (e) => { poner(e.latlng); alMover(e.latlng); });
+    setTimeout(() => map.invalidateSize(), 300);
+    return {
+      mover(la, ln) { poner([la, ln]); map.setView([la, ln], 17); },
+      refrescar() { map.invalidateSize(); },
+    };
+  }
+  const enlaceGoogleMaps = (p) => p.lat != null
+    ? "https://www.google.com/maps/search/?api=1&query=" + p.lat + "," + p.lng
+    : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.direccion);
+  const enlaceWaze = (p) => p.lat != null
+    ? "https://waze.com/ul?ll=" + p.lat + "," + p.lng + "&navigate=yes"
+    : "https://waze.com/ul?q=" + encodeURIComponent(p.direccion) + "&navigate=yes";
 
   /* ------------------------------------------------------------------
      Ventanas
@@ -301,6 +394,7 @@
   }
 
   async function salir() {
+    salirPresencia();
     try { await api.salir(); } catch (e) { /* sin conexión: igual se limpia */ }
     S.user = S.perfil = S.ajustes = null;
     history.replaceState(null, "", location.pathname);
@@ -313,9 +407,12 @@
   const RUTAS = {
     inicio: { titulo: "Inicio", icono: "inicio", vista: vistaInicio },
     pedidos: { titulo: "Pedidos", icono: "pedidos", vista: vistaPedidos },
-    cobro: { titulo: "Cobro", icono: "cobro", vista: vistaCobro },
-    gastos: { titulo: "Gastos", icono: "gastos", vista: vistaGastos },
+    cobro: { titulo: "Costos", icono: "cobro", vista: vistaCobro },
+    inventario: { titulo: "Inventario", icono: "inventario", vista: vistaInventario },
+    web: { titulo: "Página web", icono: "web", vista: vistaWeb, pc: true },
+    gastos: { titulo: "Gastos", icono: "gastos", vista: vistaGastos, pc: true },
     ajustes: { titulo: "Ajustes", icono: "ajustes", vista: vistaAjustes, pc: true },
+    control: { titulo: "Panel de control", icono: "control", vista: vistaControl, pc: true, admin: true },
     usuarios: { titulo: "Usuarios", icono: "usuarios", vista: vistaUsuarios, pc: true, admin: true },
     perfil: { titulo: "Mi perfil", icono: "perfil", vista: vistaPerfil },
   };
@@ -341,6 +438,48 @@
     pintarShell();
     if (!RUTAS[rutaActual()]) history.replaceState(null, "", location.pathname + "#/inicio");
     navegar();
+    // Registro del último acceso y aviso de presencia (no bloquean la pantalla).
+    api.actualizar("perfiles", user.id, { ultimo_acceso: new Date().toISOString() }).catch(() => {});
+    entrarPresencia();
+  }
+
+  /* ------------------------------------------------------------------
+     Presencia: quién está conectado ahora mismo
+     ------------------------------------------------------------------ */
+  let canal = null;
+  const desdePresencia = new Date().toISOString();
+  function estadoPresencia() {
+    return {
+      id: S.user.id,
+      nombre: S.perfil.nombre || S.user.email,
+      email: S.user.email,
+      rol: S.perfil.rol,
+      ruta: rutaActual(),
+      dispositivo: window.matchMedia("(max-width: 899px)").matches ? "Celular" : "Computador",
+      desde: desdePresencia,
+    };
+  }
+  async function entrarPresencia() {
+    if (canal || !api.presencia) return;
+    try {
+      canal = await api.presencia(S.user.id, estadoPresencia(), (estado) => {
+        S.conectados = estado;
+        document.dispatchEvent(new CustomEvent("gc:presencia"));
+      });
+    } catch (e) { canal = null; }
+  }
+  function salirPresencia() {
+    if (canal) { try { canal.salir(); } catch (e) { /* ya cerrado */ } }
+    canal = null; S.conectados = null;
+  }
+  // Lista de personas conectadas (una por usuario, aunque tenga varias pestañas o equipos).
+  function listaConectados() {
+    const est = S.conectados || {};
+    return Object.keys(est).map((k) => {
+      const metas = est[k] || [];
+      const m = metas[metas.length - 1] || {};
+      return Object.assign({}, m, { sesiones: metas.length, dispositivos: Array.from(new Set(metas.map((x) => x.dispositivo).filter(Boolean))) });
+    }).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   }
 
   function rutaActual() {
@@ -381,16 +520,19 @@
   }
 
   let navToken = 0;
+  let alSalirVista = null; // limpieza de la vista anterior (p. ej. escuchar la presencia)
   async function navegar() {
     if (!shellPintado || !S.perfil) return;
     let ruta = rutaActual();
     if (!RUTAS[ruta] || (RUTAS[ruta].admin && !esAdmin())) ruta = "inicio";
     document.querySelectorAll(".tl-nav a").forEach((a) => {
-      const activo = a.dataset.ruta === ruta || (ruta === "usuarios" || ruta === "ajustes") && a.dataset.ruta === "perfil" && !window.matchMedia("(min-width: 900px)").matches;
+      const activo = a.dataset.ruta === ruta || (ruta === "usuarios" || ruta === "ajustes" || ruta === "control" || ruta === "gastos") && a.dataset.ruta === "perfil" && !window.matchMedia("(min-width: 900px)").matches;
       a.classList.toggle("is-activo", activo);
       if (activo) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
     document.title = RUTAS[ruta].titulo + " · Administración GusCake";
+    if (canal) { try { canal.actualizar(estadoPresencia()); } catch (e) { /* sin conexión */ } }
+    if (alSalirVista) { alSalirVista(); alSalirVista = null; }
     const main = document.getElementById("main");
     main.onclick = main.oninput = main.onchange = null;
     main.innerHTML = '<div class="tl-cargando" style="min-height:40vh"><span class="tl-spinner"></span>Cargando…</div>';
@@ -416,18 +558,23 @@
     entregado: "Entregado",
     cancelado: "Cancelado",
   };
+  const PAGOS = { pendiente: "Pago pendiente", pagado: "Pagado" };
   const abierto = (p) => p.estado !== "entregado" && p.estado !== "cancelado";
-  const saldo = (p) => Math.max(0, (p.total || 0) - (p.abono || 0));
+  const pagado = (p) => p.pago === "pagado";
+  const saldo = (p) => (pagado(p) ? 0 : Math.max(0, (p.total || 0) - (p.abono || 0)));
   const chipEstado = (e) => '<span class="tl-estado tl-estado--' + esc(e) + '">' + esc(ESTADOS[e] || e) + "</span>";
+  const chipPago = (p) => '<span class="tl-pago tl-pago--' + (pagado(p) ? "si" : "no") + '">' + (pagado(p) ? "Pagado" : "Pago pendiente") + "</span>";
+  const modalidad = (p) => (p.entrega === "delivery" ? "Despacho" : "Retiro");
 
   function itemPedido(p, conFecha) {
     const d = desdeIso(p.fecha_entrega);
-    const sub = [hora(p.hora_entrega), p.producto, p.entrega === "delivery" ? "Delivery" : "Retiro"].filter(Boolean).join(" · ");
+    const sub = [hora(p.hora_entrega), p.producto, modalidad(p)].filter(Boolean).join(" · ");
     return '<li><button type="button" class="tl-item" data-acc="ver-pedido" data-id="' + p.id + '">' +
       (conFecha ? '<span class="tl-fecha-chip"><b>' + d.getDate() + "</b><small>" + esc(d.toLocaleDateString("es-CL", { month: "short" }).replace(".", "")) + "</small></span>" : "") +
       '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.cliente) + '</span><span class="tl-item-sub">' + esc(sub) + "</span></span>" +
-      '<span class="tl-item-der">' + chipEstado(p.estado) + (saldo(p) && p.estado !== "cancelado" ? '<small class="tl-item-sub">Debe ' + plata(saldo(p)) + "</small>" : "") + "</span>" +
-      "</button></li>";
+      '<span class="tl-item-der">' + chipEstado(p.estado) +
+      (p.estado !== "cancelado" ? '<small class="tl-item-sub">' + (pagado(p) ? '<span class="tl-pos">Pagado</span>' : saldo(p) ? "Debe " + plata(saldo(p)) : "Pago pendiente") + "</small>" : "") +
+      "</span></button></li>";
   }
 
   function numeroWhatsApp(tel) {
@@ -442,33 +589,42 @@
     const wa = numeroWhatsApp(p.telefono);
     const msg = "Hola " + p.cliente + ", te escribimos de Gus Cake por tu pedido de " + p.producto + " para el " + fechaLarga(p.fecha_entrega) + (p.hora_entrega ? " a las " + hora(p.hora_entrega) : "") + ".";
     const fila = (k, v) => (v ? "<div><dt>" + k + "</dt><dd style=\"font-family:var(--f-texto);font-weight:600;text-align:right\">" + v + "</dd></div>" : "");
+    const esDespacho = p.entrega === "delivery";
     const m = abrirModal({
       titulo: p.cliente,
       html:
-        '<div style="margin:-6px 0 14px">' + chipEstado(p.estado) + "</div>" +
+        '<div style="margin:-6px 0 14px;display:flex;gap:6px;flex-wrap:wrap">' + chipEstado(p.estado) + chipPago(p) + "</div>" +
         '<dl class="tl-desglose">' +
         fila("Producto", esc(p.producto)) +
         fila("Entrega", esc(fechaLarga(p.fecha_entrega)) + (p.hora_entrega ? " · " + esc(hora(p.hora_entrega)) : "")) +
-        fila("Modalidad", p.entrega === "delivery" ? "Delivery" : "Retiro en tienda") +
+        fila("Modalidad", esDespacho ? "Despacho a domicilio" : "Retiro en tienda") +
         fila("Dirección", esc(p.direccion)) +
         fila("Teléfono", esc(p.telefono)) +
         "<div><dt>Total</dt><dd>" + plata(p.total) + "</dd></div>" +
-        "<div><dt>Abono</dt><dd>" + plata(p.abono) + "</dd></div>" +
-        "<div><dt>Saldo por cobrar</dt><dd class=\"" + (saldo(p) ? "tl-neg" : "tl-pos") + "\">" + plata(saldo(p)) + "</dd></div>" +
+        (p.abono && !pagado(p) ? "<div><dt>Abono</dt><dd>" + plata(p.abono) + "</dd></div>" : "") +
+        "<div><dt>Por cobrar</dt><dd class=\"" + (saldo(p) ? "tl-neg" : "tl-pos") + "\">" + (pagado(p) ? "Pagado" : plata(saldo(p))) + "</dd></div>" +
         "</dl>" +
+        '<button type="button" class="tl-btn tl-btn--full tl-btn--sm ' + (pagado(p) ? "tl-btn--sec" : "tl-btn--oro") + '" style="margin-top:10px" data-acc="pago">' +
+        (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>" +
+        (esDespacho && (p.direccion || p.lat != null)
+          ? (p.lat != null ? '<div class="tl-mapa" id="pd-ver-mapa"></div>' : '<div class="tl-aviso" style="margin-top:12px">Esta dirección no tiene pin en el mapa. Edita el pedido y pulsa «Ubicar».</div>') +
+            '<div class="tl-modal-acciones" style="margin-top:10px"><a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceGoogleMaps(p)) + '">Google Maps</a>' +
+            '<a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceWaze(p)) + '">Waze</a></div>'
+          : "") +
         (p.detalle ? '<div class="tl-aviso" style="margin-top:12px"><strong>Detalle:</strong> ' + esc(p.detalle) + "</div>" : "") +
         (p.notas ? '<div class="tl-aviso" style="margin-top:8px"><strong>Notas internas:</strong> ' + esc(p.notas) + "</div>" : "") +
         '<div class="tl-campo" style="margin-top:16px"><span>Cambiar estado</span><div style="display:flex;flex-wrap:wrap;gap:6px">' +
         Object.keys(ESTADOS).map((e) => '<button type="button" class="tl-btn tl-btn--sm ' + (e === p.estado ? "tl-btn--pri" : "tl-btn--sec") + '" data-estado="' + e + '">' + ESTADOS[e] + "</button>").join("") +
         "</div></div>" +
-        '<div class="tl-modal-acciones" style="margin-top:16px">' +
-        (wa ? '<a class="tl-btn tl-btn--sec" target="_blank" rel="noopener" href="https://wa.me/' + wa + "?text=" + encodeURIComponent(msg) + '">' + IC.whatsapp + "WhatsApp</a>" : "") +
-        (wa ? '<a class="tl-btn tl-btn--sec" href="tel:+' + wa + '">' + IC.tel + "Llamar</a>" : "") +
-        "</div>" +
+        (wa ? '<div class="tl-modal-acciones" style="margin-top:16px">' +
+          '<a class="tl-btn tl-btn--sec" target="_blank" rel="noopener" href="https://wa.me/' + wa + "?text=" + encodeURIComponent(msg) + '">' + IC.whatsapp + "WhatsApp</a>" +
+          '<a class="tl-btn tl-btn--sec" href="tel:+' + wa + '">' + IC.tel + "Llamar</a></div>" : "") +
         '<div class="tl-modal-acciones">' +
         '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" +
         '<button type="button" class="tl-btn tl-btn--pri" data-acc="editar">Editar</button></div>',
     });
+    const $mapa = m.el.querySelector("#pd-ver-mapa");
+    if ($mapa) crearMapa($mapa, p.lat, p.lng, false);
     m.el.addEventListener("click", async (e) => {
       const be = e.target.closest("[data-estado]");
       if (be && be.dataset.estado !== p.estado) {
@@ -481,6 +637,14 @@
       }
       const b = e.target.closest("[data-acc]");
       if (!b) return;
+      if (b.dataset.acc === "pago") {
+        const nuevo = pagado(p) ? "pendiente" : "pagado";
+        try {
+          await conBoton(b, () => api.actualizar("pedidos", p.id, { pago: nuevo }));
+          toast(nuevo === "pagado" ? "Pedido pagado" : "Pago pendiente");
+          m.cerrar(); alCambiar();
+        } catch (ex) { toast(errMsg(ex), true); }
+      }
       if (b.dataset.acc === "editar") { m.cerrar(); formPedido(p, null, alCambiar); }
       if (b.dataset.acc === "borrar") {
         if (!(await confirmar("Eliminar pedido", "Se borrará el pedido de " + p.cliente + ". Esta acción no se puede deshacer."))) return;
@@ -491,7 +655,7 @@
   }
 
   function formPedido(p, fechaPorDefecto, alGuardar) {
-    const v = p || { fecha_entrega: fechaPorDefecto || hoyIso(), entrega: "retiro", estado: "pendiente" };
+    const v = p || { fecha_entrega: fechaPorDefecto || hoyIso(), entrega: "retiro", estado: "pendiente", pago: "pendiente" };
     const sel = (nombre, opciones, actual) =>
       '<select name="' + nombre + '">' + Object.keys(opciones).map((k) => '<option value="' + k + '"' + (k === actual ? " selected" : "") + ">" + esc(opciones[k]) + "</option>").join("") + "</select>";
     const m = abrirModal({
@@ -504,11 +668,17 @@
         '<label class="tl-campo"><span>Detalle para el cliente</span><textarea name="detalle" placeholder="Sabor, decoración, mensaje…">' + esc(v.detalle) + "</textarea></label>" +
         '<div class="tl-fila"><label class="tl-campo"><span>Fecha de entrega *</span><input name="fecha_entrega" type="date" value="' + esc(v.fecha_entrega) + '" required></label>' +
         '<label class="tl-campo"><span>Hora</span><input name="hora_entrega" type="time" value="' + esc(hora(v.hora_entrega)) + '"></label></div>' +
-        '<div class="tl-fila"><label class="tl-campo"><span>Modalidad</span>' + sel("entrega", { retiro: "Retiro", delivery: "Delivery" }, v.entrega) + "</label>" +
-        '<label class="tl-campo"><span>Estado</span>' + sel("estado", ESTADOS, v.estado) + "</label></div>" +
-        '<label class="tl-campo" data-dir><span>Dirección de entrega</span><input name="direccion" value="' + esc(v.direccion) + '"></label>' +
+        '<div class="tl-fila"><label class="tl-campo"><span>Retiro o despacho</span>' + sel("entrega", { retiro: "Retiro en tienda", delivery: "Despacho" }, v.entrega) + "</label>" +
+        '<label class="tl-campo"><span>Estado del pedido</span>' + sel("estado", ESTADOS, v.estado) + "</label></div>" +
+        '<div class="tl-campo" data-dir><span>Dirección de despacho</span>' +
+        '<div class="tl-dir-fila"><input name="direccion" placeholder="Calle 123, San Pedro de la Paz" autocomplete="off" value="' + esc(v.direccion) + '">' +
+        '<button type="button" class="tl-btn tl-btn--sec" data-acc="ubicar">Ubicar</button></div>' +
+        '<div class="tl-mapa" id="pd-mapa"></div>' +
+        '<small id="pd-geo">' + (v.lat != null ? "📍 Ubicación guardada. Arrastra el pin si necesitas corregirla." : "Escribe la dirección con su comuna: el pin aparece solo. También puedes tocar el mapa.") + "</small>" +
+        '<input type="hidden" name="lat" value="' + (v.lat != null ? v.lat : "") + '"><input type="hidden" name="lng" value="' + (v.lng != null ? v.lng : "") + '"></div>' +
         '<div class="tl-fila"><label class="tl-campo"><span>Total ($)</span><input name="total" type="number" inputmode="numeric" min="0" step="1" value="' + (v.total || "") + '"></label>' +
-        '<label class="tl-campo"><span>Abono ($)</span><input name="abono" type="number" inputmode="numeric" min="0" step="1" value="' + (v.abono || "") + '"></label></div>' +
+        '<label class="tl-campo"><span>Estado de pago</span>' + sel("pago", PAGOS, v.pago || "pendiente") + "</label></div>" +
+        '<label class="tl-campo" data-abono><span>Abono recibido ($, opcional)</span><input name="abono" type="number" inputmode="numeric" min="0" step="1" value="' + (v.abono || "") + '"></label>' +
         '<label class="tl-campo"><span>Notas internas</span><textarea name="notas" placeholder="Solo las ve el equipo">' + esc(v.notas) + "</textarea></label>" +
         '<div class="tl-error" hidden></div>' +
         '<div class="tl-modal-acciones"><button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button><button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div>' +
@@ -516,19 +686,59 @@
     });
     const f = m.el.querySelector("form");
     const dir = f.querySelector("[data-dir]");
-    const verDir = () => { dir.hidden = f.entrega.value !== "delivery"; };
-    f.entrega.addEventListener("change", verDir); verDir();
+    const geo = f.querySelector("#pd-geo");
+    const abono = f.querySelector("[data-abono]");
+    let mapa = null;
+    let buscada = v.lat != null ? (v.direccion || "") : "";
+
+    const fijar = (ll) => {
+      f.lat.value = ll.lat.toFixed(6); f.lng.value = ll.lng.toFixed(6);
+      geo.textContent = "📍 Pin marcado. Arrastra el pin si no quedó exacto.";
+    };
+    const verDir = () => {
+      dir.hidden = f.entrega.value !== "delivery";
+      if (!dir.hidden && !mapa) mapa = crearMapa(f.querySelector("#pd-mapa"), v.lat, v.lng, true, fijar);
+      else if (!dir.hidden && mapa) mapa.refrescar();
+    };
+    const verAbono = () => { abono.hidden = f.pago.value === "pagado"; };
+    f.entrega.addEventListener("change", verDir);
+    f.pago.addEventListener("change", verAbono);
+    verDir(); verAbono();
+
+    // Geocodificación automática: al terminar de escribir la dirección (o con «Ubicar»).
+    async function ubicar(forzar) {
+      const texto = f.direccion.value.trim();
+      if (!texto || (!forzar && texto === buscada)) return;
+      buscada = texto;
+      geo.textContent = "Buscando la dirección…";
+      try {
+        const r = await api.geocodificar(texto);
+        if (f.direccion.value.trim() !== texto) return; // cambió mientras buscaba
+        if (r) { if (mapa) mapa.mover(r.lat, r.lng); fijar({ lat: r.lat, lng: r.lng }); geo.textContent = "📍 " + r.nombre + " — si el pin no está exacto, arrástralo."; }
+        else geo.textContent = "No encontramos esa dirección. Agrega la comuna (ej.: «Los Aromos 455, San Pedro de la Paz») o toca el mapa para marcar el lugar.";
+      } catch (ex) { geo.textContent = errMsg(ex); }
+    }
+    f.direccion.addEventListener("change", () => ubicar(false));
+    f.direccion.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ubicar(true); } });
+    m.el.querySelector("[data-acc=ubicar]").addEventListener("click", () => ubicar(true));
+
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
       const d = leerForm(f);
       const err = f.querySelector(".tl-error");
       err.hidden = true;
       if (!d.cliente || !d.producto || !d.fecha_entrega) { err.textContent = "Completa cliente, producto y fecha de entrega."; err.hidden = false; return; }
+      const despacho = d.entrega === "delivery";
+      if (despacho && !d.direccion) { err.textContent = "Escribe la dirección de despacho."; err.hidden = false; return; }
       const fila = {
         cliente: d.cliente, telefono: d.telefono, producto: d.producto, detalle: d.detalle,
         fecha_entrega: d.fecha_entrega, hora_entrega: d.hora_entrega || null,
-        entrega: d.entrega, direccion: d.entrega === "delivery" ? d.direccion : "",
-        total: Math.max(0, Math.round(num(d.total))), abono: Math.max(0, Math.round(num(d.abono))),
+        entrega: d.entrega, direccion: despacho ? d.direccion : "",
+        lat: despacho && d.lat !== "" ? Number(d.lat) : null,
+        lng: despacho && d.lng !== "" ? Number(d.lng) : null,
+        total: Math.max(0, Math.round(num(d.total))),
+        pago: d.pago === "pagado" ? "pagado" : "pendiente",
+        abono: d.pago === "pagado" ? 0 : Math.max(0, Math.round(num(d.abono))),
         estado: d.estado, notas: d.notas,
       };
       if (fila.abono > fila.total && fila.total > 0) { err.textContent = "El abono no puede ser mayor que el total."; err.hidden = false; return; }
@@ -572,7 +782,9 @@
       "</section>";
     main.innerHTML =
       '<div class="tl-head"><div><h1>Hola' + (nombre ? ", " + esc(nombre) : "") + '</h1><p class="tl-cap">' + esc(fechaLarga(hIso)) + "</p></div>" +
-      '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo pedido</button></div>" +
+      '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
+      (esAdmin() ? '<a class="tl-btn tl-btn--sec" href="#/control" id="chip-conectados" title="Panel de control"><i class="tl-punto"></i><span>Conectados</span></a>' : "") +
+      '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo pedido</button></div></div>" +
       '<div class="tl-metricas">' +
       '<div class="tl-metrica tl-metrica--oscura"><span>Entregas hoy</span><strong>' + deHoy.length + "</strong></div>" +
       '<div class="tl-metrica"><span>Próximos 7 días</span><strong>' + activos.filter((p) => p.fecha_entrega > hIso && p.fecha_entrega <= semana).length + "</strong></div>" +
@@ -594,6 +806,15 @@
       "</dl>" +
       '<div class="tl-modal-acciones" style="margin-top:14px"><a class="tl-btn tl-btn--sec" href="#/gastos">Ver gastos</a><a class="tl-btn tl-btn--sec" href="#/cobro">Calcular un precio</a></div>' +
       "</section></div></div>";
+    if (esAdmin()) {
+      const pintarChip = () => {
+        const c = document.querySelector("#chip-conectados span");
+        if (c && S.conectados) { const n = listaConectados().length; c.textContent = n + (n === 1 ? " conectado" : " conectados"); }
+      };
+      pintarChip();
+      document.addEventListener("gc:presencia", pintarChip);
+      alSalirVista = () => document.removeEventListener("gc:presencia", pintarChip);
+    }
     const todos = pedidos.concat(abiertosAntes);
     main.onclick = (e) => {
       const b = e.target.closest("[data-acc]");
@@ -744,7 +965,8 @@
     const manoObra = num(r.horas_trabajo) * (aj.valor_hora || 0);
     const extra = num(r.costo_extra);
     const directo = costoInsumos + manoObra + extra;
-    const fijos = directo * num(aj.gastos_fijos_pct) / 100;
+    const gastosPct = r.gastos_pct === "" || r.gastos_pct == null ? num(aj.gastos_fijos_pct) : num(r.gastos_pct);
+    const fijos = directo * gastosPct / 100;
     const costoTotal = directo + fijos;
     const margen = r.margen_pct === "" || r.margen_pct == null ? num(aj.margen_pct) : num(r.margen_pct);
     const bruto = costoTotal * (1 + margen / 100);
@@ -753,7 +975,7 @@
     const rinde = Math.max(1, Math.round(num(r.rinde) || 1));
     const venta = num(r.precio_venta);
     return {
-      costoInsumos, manoObra, extra, fijos, costoTotal, margen, sugerido, rinde,
+      costoInsumos, manoObra, extra, fijos, gastosPct, costoTotal, margen, sugerido, rinde,
       porcion: sugerido / rinde, costoPorcion: costoTotal / rinde, ganancia: sugerido - costoTotal,
       venta, margenReal: venta && costoTotal ? ((venta - costoTotal) / costoTotal) * 100 : null,
     };
@@ -774,7 +996,7 @@
       "<div><dt>Insumos</dt><dd>" + plata(c.costoInsumos) + "</dd></div>" +
       "<div><dt>Mano de obra <small>(" + plata(aj.valor_hora) + "/h)</small></dt><dd>" + plata(c.manoObra) + "</dd></div>" +
       "<div><dt>Extras (caja, base…)</dt><dd>" + plata(c.extra) + "</dd></div>" +
-      "<div><dt>Gastos fijos <small>(" + dec(aj.gastos_fijos_pct) + "%)</small></dt><dd>" + plata(c.fijos) + "</dd></div>" +
+      "<div><dt>Gastos operativos <small>(gas, luz · " + dec(c.gastosPct) + "%)</small></dt><dd>" + plata(c.fijos) + "</dd></div>" +
       '<div><dt><strong style="color:var(--texto)">Costo total</strong></dt><dd>' + plata(c.costoTotal) + "</dd></div>" +
       "<div><dt>Ganancia <small>(" + dec(c.margen) + "%)</small></dt><dd class=\"tl-pos\">" + plata(c.ganancia) + "</dd></div>" +
       "</dl>" +
@@ -828,13 +1050,13 @@
           : '<div class="tl-vacio">' + (q ? "Ningún insumo coincide." : "Agrega tu primer insumo: nombre, cuánto compraste y cuánto pagaste.") + "</div>";
       }
       main.innerHTML =
-        '<div class="tl-head"><div><h1>Cálculo de cobro</h1><p>Cuánto cobrar según lo que cuestan tus insumos.</p></div>' +
+        '<div class="tl-head"><div><h1>Costos y precio de venta</h1><p>Registra tus insumos y calcula cuánto cobrar por cada producto.</p></div>' +
         '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + (EC.tab === "recetas" ? "Nueva receta" : "Nuevo insumo") + "</button></div>" +
         '<div class="tl-tabs" role="tablist"><button type="button" role="tab" data-tab="recetas" class="' + (EC.tab === "recetas" ? "is-activo" : "") + '">Recetas (' + recetas.length + ")</button>" +
         '<button type="button" role="tab" data-tab="insumos" class="' + (EC.tab === "insumos" ? "is-activo" : "") + '">Insumos (' + insumosL.length + ")</button></div>" +
         '<div class="tl-form" style="margin-bottom:12px"><input type="search" id="cb-buscar" placeholder="Buscar…" value="' + esc(EC.buscar) + '" aria-label="Buscar"></div>' +
         '<div id="cb-lista">' + cuerpo + "</div>" +
-        '<p style="font-size:0.8rem;color:var(--suave);margin-top:16px">Valor hora ' + plata(S.ajustes.valor_hora) + " · gastos fijos " + dec(S.ajustes.gastos_fijos_pct) + "% · ganancia " + dec(S.ajustes.margen_pct) + "% · redondeo " + plata(S.ajustes.redondeo) + ' — <a href="#/ajustes">' + (esAdmin() ? "cambiar" : "ver ajustes") + "</a></p>";
+        '<p style="font-size:0.8rem;color:var(--suave);margin-top:16px">Valor hora ' + plata(S.ajustes.valor_hora) + " · gastos operativos " + dec(S.ajustes.gastos_fijos_pct) + "% · ganancia " + dec(S.ajustes.margen_pct) + "% · redondeo " + plata(S.ajustes.redondeo) + ' — <a href="#/ajustes">cambiar</a></p>';
       const buscar = document.getElementById("cb-buscar");
       buscar.oninput = () => {
         EC.buscar = buscar.value;
@@ -926,8 +1148,9 @@
         '<label class="tl-campo"><span>Extras ($)</span><input name="costo_extra" type="number" inputmode="numeric" min="0" step="1" value="' + esc(v.costo_extra) + '"></label></div>' +
         '<div class="tl-campo"><span>Ingredientes y materiales</span><div class="tl-lineas" id="rc-lineas"></div>' +
         '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="add" style="justify-self:start">' + IC.mas + "Agregar insumo</button></div>" +
-        '<div class="tl-fila"><label class="tl-campo"><span>Ganancia % (opcional)</span><input name="margen_pct" type="number" inputmode="decimal" min="0" step="1" placeholder="' + esc(dec(S.ajustes.margen_pct)) + ' (general)" value="' + (v.margen_pct != null ? esc(v.margen_pct) : "") + '"></label>' +
-        '<label class="tl-campo"><span>Precio actual de venta ($)</span><input name="precio_venta" type="number" inputmode="numeric" min="0" step="1" placeholder="Para comparar" value="' + (v.precio_venta != null ? esc(v.precio_venta) : "") + '"></label></div>' +
+        '<div class="tl-fila"><label class="tl-campo"><span>Gastos operativos % (gas, luz)</span><input name="gastos_pct" type="number" inputmode="decimal" min="0" step="0.5" placeholder="' + esc(dec(S.ajustes.gastos_fijos_pct)) + ' (general)" value="' + (v.gastos_pct != null ? esc(v.gastos_pct) : "") + '"></label>' +
+        '<label class="tl-campo"><span>Ganancia % de esta receta</span><input name="margen_pct" type="number" inputmode="decimal" min="0" step="1" placeholder="' + esc(dec(S.ajustes.margen_pct)) + ' (general)" value="' + (v.margen_pct != null ? esc(v.margen_pct) : "") + '"></label></div>' +
+        '<label class="tl-campo"><span>Precio actual de venta ($)</span><input name="precio_venta" type="number" inputmode="numeric" min="0" step="1" placeholder="Opcional, para comparar con el sugerido" value="' + (v.precio_venta != null ? esc(v.precio_venta) : "") + '"></label>' +
         '<label class="tl-campo"><span>Notas</span><textarea name="notas" placeholder="Pasos, tamaño del molde…">' + esc(v.notas) + "</textarea></label>" +
         '</div><div><div class="tl-card" id="rc-calc" style="position:sticky;top:0"></div></div></div>' +
         '<div class="tl-error" hidden></div>' +
@@ -1017,6 +1240,7 @@
         horas_trabajo: Math.max(0, num(d.horas_trabajo)),
         costo_extra: Math.max(0, Math.round(num(d.costo_extra))),
         margen_pct: d.margen_pct === "" ? null : Math.max(0, num(d.margen_pct)),
+        gastos_pct: d.gastos_pct === "" ? null : Math.max(0, num(d.gastos_pct)),
         precio_venta: d.precio_venta === "" ? null : Math.max(0, Math.round(num(d.precio_venta))),
         notas: d.notas,
         actualizado: new Date().toISOString(),
@@ -1030,6 +1254,623 @@
         });
         toast(receta ? "Receta actualizada" : "Receta guardada");
         m.cerrar(); alGuardar();
+      } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     INVENTARIO: productos publicados en la vitrina de guscake.cl
+     ------------------------------------------------------------------ */
+  const CATEGORIAS_VITRINA = { navidad: "Navidad 🎄", tortas: "Tortas 🎂", tartas: "Tartas 🍰", premium: "Dulce variedad ⭐", "peque-dulces": "Peque-Dulces 🍪" };
+  const ETIQUETAS = ["", "Destacado", "Nuevo", "Agotado", "Edición limitada", "Por encargo"];
+  const EI = { cat: "todas", buscar: "" };
+
+  // Dirección de la foto para mostrarla en el panel (Drive, Supabase o carpeta del sitio).
+  function fotoProducto(p) {
+    const u = String(p.foto || "").trim();
+    if (/^https?:\/\/(drive|docs)\.google\.com\//i.test(u)) {
+      const id = (u.match(/\/d\/([\w-]{20,})/) || u.match(/[?&]id=([\w-]{20,})/) || [])[1];
+      if (id) return "https://lh3.googleusercontent.com/d/" + id + "=w300";
+    }
+    if (/^https?:\/\//i.test(u)) return u;
+    return p.imagen ? "../" + String(p.imagen).replace(/^\/+/, "") : "";
+  }
+  const precioDesde = (p) => {
+    const ps = (p.opciones || []).map((o) => o.price).filter((n) => n > 0);
+    if (!ps.length) return "Sin precio";
+    return (ps.length > 1 ? "desde " : "") + plata(Math.min.apply(null, ps));
+  };
+
+  // Achica la foto en el propio teléfono antes de subirla (carga rápida en la vitrina).
+  function achicarFoto(file, max) {
+    return new Promise((res, rej) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob((b) => (b ? res(b) : rej({ message: "No se pudo procesar la foto." })), "image/jpeg", 0.85);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej({ message: "Ese archivo no parece una foto válida." }); };
+      img.src = url;
+    });
+  }
+
+  async function vistaInventario(main, vigente) {
+    const productos = await api.listar("productos", { orden: ["orden", "id"] });
+    if (!vigente()) return;
+    const visibles = productos.filter((p) => p.visible).length;
+    const agotados = productos.filter((p) => p.visible && /^agotado$/i.test(p.etiqueta)).length;
+
+    function pintar() {
+      const q = EI.buscar.toLowerCase();
+      const lista = productos.filter((p) => (EI.cat === "todas" || p.categoria === EI.cat) && (!q || p.nombre.toLowerCase().includes(q)));
+      const grupos = Object.keys(CATEGORIAS_VITRINA).map((c) => ({ c, items: lista.filter((p) => p.categoria === c) })).filter((g) => g.items.length);
+      main.innerHTML =
+        '<div class="tl-head"><div><h1>Inventario</h1><p>Productos de la vitrina de guscake.cl. Lo que cambies aquí se ve en la página al recargarla.</p></div>' +
+        '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo producto</button></div>" +
+        '<div class="tl-metricas">' +
+        '<div class="tl-metrica tl-metrica--oscura"><span>En la vitrina</span><strong>' + visibles + "</strong></div>" +
+        '<div class="tl-metrica"><span>Ocultos</span><strong>' + (productos.length - visibles) + "</strong></div>" +
+        '<div class="tl-metrica"><span>Agotados</span><strong class="' + (agotados ? "tl-neg" : "") + '">' + agotados + "</strong></div>" +
+        '<div class="tl-metrica"><span>Total</span><strong>' + productos.length + "</strong></div></div>" +
+        '<div class="tl-chips">' + [["todas", "Todas"]].concat(Object.keys(CATEGORIAS_VITRINA).map((c) => [c, CATEGORIAS_VITRINA[c]]))
+          .map((x) => '<button type="button" class="tl-chip' + (EI.cat === x[0] ? " is-activo" : "") + '" data-cat="' + x[0] + '">' + esc(x[1]) + "</button>").join("") + "</div>" +
+        '<div class="tl-form" style="margin-bottom:12px"><input type="search" id="inv-buscar" placeholder="Buscar producto…" value="' + esc(EI.buscar) + '" aria-label="Buscar producto"></div>' +
+        (!productos.length
+          ? '<div class="tl-vacio">El inventario está vacío. Mientras lo esté, la vitrina sigue usando la planilla de Google.<br>Carga los productos actuales con <strong>productos-iniciales.sql</strong> (guía, paso 11) o crea el primero con «Nuevo producto».</div>'
+          : grupos.length
+            ? grupos.map((g) => '<h3 class="tl-grupo">' + esc(CATEGORIAS_VITRINA[g.c]) + ' <span>(' + g.items.length + ")</span></h3>" +
+              '<ul class="tl-lista">' + g.items.map((p) => {
+                const foto = fotoProducto(p);
+                return '<li class="tl-item tl-prod' + (p.visible ? "" : " is-oculto") + '" data-id="' + p.id + '">' +
+                  '<button type="button" class="tl-prod-abrir" data-acc="editar" aria-label="Editar ' + esc(p.nombre) + '">' +
+                  '<span class="tl-prod-foto">' + (foto ? '<img src="' + esc(foto) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + "</span>" +
+                  '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.nombre) + "</span>" +
+                  '<span class="tl-item-sub">' + esc(precioDesde(p)) + ((p.opciones || []).length > 1 ? " · " + p.opciones.length + " tamaños" : "") + "</span>" +
+                  (p.etiqueta ? '<span class="tl-etq' + (/^agotado$/i.test(p.etiqueta) ? " tl-etq--agotado" : "") + '">' + esc(p.etiqueta) + "</span>" : "") +
+                  "</span></button>" +
+                  '<label class="tl-switch tl-prod-vis" title="Mostrar u ocultar en la vitrina"><input type="checkbox" data-k="visible"' + (p.visible ? " checked" : "") + "><span>" + (p.visible ? "En vitrina" : "Oculto") + "</span></label>" +
+                  "</li>";
+              }).join("") + "</ul>").join("")
+            : '<div class="tl-vacio">Ningún producto coincide.</div>');
+      const b = document.getElementById("inv-buscar");
+      b.oninput = () => { EI.buscar = b.value; const pos = b.selectionStart; pintar(); const b2 = document.getElementById("inv-buscar"); b2.focus(); try { b2.setSelectionRange(pos, pos); } catch (e) { /* search */ } };
+    }
+    pintar();
+
+    main.onclick = (e) => {
+      const chip = e.target.closest("[data-cat]");
+      if (chip) { EI.cat = chip.dataset.cat; return pintar(); }
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      if (b.dataset.acc === "nuevo") return formProducto(null, productos, navegar);
+      if (b.dataset.acc === "editar") {
+        const p = productos.find((x) => String(x.id) === b.closest("[data-id]").dataset.id);
+        if (p) formProducto(p, productos, navegar);
+      }
+    };
+    main.onchange = async (e) => {
+      if (e.target.dataset.k !== "visible") return;
+      const li = e.target.closest("[data-id]");
+      const p = productos.find((x) => String(x.id) === li.dataset.id);
+      const valor = e.target.checked;
+      e.target.disabled = true;
+      try {
+        await api.actualizar("productos", p.id, { visible: valor, actualizado: new Date().toISOString() });
+        p.visible = valor;
+        toast(valor ? "«" + p.nombre + "» publicado en la vitrina" : "«" + p.nombre + "» oculto de la vitrina");
+        li.classList.toggle("is-oculto", !valor);
+        li.querySelector(".tl-prod-vis span").textContent = valor ? "En vitrina" : "Oculto";
+      } catch (ex) { e.target.checked = !valor; toast(errMsg(ex), true); }
+      finally { e.target.disabled = false; }
+    };
+  }
+
+  function formProducto(prod, todos, alGuardar) {
+    const v = prod || { categoria: EI.cat !== "todas" ? EI.cat : "tortas", opciones: [{ label: "Precio único", price: "" }], etiqueta: "", visible: true, orden: (todos.reduce((m, p) => Math.max(m, p.orden || 0), 0) + 1) };
+    const opciones = (v.opciones && v.opciones.length ? v.opciones : [{ label: "", price: "" }]).map((o) => ({ label: o.label, price: o.price }));
+    let fotoNueva = null;      // Blob listo para subir
+    let quitarFoto = false;
+    const m = abrirModal({
+      titulo: prod ? "Editar producto" : "Nuevo producto",
+      ancha: true,
+      html:
+        '<form class="tl-form" novalidate><div class="tl-dos"><div class="tl-editor">' +
+        '<label class="tl-campo"><span>Nombre *</span><input name="nombre" value="' + esc(v.nombre) + '" placeholder="Ej: Torta Tres Leches" required></label>' +
+        '<div class="tl-fila"><label class="tl-campo"><span>Categoría</span><select name="categoria">' +
+        Object.keys(CATEGORIAS_VITRINA).map((c) => '<option value="' + c + '"' + (c === v.categoria ? " selected" : "") + ">" + esc(CATEGORIAS_VITRINA[c]) + "</option>").join("") + "</select></label>" +
+        '<label class="tl-campo"><span>Etiqueta</span><select name="etiqueta">' +
+        ETIQUETAS.concat(ETIQUETAS.indexOf(v.etiqueta) === -1 ? [v.etiqueta] : []).map((t) => '<option value="' + esc(t) + '"' + (t === (v.etiqueta || "") ? " selected" : "") + ">" + esc(t || "Ninguna") + "</option>").join("") + "</select></label></div>" +
+        '<label class="tl-campo"><span>Descripción</span><textarea name="descripcion" placeholder="Ingredientes, relleno, cobertura…">' + esc(v.descripcion) + "</textarea></label>" +
+        '<div class="tl-campo"><span>Tamaños y precios *</span><div class="tl-lineas" id="pr-op"></div>' +
+        '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="add-op" style="justify-self:start">' + IC.mas + "Agregar tamaño</button>" +
+        "<small>Ej.: «Torta 10 porciones» $25.500. Una opción llamada «Porción» aparece como botón aparte en la vitrina.</small></div>" +
+        '<div class="tl-fila"><label class="tl-campo"><span>Ocultar automáticamente después del</span><input name="hasta" type="date" value="' + esc(v.hasta || "") + '"><small>Opcional (productos de temporada).</small></label>' +
+        '<label class="tl-campo"><span>Orden en su fila</span><input name="orden" type="number" inputmode="numeric" step="1" value="' + esc(v.orden != null ? v.orden : 0) + '"><small>Número menor = aparece antes.</small></label></div>' +
+        '<label class="tl-opcion"><input type="checkbox" name="visible"' + (v.visible ? " checked" : "") + '><span><strong>Publicado en la vitrina</strong><small>Desmárcalo para ocultarlo sin borrarlo.</small></span></label>' +
+        "</div><div>" +
+        '<div class="tl-card"><h2>Foto</h2><div class="tl-foto-prev" id="pr-prev"></div>' +
+        '<label class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:10px">' + IC.camara + 'Subir o tomar foto<input type="file" accept="image/*" id="pr-file" hidden></label>' +
+        '<button type="button" class="tl-btn tl-btn--sec tl-btn--full tl-btn--sm" style="margin-top:8px" data-acc="quitar-foto">Quitar foto</button>' +
+        "<small style=\"display:block;margin-top:8px;color:var(--suave)\">Se achica sola antes de subirla. Si no hay foto, la vitrina usa la de respaldo de la carpeta del sitio o el emoji de la categoría.</small></div>" +
+        "</div></div>" +
+        '<div class="tl-error" hidden></div>' +
+        '<div class="tl-modal-acciones">' + (prod ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
+        '<button type="submit" class="tl-btn tl-btn--pri">Guardar producto</button></div></form>',
+    });
+    const f = m.el.querySelector("form");
+    const $op = m.el.querySelector("#pr-op");
+    const $prev = m.el.querySelector("#pr-prev");
+    let urlPrev = null;
+
+    function pintarOpciones() {
+      $op.innerHTML = opciones.map((o, i) =>
+        '<div class="tl-op" data-i="' + i + '">' +
+        '<input data-k="label" placeholder="Tamaño (ej.: Torta 10 porciones)" aria-label="Tamaño" value="' + esc(o.label) + '">' +
+        '<input data-k="price" type="number" inputmode="numeric" min="0" step="1" placeholder="$" aria-label="Precio" value="' + esc(o.price) + '">' +
+        '<button type="button" class="tl-icono-btn" data-acc="quitar-op" aria-label="Quitar tamaño">' + IC.cerrar + "</button></div>").join("");
+    }
+    function pintarFoto() {
+      if (urlPrev) { URL.revokeObjectURL(urlPrev); urlPrev = null; }
+      let src = "";
+      if (fotoNueva) src = urlPrev = URL.createObjectURL(fotoNueva);
+      else if (!quitarFoto) src = fotoProducto(Object.assign({}, v, { foto: v.foto }));
+      else src = v.imagen ? "../" + v.imagen : "";
+      $prev.innerHTML = src ? '<img src="' + esc(src) + '" alt="Foto del producto" referrerpolicy="no-referrer">' : '<span>Sin foto</span>';
+    }
+    pintarOpciones(); pintarFoto();
+
+    $op.addEventListener("input", (e) => {
+      const fila = e.target.closest(".tl-op");
+      if (fila) opciones[+fila.dataset.i][e.target.dataset.k] = e.target.value;
+    });
+    m.el.querySelector("#pr-file").addEventListener("change", async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try { fotoNueva = await achicarFoto(file, 1400); quitarFoto = false; pintarFoto(); }
+      catch (ex) { toast(errMsg(ex), true); }
+      e.target.value = "";
+    });
+    m.el.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      const a = b.dataset.acc;
+      if (a === "add-op") { if (opciones.length >= 6) return toast("Máximo 6 tamaños por producto", true); opciones.push({ label: "", price: "" }); pintarOpciones(); $op.querySelectorAll("[data-k=label]")[opciones.length - 1].focus(); }
+      if (a === "quitar-op") { opciones.splice(+b.closest(".tl-op").dataset.i, 1); if (!opciones.length) opciones.push({ label: "", price: "" }); pintarOpciones(); }
+      if (a === "quitar-foto") { fotoNueva = null; quitarFoto = true; pintarFoto(); }
+      if (a === "borrar") {
+        if (!(await confirmar("Eliminar producto", "Se borrará «" + prod.nombre + "» del inventario y desaparecerá de la vitrina. Si solo quieres ocultarlo por un tiempo, desmarca «Publicado en la vitrina»."))) return;
+        try { await api.borrar("productos", prod.id); if (prod.foto && api.borrarFoto) api.borrarFoto(prod.foto).catch(() => {}); toast("Producto eliminado"); m.cerrar(); alGuardar(); }
+        catch (ex) { toast(errMsg(ex), true); }
+      }
+    });
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const d = leerForm(f);
+      const err = f.querySelector(".tl-error");
+      err.hidden = true;
+      const ops = opciones.map((o) => ({ label: String(o.label || "").trim() || "Precio único", price: Math.round(num(o.price)) })).filter((o) => o.price > 0);
+      if (!d.nombre) { err.textContent = "Escribe el nombre del producto."; err.hidden = false; return; }
+      if (!ops.length) { err.textContent = "Agrega al menos un tamaño con su precio."; err.hidden = false; return; }
+      const slug = prod ? prod.slug : "p" + Date.now().toString(36);
+      const fila = {
+        nombre: d.nombre, categoria: d.categoria, descripcion: d.descripcion, etiqueta: d.etiqueta || "",
+        opciones: ops, hasta: d.hasta || null, orden: Math.round(num(d.orden)),
+        visible: !!f.visible.checked, actualizado: new Date().toISOString(),
+      };
+      try {
+        await conBoton(f.querySelector("[type=submit]"), async () => {
+          if (fotoNueva) fila.foto = await api.subirFoto(fotoNueva, slug + "-" + Date.now() + ".jpg");
+          else if (quitarFoto) fila.foto = "";
+          if (prod) await api.actualizar("productos", prod.id, fila);
+          else await api.crear("productos", Object.assign({ slug, imagen: "" }, fila));
+          if (prod && prod.foto && (fotoNueva || quitarFoto) && api.borrarFoto) api.borrarFoto(prod.foto).catch(() => {});
+        });
+        toast(prod ? "Producto actualizado" : "Producto agregado al inventario");
+        m.cerrar(); alGuardar();
+      } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     PÁGINA WEB: lo que antes se editaba en la planilla de Google
+     (avisos, «Arma tu torta» y banquetería). Los productos de la vitrina
+     están en Inventario. Cada pestaña se guarda como una lista con las
+     mismas columnas que tenía la planilla (tabla «contenido»).
+     ------------------------------------------------------------------ */
+  const PLANILLA_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTfpLLzVDhyd1qpwdR8iY_Il7QmbC7cegz5YgQltEQCCL5_w2eHrHusu3BxZbSdGjB4k6GR8oPEue-S/pub?single=true&output=csv&gid=";
+  const sinTilde = (s) => String(s == null ? "" : s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  const esSi = (v) => /^s[ií]$/i.test(String(v || "").trim());
+  const esIso = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
+  // 31/10/2026 → 2026-10-31 (la planilla usaba día/mes/año).
+  function fechaDesdePlanilla(v) {
+    const s = String(v || "").trim();
+    const m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+    if (!m) return s;
+    return (m[3].length === 2 ? "20" + m[3] : m[3]) + "-" + pad(m[2]) + "-" + pad(m[1]);
+  }
+  function leerCSV(texto) {
+    const filas = []; let fila = [], campo = "", comillas = false;
+    for (let i = 0; i < texto.length; i++) {
+      const c = texto[i];
+      if (comillas) {
+        if (c === '"' && texto[i + 1] === '"') { campo += '"'; i++; }
+        else if (c === '"') comillas = false;
+        else campo += c;
+      } else if (c === '"') comillas = true;
+      else if (c === ",") { fila.push(campo); campo = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && texto[i + 1] === "\n") i++;
+        fila.push(campo); filas.push(fila); fila = []; campo = "";
+      } else campo += c;
+    }
+    if (campo || fila.length) { fila.push(campo); filas.push(fila); }
+    return filas;
+  }
+
+  const COLORES_AVISO = [["dorado", "Dorado"], ["rojo", "Rojo"], ["verde", "Verde"], ["morado", "Morado"], ["naranjo", "Naranjo"], ["rosado", "Rosado"]];
+  const PASOS_TORTA = ["Tamaño", "Bizcocho", "Relleno", "Cobertura", "Extras"];
+  const PASO_DE = { tamano: "Tamaño", tamanos: "Tamaño", bizcocho: "Bizcocho", bizcochos: "Bizcocho", relleno: "Relleno", rellenos: "Relleno", cobertura: "Cobertura", coberturas: "Cobertura", detalle: "Extras", detalles: "Extras", extra: "Extras", extras: "Extras", adicional: "Extras", adicionales: "Extras" };
+  const esGaleria = (cat) => /^(galeria|fotos?)$/.test(sinTilde(cat));
+
+  // Descripción de cada pestaña: columnas, campos del formulario y cómo se resume cada fila.
+  const HOJAS = {
+    avisos: {
+      pestana: "Avisos", gid: "1980818935", nuevo: "Nuevo aviso",
+      ayuda: "La ventana que aparece al entrar a guscake.cl. Se muestra el primer aviso encendido y vigente de la lista, una vez por visita. Usa las flechas para cambiar el orden.",
+      columnas: ["activo", "titulo", "texto", "boton", "enlace", "desde", "hasta", "color", "redes", "detalle"],
+      sw: { k: "activo", si: "Encendido", no: "Apagado", etiqueta: "Aviso encendido", ayuda: "Apágalo para guardarlo sin mostrarlo." },
+      nuevaFila: () => ({ activo: "si", color: "dorado", redes: "no" }),
+      titulo: (r) => r.titulo || r.texto || "(sin texto)",
+      sub: (r) => {
+        const partes = [];
+        if (r.desde || r.hasta) partes.push((esIso(r.desde) ? "desde " + fechaCorta(r.desde) : "") + (esIso(r.hasta) ? " hasta " + fechaCorta(r.hasta) : ""));
+        else partes.push("Sin fechas");
+        const color = COLORES_AVISO.find((c) => c[0] === r.color);
+        partes.push(color ? color[1] : "Dorado");
+        if (r.titulo && r.texto) partes.unshift(r.texto.length > 60 ? r.texto.slice(0, 60) + "…" : r.texto);
+        return partes.join(" · ");
+      },
+      etiqueta: (r, i, filas) => {
+        const h = hoyIso();
+        if (esIso(r.hasta) && r.hasta < h) return ["Vencido", "agotado"];
+        if (esIso(r.desde) && r.desde > h) return ["Programado", ""];
+        const vigente = (x) => esSi(x.activo) && (x.titulo || x.texto) && !(esIso(x.desde) && x.desde > h) && !(esIso(x.hasta) && x.hasta < h);
+        return vigente(r) && filas.findIndex(vigente) === i ? ["Se muestra ahora", ""] : null;
+      },
+      campos: [
+        { k: "titulo", l: "Título", ph: "Ej.: 🎉 ¡Sorteo hoy!" },
+        { k: "texto", l: "Texto *", t: "area", req: true, ph: "Ej.: Gana una torta para 4 personas." },
+        { k: "detalle", l: "Detalle (letra más chica)", t: "area", ph: "Opcional" },
+        { k: "boton", l: "Texto del botón", ph: "Ej.: Ver catálogo", par: 1 },
+        { k: "enlace", l: "El botón lleva a", ph: "#vitrina o https://…", par: 1 },
+        { k: "desde", l: "Mostrar desde", t: "fecha", par: 1, ayuda: "Vacío = desde ya." },
+        { k: "hasta", l: "Mostrar hasta", t: "fecha", par: 1, ayuda: "Vacío = sin término." },
+        { k: "color", l: "Color", t: "sel", op: COLORES_AVISO, par: 1 },
+        { k: "redes", l: "Botones de Instagram y TikTok", t: "sel", op: [["no", "No"], ["si", "Sí (ideal para sorteos)"]], par: 1 },
+      ],
+    },
+    arma_torta: {
+      pestana: "Arma tu torta", gid: "1102899286", nuevo: "Nueva opción",
+      ayuda: "Opciones y precios del configurador de la página de Encargos. Precio final = precio base del tamaño + el extra del bizcocho, relleno y cobertura (+ los extras marcados).",
+      columnas: ["paso", "opcion", "descripcion", "precio_base", "precio_extra", "disponible", "color"],
+      sw: { k: "disponible", si: "Disponible", no: "Oculta", etiqueta: "Disponible en la página", ayuda: "Desmárcala para ocultarla sin borrarla." },
+      grupo: { k: "paso", de: (r) => PASO_DE[sinTilde(r.paso).replace(/\s+/g, "")] || "", lista: () => PASOS_TORTA },
+      obligatorios: ["Tamaño", "Bizcocho", "Relleno", "Cobertura"],
+      nuevaFila: (g) => ({ paso: g || "Tamaño", disponible: "si" }),
+      titulo: (r) => r.opcion || "(sin nombre)",
+      sub: (r) => {
+        const precio = PASO_DE[sinTilde(r.paso)] === "Tamaño" ? "Precio base " + plata(num(r.precio_base)) : num(r.precio_extra) ? "+ " + plata(num(r.precio_extra)) : "Sin costo extra";
+        return [precio, r.descripcion].filter(Boolean).join(" · ");
+      },
+      muestra: (r) => (/^#[0-9a-f]{6}$/i.test(r.color) ? r.color : ""),
+      campos: [
+        { k: "paso", l: "Paso", t: "sel", op: PASOS_TORTA.map((p) => [p, p]), par: 1 },
+        { k: "opcion", l: "Nombre de la opción *", req: true, ph: "Ej.: Manjar nuez", par: 1 },
+        { k: "descripcion", l: "Descripción corta", ph: "Ej.: Con nueces molidas" },
+        { k: "precio_base", l: "Precio base de la torta ($)", t: "num", si: ["paso", ["Tamaño"]], ayuda: "Precio con bizcocho, relleno y cobertura sin costo extra." },
+        { k: "precio_extra", l: "Precio extra ($)", t: "num", no: ["paso", ["Tamaño"]], ayuda: "Lo que se suma al elegirla. 0 = sin costo extra." },
+        { k: "color", l: "Color en el dibujo (opcional)", t: "color", no: ["paso", ["Tamaño", "Extras"]], ayuda: "Si lo dejas en automático, se adivina por el nombre." },
+      ],
+    },
+    banqueteria: {
+      pestana: "Banquetería", gid: "967917566", nuevo: "Nuevo producto",
+      ayuda: "Productos y precios por unidad del cotizador de Banquetería, y las fotos de su galería. Los productos aparecen en el orden de esta lista.",
+      columnas: ["categoria", "producto", "descripcion", "precio_unidad", "disponible", "foto_drive"],
+      sw: { k: "disponible", si: "Disponible", no: "Oculto", etiqueta: "Disponible en la página", ayuda: "Desmárcalo para ocultarlo sin borrarlo." },
+      grupo: {
+        k: "categoria",
+        de: (r) => (esGaleria(r.categoria) ? "Galería" : String(r.categoria || "").trim() || "Sin categoría"),
+        lista: (filas) => {
+          const base = ["Clásicos", "Premium", "Mini dulces"];
+          filas.forEach((r) => { const g = HOJAS.banqueteria.grupo.de(r); if (g !== "Galería" && base.indexOf(g) === -1) base.push(g); });
+          return base.concat(["Galería"]);
+        },
+      },
+      nuevaFila: (g) => ({ categoria: g || "Clásicos", disponible: "si" }),
+      esFoto: (r) => esGaleria(r.categoria),
+      titulo: (r, i, filas) => esGaleria(r.categoria) ? "Foto " + (filas.filter((x, j) => j <= i && esGaleria(x.categoria)).length) : r.producto || "(sin nombre)",
+      sub: (r) => esGaleria(r.categoria) ? (r.foto_drive ? "Galería de la página de Banquetería" : "Falta la foto") : [num(r.precio_unidad) ? plata(num(r.precio_unidad)) + " c/u" : "Precio por confirmar", r.descripcion].filter(Boolean).join(" · "),
+      campos: [
+        { k: "categoria", l: "Categoría", t: "lista", par: 1, ayuda: "Premium = línea de autor (se aclara en el WhatsApp)." },
+        { k: "producto", l: "Producto *", req: true, ph: "Ej.: Brownie de chocolate", par: 1 },
+        { k: "descripcion", l: "Descripción", ph: "Ej.: Húmedo, intenso y con chocolate bitter." },
+        { k: "precio_unidad", l: "Precio por unidad ($)", t: "num", ayuda: "Vacío = «Precio por confirmar»." },
+      ],
+      camposFoto: [{ k: "foto_drive", l: "Foto", t: "foto" }],
+    },
+  };
+  const EW = { hoja: "avisos" };
+
+  // Deja cada fila con todas las columnas de su pestaña, como texto.
+  const limpiarFila = (hoja, r) => {
+    const o = {};
+    hoja.columnas.forEach((c) => { o[c] = String(r[c] == null ? "" : r[c]).trim(); });
+    return o;
+  };
+
+  async function importarPlanilla(hoja) {
+    let res;
+    try { res = await fetch(PLANILLA_CSV + hoja.gid, { cache: "no-store" }); }
+    catch (e) { throw { message: "No se pudo leer la planilla de Google. Revisa tu conexión." }; }
+    if (!res.ok) throw { message: "La planilla de Google no respondió (error " + res.status + ")." };
+    const filas = leerCSV((await res.text()).replace(/^\uFEFF/, ""));
+    const claves = (filas.shift() || []).map((h) => sinTilde(h).replace(/\s+/g, "_"));
+    return filas
+      .map((l) => { const o = {}; claves.forEach((k, i) => { o[k] = (l[i] || "").trim(); }); return o; })
+      .filter((o) => { const v = hoja.columnas.map((c) => o[c] || ""); return v.some(Boolean) && !/^ayuda$/i.test(v[0]); })
+      .map((o) => {
+        if (o.desde) o.desde = fechaDesdePlanilla(o.desde);
+        if (o.hasta) o.hasta = fechaDesdePlanilla(o.hasta);
+        // En la planilla, «disponible» vacío contaba como sí (solo «no» ocultaba).
+        if (hoja.sw.k === "disponible") o.disponible = /^no$/i.test(o.disponible || "") ? "no" : "si";
+        else o[hoja.sw.k] = esSi(o[hoja.sw.k]) ? "si" : "no";
+        return limpiarFila(hoja, o);
+      });
+  }
+
+  async function vistaWeb(main, vigente) {
+    const clave = EW.hoja;
+    const hoja = HOJAS[clave];
+    let filas = await api.leerContenido(clave);
+    if (!vigente()) return;
+    let existe = filas !== null;
+    filas = (filas || []).map((r) => limpiarFila(hoja, r));
+
+    async function guardar(nuevas, msg) {
+      await api.guardarContenido(clave, nuevas);
+      filas = nuevas; existe = true;
+      if (msg) toast(msg);
+      pintar();
+    }
+    const grupoDe = (r) => (hoja.grupo ? hoja.grupo.de(r) : "");
+
+    function itemHtml(r, i) {
+      const visible = esSi(r[hoja.sw.k]);
+      const etq = hoja.etiqueta ? hoja.etiqueta(r, i, filas) : null;
+      const mismos = filas.map((x, j) => j).filter((j) => grupoDe(filas[j]) === grupoDe(r));
+      const pos = mismos.indexOf(i);
+      const foto = hoja.esFoto && hoja.esFoto(r) ? fotoProducto({ foto: r.foto_drive }) : "";
+      const muestra = hoja.muestra ? hoja.muestra(r) : "";
+      return '<li class="tl-item tl-prod' + (visible ? "" : " is-oculto") + '" data-i="' + i + '">' +
+        '<span class="tl-orden"><button type="button" data-acc="subir" aria-label="Subir"' + (pos <= 0 ? " disabled" : "") + ">" + IC.arriba + "</button>" +
+        '<button type="button" data-acc="bajar" aria-label="Bajar"' + (pos >= mismos.length - 1 ? " disabled" : "") + ">" + IC.abajo + "</button></span>" +
+        '<button type="button" class="tl-prod-abrir" data-acc="editar" aria-label="Editar">' +
+        (hoja.esFoto && hoja.esFoto(r) ? '<span class="tl-prod-foto">' + (foto ? '<img src="' + esc(foto) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + "</span>" : "") +
+        (muestra ? '<span class="tl-muestra" style="background:' + esc(muestra) + '"></span>' : "") +
+        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(hoja.titulo(r, i, filas)) + "</span>" +
+        '<span class="tl-item-sub">' + esc(hoja.sub(r)) + "</span>" +
+        (etq ? '<span class="tl-etq' + (etq[1] ? " tl-etq--" + etq[1] : "") + '">' + esc(etq[0]) + "</span>" : "") +
+        "</span></button>" +
+        '<label class="tl-switch tl-prod-vis"><input type="checkbox" data-k="sw"' + (visible ? " checked" : "") + "><span>" + (visible ? hoja.sw.si : hoja.sw.no) + "</span></label></li>";
+    }
+
+    function pintar() {
+      let cuerpo;
+      if (!filas.length) {
+        cuerpo = '<div class="tl-vacio">' + (existe
+          ? "No hay nada en esta sección todavía. Agrega el primero con el botón de arriba."
+          : "Esta sección todavía se lee desde la planilla de Google. Cópiala aquí una vez y desde ese momento la página usará lo que edites en este panel.") +
+          (!existe ? '<br><button type="button" class="tl-btn tl-btn--oro" data-acc="importar" style="margin-top:12px">Copiar desde la planilla de Google</button>' : "") + "</div>";
+      } else if (hoja.grupo) {
+        const lista = hoja.grupo.lista(filas);
+        filas.forEach((r) => { const g = grupoDe(r); if (g && lista.indexOf(g) === -1) lista.push(g); });
+        const faltan = (hoja.obligatorios || []).filter((g) => !filas.some((r) => grupoDe(r) === g && esSi(r[hoja.sw.k]) && r.opcion));
+        cuerpo = (faltan.length ? '<div class="tl-aviso-error">Falta al menos una opción disponible en: <strong>' + esc(faltan.join(", ")) + "</strong>. Mientras falte, la página usa la lista de respaldo.</div>" : "") +
+          lista.map((g) => {
+            const items = filas.map((r, i) => [r, i]).filter((x) => grupoDe(x[0]) === g);
+            return '<div class="tl-grupo-fila"><h3 class="tl-grupo">' + esc(g) + " <span>(" + items.length + ")</span></h3>" +
+              '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="nuevo" data-grupo="' + esc(g) + '">' + IC.mas + (g === "Galería" ? "Agregar foto" : "Agregar") + "</button></div>" +
+              (items.length ? '<ul class="tl-lista">' + items.map((x) => itemHtml(x[0], x[1])).join("") + "</ul>" : '<p class="tl-grupo-vacio">Sin opciones.</p>');
+          }).join("");
+      } else {
+        cuerpo = '<ul class="tl-lista">' + filas.map((r, i) => itemHtml(r, i)).join("") + "</ul>";
+      }
+      main.innerHTML =
+        '<div class="tl-head"><div><h1>Página web</h1><p>Lo que antes se cambiaba en la planilla de Google. Los productos de la vitrina están en <a href="#/inventario">Inventario</a>.</p></div>' +
+        (filas.length || existe ? '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + esc(hoja.nuevo) + "</button>" : "") + "</div>" +
+        '<div class="tl-chips">' + Object.keys(HOJAS).map((k) => '<button type="button" class="tl-chip' + (k === clave ? " is-activo" : "") + '" data-hoja="' + k + '">' + esc(HOJAS[k].pestana) + "</button>").join("") + "</div>" +
+        '<p class="tl-ayuda-hoja">' + esc(hoja.ayuda) + "</p>" + cuerpo +
+        (existe ? '<p class="tl-ayuda-hoja" style="margin-top:22px">Los cambios se ven en guscake.cl al recargar la página. <button type="button" class="tl-enlace" data-acc="importar">Volver a copiar desde la planilla</button></p>' : "");
+    }
+    pintar();
+
+    main.onclick = async (e) => {
+      const chip = e.target.closest("[data-hoja]");
+      if (chip) { EW.hoja = chip.dataset.hoja; return navegar(); }
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      const a = b.dataset.acc;
+      const li = b.closest("[data-i]");
+      const i = li ? +li.dataset.i : null;
+      try {
+        if (a === "importar") {
+          if (existe && !(await confirmar("Copiar desde la planilla", "Se reemplazará lo que hay en «" + hoja.pestana + "» por lo que tenga hoy la planilla de Google. Los cambios hechos en este panel se perderán.", "Reemplazar"))) return;
+          const nuevas = await conBoton(b, () => importarPlanilla(hoja));
+          if (!nuevas.length) return toast("La planilla no tiene filas en esa pestaña.", true);
+          await guardar(nuevas, nuevas.length + " filas copiadas desde la planilla");
+        }
+        if (a === "nuevo") formFilaWeb(hoja, filas, null, b.dataset.grupo || "", guardar);
+        if (a === "editar") formFilaWeb(hoja, filas, i, "", guardar);
+        if (a === "subir" || a === "bajar") {
+          const g = grupoDe(filas[i]);
+          const mismos = filas.map((x, j) => j).filter((j) => grupoDe(filas[j]) === g);
+          const otro = mismos[mismos.indexOf(i) + (a === "subir" ? -1 : 1)];
+          if (otro == null) return;
+          const nuevas = filas.slice();
+          nuevas[i] = filas[otro]; nuevas[otro] = filas[i];
+          await guardar(nuevas, "Orden guardado");
+        }
+      } catch (ex) { toast(errMsg(ex), true); }
+    };
+    main.onchange = async (e) => {
+      if (e.target.dataset.k !== "sw") return;
+      const i = +e.target.closest("[data-i]").dataset.i;
+      const nuevas = filas.slice();
+      nuevas[i] = Object.assign({}, filas[i], { [hoja.sw.k]: e.target.checked ? "si" : "no" });
+      e.target.disabled = true;
+      try { await guardar(nuevas, "«" + hoja.titulo(nuevas[i], i, nuevas) + "»: " + (e.target.checked ? hoja.sw.si : hoja.sw.no).toLowerCase()); }
+      catch (ex) { e.target.checked = !e.target.checked; e.target.disabled = false; toast(errMsg(ex), true); }
+    };
+  }
+
+  function formFilaWeb(hoja, filas, i, grupoInicial, guardar) {
+    const previa = i != null ? filas[i] : null;
+    const r = previa || limpiarFila(hoja, hoja.nuevaFila(grupoInicial));
+    const esFoto = !!(hoja.esFoto && hoja.esFoto(r));
+    const campos = esFoto ? hoja.camposFoto : hoja.campos;
+    let fotoNueva = null, quitarFoto = false, urlPrev = null;
+
+    const campoHtml = (c) => {
+      const v = r[c.k] || "";
+      const cond = c.si ? ' data-si="' + c.si[0] + ":" + c.si[1].join("|") + '"' : c.no ? ' data-no="' + c.no[0] + ":" + c.no[1].join("|") + '"' : "";
+      const ayuda = c.ayuda ? "<small>" + esc(c.ayuda) + "</small>" : "";
+      let control;
+      if (c.t === "area") control = '<textarea name="' + c.k + '" placeholder="' + esc(c.ph || "") + '">' + esc(v) + "</textarea>";
+      else if (c.t === "num") control = '<input name="' + c.k + '" type="number" inputmode="numeric" min="0" step="1" placeholder="$" value="' + esc(v === "" ? "" : Math.round(num(v))) + '">';
+      else if (c.t === "fecha") control = '<input name="' + c.k + '" type="date" value="' + esc(esIso(v) ? v : "") + '">';
+      else if (c.t === "sel") {
+        const op = c.op.slice();
+        if (v && !op.some((o) => o[0] === v || sinTilde(o[0]) === sinTilde(v))) op.push([v, v]);
+        control = '<select name="' + c.k + '">' + op.map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === v || sinTilde(o[0]) === sinTilde(v) ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
+      } else if (c.t === "lista") {
+        control = '<input name="' + c.k + '" list="dl-' + c.k + '" value="' + esc(v) + '" autocomplete="off"><datalist id="dl-' + c.k + '">' +
+          hoja.grupo.lista(filas).filter((g) => g !== "Galería").map((g) => '<option value="' + esc(g) + '">').join("") + "</datalist>";
+      } else if (c.t === "color") {
+        const hex = /^#[0-9a-f]{6}$/i.test(v) ? v : "";
+        control = '<div class="tl-color"><label class="tl-switch"><input type="checkbox" data-color-auto' + (hex ? "" : " checked") + "><span>Automático</span></label>" +
+          '<input type="color" name="' + c.k + '" value="' + esc(hex || "#e8c98e") + '"' + (hex ? "" : " disabled") + "></div>";
+      } else if (c.t === "foto") {
+        control = '<div class="tl-foto-prev" id="fw-prev"></div>' +
+          '<label class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:10px">' + IC.camara + 'Subir o tomar foto<input type="file" accept="image/*" id="fw-file" hidden></label>' +
+          '<input name="' + c.k + '" value="' + esc(/supabase\.co\//.test(v) ? "" : v) + '" placeholder="…o pega un enlace de Google Drive" style="margin-top:8px">';
+      } else control = '<input name="' + c.k + '" value="' + esc(v) + '" placeholder="' + esc(c.ph || "") + '">';
+      return '<label class="tl-campo"' + cond + "><span>" + esc(c.l) + "</span>" + control + ayuda + "</label>";
+    };
+    // Los campos marcados «par» van de a dos por fila.
+    let html = "";
+    for (let k = 0; k < campos.length; k++) {
+      const c = campos[k], sig = campos[k + 1];
+      if (c.par && sig && sig.par) { html += '<div class="tl-fila">' + campoHtml(c) + campoHtml(sig) + "</div>"; k++; }
+      else html += campoHtml(c);
+    }
+    const sw = hoja.sw;
+    const m = abrirModal({
+      titulo: esFoto ? (previa ? "Foto de la galería" : "Agregar foto a la galería") : previa ? "Editar" : hoja.nuevo,
+      html: '<form class="tl-form" novalidate>' + html +
+        '<label class="tl-opcion"><input type="checkbox" name="__sw"' + (esSi(r[sw.k]) ? " checked" : "") + "><span><strong>" + esc(sw.etiqueta) + "</strong><small>" + esc(sw.ayuda) + "</small></span></label>" +
+        '<div class="tl-error" hidden></div>' +
+        '<div class="tl-modal-acciones">' + (previa ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
+        '<button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div></form>',
+    });
+    const f = m.el.querySelector("form");
+
+    // Campos que dependen de otro (ej.: precio base solo en «Tamaño»).
+    function condiciones() {
+      f.querySelectorAll("[data-si],[data-no]").forEach((el) => {
+        const [k, vals] = (el.dataset.si || el.dataset.no).split(":");
+        const dentro = vals.split("|").indexOf(f.elements[k] ? f.elements[k].value : "") !== -1;
+        el.hidden = el.dataset.si ? !dentro : dentro;
+      });
+    }
+    condiciones();
+    f.addEventListener("change", (e) => {
+      condiciones();
+      if (e.target.matches("[data-color-auto]")) f.querySelector("input[type=color]").disabled = e.target.checked;
+    });
+
+    const $prev = m.el.querySelector("#fw-prev");
+    function pintarFoto() {
+      if (!$prev) return;
+      if (urlPrev) { URL.revokeObjectURL(urlPrev); urlPrev = null; }
+      const enlace = f.elements.foto_drive.value.trim();
+      let src = "";
+      if (fotoNueva) src = urlPrev = URL.createObjectURL(fotoNueva);
+      else if (enlace) src = fotoProducto({ foto: enlace });
+      else if (!quitarFoto && r.foto_drive) src = fotoProducto({ foto: r.foto_drive });
+      $prev.innerHTML = src ? '<img src="' + esc(src) + '" alt="Foto de la galería" referrerpolicy="no-referrer">' : "<span>Sin foto</span>";
+    }
+    if ($prev) {
+      pintarFoto();
+      f.elements.foto_drive.addEventListener("input", () => { fotoNueva = null; quitarFoto = true; pintarFoto(); });
+      m.el.querySelector("#fw-file").addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        try { fotoNueva = await achicarFoto(file, 1600); f.elements.foto_drive.value = ""; pintarFoto(); }
+        catch (ex) { toast(errMsg(ex), true); }
+        e.target.value = "";
+      });
+    }
+
+    m.el.addEventListener("click", async (e) => {
+      if (!e.target.closest("[data-acc=borrar]")) return;
+      if (!(await confirmar("Eliminar", "Se borrará «" + hoja.titulo(previa, i, filas) + "» de la página. Si solo quieres ocultarlo por un tiempo, usa el interruptor.") )) return;
+      try {
+        const nuevas = filas.slice(); nuevas.splice(i, 1);
+        await guardar(nuevas, "Eliminado");
+        if (/supabase\.co\//.test(previa.foto_drive || "") && api.borrarFoto) api.borrarFoto(previa.foto_drive).catch(() => {});
+        m.cerrar();
+      } catch (ex) { toast(errMsg(ex), true); }
+    });
+
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const err = f.querySelector(".tl-error");
+      err.hidden = true;
+      const fila = Object.assign({}, r);
+      campos.forEach((c) => {
+        const el = f.elements[c.k];
+        const oculto = el && el.closest("[hidden]");
+        if (c.t === "color") fila[c.k] = oculto || f.querySelector("[data-color-auto]").checked ? "" : el.value;
+        else if (c.t === "foto") fila[c.k] = el.value.trim() || (quitarFoto ? "" : r[c.k] || "");
+        else fila[c.k] = oculto || !el ? "" : el.value.trim();
+      });
+      fila[sw.k] = f.elements.__sw.checked ? "si" : "no";
+      const falta = campos.find((c) => c.req && !fila[c.k]);
+      if (falta) { err.textContent = "Completa «" + falta.l.replace(" *", "") + "»."; err.hidden = false; return; }
+      if (esFoto && !fotoNueva && !fila.foto_drive) { err.textContent = "Sube una foto o pega un enlace de Drive."; err.hidden = false; return; }
+      if (fila.desde && fila.hasta && fila.hasta < fila.desde) { err.textContent = "La fecha «hasta» es anterior a «desde»."; err.hidden = false; return; }
+      try {
+        await conBoton(f.querySelector("[type=submit]"), async () => {
+          if (fotoNueva) fila.foto_drive = await api.subirFoto(fotoNueva, "galeria-" + Date.now().toString(36) + ".jpg");
+          const limpia = limpiarFila(hoja, fila);
+          const nuevas = filas.slice();
+          if (previa) nuevas[i] = limpia;
+          else {
+            // Se agrega al final de su grupo, para que quede junto a los de su tipo.
+            const g = hoja.grupo ? hoja.grupo.de(limpia) : "";
+            let ultimo = -1;
+            nuevas.forEach((x, j) => { if (hoja.grupo && hoja.grupo.de(x) === g) ultimo = j; });
+            if (ultimo === -1) nuevas.push(limpia); else nuevas.splice(ultimo + 1, 0, limpia);
+          }
+          await guardar(nuevas, previa ? "Cambios guardados" : "Agregado");
+          if (previa && previa.foto_drive !== limpia.foto_drive && /supabase\.co\//.test(previa.foto_drive || "") && api.borrarFoto) api.borrarFoto(previa.foto_drive).catch(() => {});
+        });
+        m.cerrar();
       } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
     });
   }
@@ -1132,7 +1973,10 @@
     main.innerHTML =
       '<div class="tl-head"><div><h1>Mi perfil</h1><p>' + esc(S.user.email) + ' · <span class="tl-estado tl-estado--' + (esAdmin() ? "listo" : "preparacion") + '">' + (esAdmin() ? "Administrador" : "Pastelero") + "</span></p></div></div>" +
       '<ul class="tl-lista tl-nav-solo-movil-bloque" style="margin-bottom:14px">' +
-      '<li><a class="tl-item" href="#/ajustes" style="text-decoration:none;color:inherit">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes del cálculo</span><span class="tl-item-sub">Valor hora, gastos fijos, ganancia</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
+      '<li><a class="tl-item" href="#/web" style="text-decoration:none;color:inherit">' + IC.web.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Página web</span><span class="tl-item-sub">Avisos, Arma tu torta y banquetería</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
+      '<li><a class="tl-item" href="#/gastos" style="text-decoration:none;color:inherit">' + IC.gastos.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Gastos</span><span class="tl-item-sub">Lo que sale de la caja, mes a mes</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
+      '<li><a class="tl-item" href="#/ajustes" style="text-decoration:none;color:inherit">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes del cálculo</span><span class="tl-item-sub">Valor hora, gastos operativos, ganancia</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
+      (esAdmin() ? '<li><a class="tl-item" href="#/control" style="text-decoration:none;color:inherit">' + IC.control.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Panel de control</span><span class="tl-item-sub">Quién está conectado y últimos accesos</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" : "") +
       (esAdmin() ? '<li><a class="tl-item" href="#/usuarios" style="text-decoration:none;color:inherit">' + IC.usuarios.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Usuarios</span><span class="tl-item-sub">Quién puede entrar a Administración</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" : "") +
       "</ul>" +
       '<div class="tl-dos"><div>' +
@@ -1179,50 +2023,179 @@
   }
 
   /* ------------------------------------------------------------------
-     USUARIOS (solo admin)
+     USUARIOS (solo admin): autorizar por correo, roles, acceso, eliminar
      ------------------------------------------------------------------ */
+  const FN_USUARIOS = "gestionar-usuarios";
+  function haceCuanto(t) {
+    if (!t) return "nunca";
+    const s = Math.round((Date.now() - new Date(t).getTime()) / 1000);
+    if (s < 60) return "hace un momento";
+    if (s < 3600) return "hace " + Math.round(s / 60) + " min";
+    if (s < 86400) return "hace " + Math.round(s / 3600) + " h";
+    if (s < 86400 * 7) { const d = Math.round(s / 86400); return "hace " + d + (d === 1 ? " día" : " días"); }
+    return new Date(t).toLocaleDateString("es-CL", { day: "numeric", month: "short", year: "numeric" });
+  }
+  const horaCorta = (t) => new Date(t).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const errFuncion = (ex) => (ex && ex.message === "FUNCION_NO_INSTALADA")
+    ? "Falta instalar la función «gestionar-usuarios» en Supabase (guía, paso 8)."
+    : errMsg(ex);
+  const rolTxt = (r) => (r === "admin" ? "Administrador" : "Pastelero");
+  const chipRol = (r) => '<span class="tl-estado tl-estado--' + (r === "admin" ? "listo" : "preparacion") + '">' + rolTxt(r) + "</span>";
+
   async function vistaUsuarios(main, vigente) {
     const perfiles = await api.listar("perfiles", { orden: ["-activo", "nombre"] });
     if (!vigente()) return;
+    const enLinea = new Set(listaConectados().map((c) => c.id));
     const fila = (p) => {
       const yo = p.id === S.user.id;
-      return '<li class="tl-item" style="flex-wrap:wrap" data-id="' + esc(p.id) + '">' +
-        '<span class="tl-item-cuerpo" style="min-width:180px"><span class="tl-item-titulo">' + esc(p.nombre || "(sin nombre)") + (yo ? ' <small style="color:var(--suave)">(tú)</small>' : "") + "</span>" +
-        '<span class="tl-item-sub">' + esc(p.email) + (p.telefono ? " · " + esc(p.telefono) : "") + "</span></span>" +
-        '<span style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">' +
-        '<span class="tl-form"><select data-k="rol" aria-label="Rol" style="min-height:40px;padding:6px 34px 6px 10px"' + (yo ? " disabled" : "") + ">" +
+      return '<li class="tl-item tl-usuario" data-id="' + esc(p.id) + '" data-nombre="' + esc(p.nombre || p.email) + '">' +
+        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + (enLinea.has(p.id) ? '<i class="tl-punto" title="Conectado ahora"></i>' : "") +
+        esc(p.nombre || "(sin nombre)") + (yo ? ' <small style="color:var(--suave)">(tú)</small>' : "") + "</span>" +
+        '<span class="tl-item-sub">' + esc(p.email) + "</span>" +
+        '<span class="tl-item-sub">Último acceso: ' + esc(haceCuanto(p.ultimo_acceso)) + "</span></span>" +
+        '<span class="tl-usuario-acc">' +
+        '<span class="tl-form"><select data-k="rol" aria-label="Rol"' + (yo ? " disabled" : "") + ">" +
         '<option value="pastelero"' + (p.rol === "pastelero" ? " selected" : "") + ">Pastelero</option>" +
         '<option value="admin"' + (p.rol === "admin" ? " selected" : "") + ">Administrador</option></select></span>" +
         '<label class="tl-switch"><input type="checkbox" data-k="activo"' + (p.activo ? " checked" : "") + (yo ? " disabled" : "") + "> Acceso</label>" +
+        (yo ? "" : '<button type="button" class="tl-icono-btn" data-acc="eliminar" aria-label="Eliminar usuario" title="Eliminar usuario">' + IC.basura + "</button>") +
         "</span></li>";
     };
     const pend = perfiles.filter((p) => !p.activo).length;
     main.innerHTML =
       '<div class="tl-head"><div><h1>Usuarios</h1><p>Quién puede entrar a Administración y con qué permisos.</p></div></div>' +
-      (pend ? '<div class="tl-error" style="margin-bottom:14px">' + pend + " usuario(s) esperando que les actives el acceso.</div>" : "") +
-      '<div class="tl-dos"><section class="tl-card"><h2>Equipo</h2><ul class="tl-lista">' + perfiles.map(fila).join("") + "</ul></section>" +
-      '<section class="tl-card"><h2>Agregar a alguien</h2><ol style="margin:0;padding-left:18px;font-size:0.9rem;display:grid;gap:8px">' +
-      "<li>Entra a <strong>supabase.com</strong> → tu proyecto → <strong>Authentication → Users</strong>.</li>" +
-      "<li>Pulsa <strong>Add user → Send invitation</strong> y escribe su correo (le llegará un enlace para crear su contraseña). También puedes usar <strong>Create new user</strong> con una contraseña y marcando <em>Auto Confirm User</em>.</li>" +
-      "<li>Vuelve aquí y recarga: aparecerá en la lista <strong>sin acceso</strong>.</li>" +
-      "<li>Elige su rol y activa <strong>Acceso</strong>.</li></ol>" +
-      '<div class="tl-aviso" style="margin-top:14px"><strong>Pastelero:</strong> pedidos, gastos, insumos, recetas y cálculo de cobro.<br><strong>Administrador:</strong> todo lo anterior, más usuarios y ajustes del cálculo.</div>' +
-      '<div class="tl-aviso" style="margin-top:8px">Para quitarle el acceso a alguien, desmarca <strong>Acceso</strong>. Para borrarlo del todo, elimínalo en Supabase → Authentication → Users.</div>' +
+      (pend ? '<div class="tl-error" style="margin-bottom:14px">' + pend + " usuario(s) sin acceso. Márcalos con «Acceso» para autorizarlos.</div>" : "") +
+      '<div class="tl-dos"><section class="tl-card"><h2>Equipo <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + perfiles.length + ")</span></h2>" +
+      '<ul class="tl-lista">' + perfiles.map(fila).join("") + "</ul></section>" +
+      '<section class="tl-card"><h2>Autorizar a una persona</h2>' +
+      '<form class="tl-form" id="f-invitar" novalidate>' +
+      '<label class="tl-campo"><span>Correo electrónico *</span><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="nombre@correo.cl" required></label>' +
+      '<div class="tl-fila"><label class="tl-campo"><span>Nombre</span><input name="nombre" autocomplete="off"></label>' +
+      '<label class="tl-campo"><span>Rol</span><select name="rol"><option value="pastelero">Pastelero</option><option value="admin">Administrador</option></select></label></div>' +
+      '<div class="tl-campo"><span>¿Cómo entrará?</span>' +
+      '<label class="tl-opcion"><input type="radio" name="metodo" value="invitar" checked><span><strong>Enviarle un correo</strong><small>Recibe un enlace y crea su propia contraseña.</small></span></label>' +
+      '<label class="tl-opcion"><input type="radio" name="metodo" value="crear"><span><strong>Crear la cuenta yo</strong><small>Le entregas una contraseña temporal; luego puede cambiarla en «Mi perfil».</small></span></label></div>' +
+      '<label class="tl-campo" data-clave hidden><span>Contraseña temporal (mínimo 8 caracteres)</span><input name="clave" type="text" autocomplete="off" spellcheck="false"></label>' +
+      '<div class="tl-error" hidden></div>' +
+      '<button type="submit" class="tl-btn tl-btn--pri">Autorizar acceso</button></form>' +
+      '<div class="tl-aviso" style="margin-top:14px"><strong>Pastelero:</strong> pedidos, gastos, insumos, recetas y cálculo de cobro.<br><strong>Administrador:</strong> todo lo anterior, más el panel de control, los usuarios y los ajustes.</div>' +
+      '<div class="tl-aviso" style="margin-top:8px">Para quitarle el acceso a alguien sin borrar su cuenta, desmarca <strong>Acceso</strong>. El basurero elimina la cuenta por completo.</div>' +
       "</section></div>";
+
+    const f = document.getElementById("f-invitar");
+    const campoClave = f.querySelector("[data-clave]");
+    f.addEventListener("change", () => { campoClave.hidden = f.metodo.value !== "crear"; });
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const d = leerForm(f);
+      const err = f.querySelector(".tl-error");
+      err.hidden = true;
+      d.email = (d.email || "").toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) { err.textContent = "Escribe un correo válido."; err.hidden = false; return; }
+      if (perfiles.some((p) => (p.email || "").toLowerCase() === d.email)) { err.textContent = "Ese correo ya está en el equipo. Usa «Acceso» y «Rol» en la lista."; err.hidden = false; return; }
+      if (d.metodo === "crear" && (d.clave || "").length < 8) { err.textContent = "La contraseña temporal debe tener al menos 8 caracteres."; err.hidden = false; return; }
+      try {
+        await conBoton(f.querySelector("[type=submit]"), () => api.funcion(FN_USUARIOS, {
+          accion: d.metodo, email: d.email, nombre: d.nombre, rol: d.rol,
+          clave: d.metodo === "crear" ? d.clave : undefined,
+          redirectTo: location.origin + location.pathname,
+        }));
+        toast(d.metodo === "crear" ? "Cuenta creada con acceso" : "Invitación enviada a " + d.email);
+        navegar();
+      } catch (ex) { err.textContent = errFuncion(ex); err.hidden = false; }
+    });
+
     main.onchange = async (e) => {
       const k = e.target.dataset.k;
-      const li = e.target.closest("[data-id]");
+      const li = e.target.closest(".tl-usuario");
       if (!k || !li) return;
       const valor = k === "activo" ? e.target.checked : e.target.value;
       e.target.disabled = true;
       try {
         await api.actualizar("perfiles", li.dataset.id, { [k]: valor });
-        toast(k === "activo" ? (valor ? "Acceso activado" : "Acceso desactivado") : "Rol actualizado");
+        toast(k === "activo" ? (valor ? "Acceso autorizado" : "Acceso desactivado") : "Rol actualizado");
       } catch (ex) {
         toast(errMsg(ex), true);
         if (k === "activo") e.target.checked = !valor;
       } finally { e.target.disabled = false; }
     };
+    main.onclick = async (e) => {
+      const b = e.target.closest("[data-acc=eliminar]");
+      if (!b) return;
+      const li = b.closest(".tl-usuario");
+      if (!(await confirmar("Eliminar usuario", "Se eliminará la cuenta de " + li.dataset.nombre + ". Ya no podrá entrar y tendrías que invitarla de nuevo. Los pedidos y gastos que registró se conservan."))) return;
+      try {
+        await conBoton(b, () => api.funcion(FN_USUARIOS, { accion: "eliminar", id: li.dataset.id }));
+        toast("Usuario eliminado");
+        navegar();
+      } catch (ex) { toast(errFuncion(ex), true); }
+    };
+  }
+
+  /* ------------------------------------------------------------------
+     PANEL DE CONTROL (solo admin): quién está conectado y actividad
+     ------------------------------------------------------------------ */
+  async function vistaControl(main, vigente) {
+    const [perfiles, abiertos] = await Promise.all([
+      api.listar("perfiles", { orden: ["nombre"] }),
+      api.listar("pedidos", { filtros: [["estado", "in", ["pendiente", "preparacion", "listo"]]] }),
+    ]);
+    if (!vigente()) return;
+    const activos = perfiles.filter((p) => p.activo).length;
+    const pend = perfiles.length - activos;
+    const recientes = perfiles.slice().sort((a, b) => String(b.ultimo_acceso || "").localeCompare(String(a.ultimo_acceso || "")));
+    const rutaTxt = (r) => (RUTAS[r] ? RUTAS[r].titulo : "Inicio");
+    const inicial = (n) => esc(String(n || "?").trim().charAt(0).toUpperCase());
+
+    main.innerHTML =
+      '<div class="tl-head"><div><h1>Panel de control</h1><p>Actividad del equipo en Administración.</p></div>' +
+      '<a class="tl-btn tl-btn--oro" href="#/usuarios">' + IC.usuarios + "Autorizar usuarios</a></div>" +
+      '<div class="tl-metricas">' +
+      '<div class="tl-metrica tl-metrica--oscura"><span>Conectados ahora</span><strong id="ctl-n">–</strong></div>' +
+      '<div class="tl-metrica"><span>Usuarios con acceso</span><strong>' + activos + "</strong></div>" +
+      '<div class="tl-metrica"><span>Sin acceso</span><strong class="' + (pend ? "tl-neg" : "") + '">' + pend + "</strong></div>" +
+      '<div class="tl-metrica"><span>Pedidos abiertos</span><strong>' + abiertos.length + "</strong></div></div>" +
+      '<div class="tl-dos"><div>' +
+      '<section class="tl-card tl-ctl"><h2>Conectados ahora <span class="tl-envivo">en vivo</span></h2><div id="ctl-conectados"></div></section>' +
+      '<section class="tl-card tl-ctl"><h2>Últimos accesos</h2><ul class="tl-lista">' +
+      recientes.map((p) =>
+        '<li class="tl-item"><span class="tl-avatar">' + inicial(p.nombre || p.email) + "</span>" +
+        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.nombre || p.email) + '</span><span class="tl-item-sub">' + esc(p.email) + "</span></span>" +
+        '<span class="tl-item-der">' + (p.activo ? chipRol(p.rol) : '<span class="tl-estado tl-estado--cancelado">Sin acceso</span>') +
+        '<small class="tl-item-sub">' + esc(haceCuanto(p.ultimo_acceso)) + "</small></span></li>").join("") +
+      "</ul></section></div><div>" +
+      '<section class="tl-card"><h2>Visitas a la página pública</h2>' +
+      '<p style="margin:0 0 12px;font-size:0.9rem;color:var(--suave)">Los clientes que navegan guscake.cl son anónimos. Cuántos hay en este momento, desde dónde y qué páginas ven se revisa en <strong>Google Analytics → Informes → Tiempo real</strong> (solo cuenta a quienes aceptan las cookies).</p>' +
+      '<a class="tl-btn tl-btn--sec tl-btn--full" href="https://analytics.google.com/" target="_blank" rel="noopener">Abrir Google Analytics</a></section>' +
+      '<section class="tl-card"><h2>Accesos rápidos</h2><ul class="tl-lista">' +
+      '<li><a class="tl-item" href="#/usuarios" style="text-decoration:none;color:inherit">' + IC.usuarios.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Usuarios</span><span class="tl-item-sub">Autorizar, cambiar rol o quitar acceso</span></span></a></li>' +
+      '<li><a class="tl-item" href="#/ajustes" style="text-decoration:none;color:inherit">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes del cálculo</span><span class="tl-item-sub">Valor hora, gastos operativos, ganancia</span></span></a></li>' +
+      "</ul></section></div></div>";
+
+    let espera = 0;
+    function pintarConectados() {
+      const el = document.getElementById("ctl-conectados");
+      if (!el) return;
+      const lista = listaConectados();
+      if (!S.conectados) {
+        el.innerHTML = espera < 6
+          ? '<div class="tl-cargando" style="min-height:80px"><span class="tl-spinner"></span>Conectando…</div>'
+          : '<div class="tl-error">No se pudo activar la vista en vivo. Revisa que hayas vuelto a ejecutar <strong>supabase.sql</strong> (guía, paso 2) y recarga la página.</div>';
+        return;
+      }
+      document.getElementById("ctl-n").textContent = lista.length;
+      el.innerHTML = lista.length ? '<ul class="tl-lista">' + lista.map((c) =>
+        '<li class="tl-item"><span class="tl-avatar">' + inicial(c.nombre) + '<i class="tl-punto"></i></span>' +
+        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(c.nombre) + (c.id === S.user.id ? ' <small style="color:var(--suave)">(tú)</small>' : "") + "</span>" +
+        '<span class="tl-item-sub">En ' + esc(rutaTxt(c.ruta)) + " · " + esc((c.dispositivos || []).join(" y ") || "—") + (c.sesiones > 1 ? " · " + c.sesiones + " pestañas" : "") + "</span></span>" +
+        '<span class="tl-item-der">' + chipRol(c.rol) + '<small class="tl-item-sub">desde las ' + esc(horaCorta(c.desde)) + "</small></span></li>").join("") + "</ul>"
+        : '<div class="tl-vacio">No hay nadie conectado.</div>';
+    }
+    pintarConectados();
+    const alCambiar = () => pintarConectados();
+    const reloj = setInterval(() => { espera++; if (!S.conectados) pintarConectados(); }, 1000);
+    document.addEventListener("gc:presencia", alCambiar);
+    alSalirVista = () => { document.removeEventListener("gc:presencia", alCambiar); clearInterval(reloj); };
   }
 
   /* ------------------------------------------------------------------
@@ -1230,7 +2203,7 @@
      ------------------------------------------------------------------ */
   async function vistaAjustes(main) {
     const a = S.ajustes;
-    const ro = !esAdmin();
+    const ro = false; // el propio pastelero define sus porcentajes
     const campo = (nombre, etiqueta, ayuda, step) =>
       '<label class="tl-campo"><span>' + etiqueta + '</span><input name="' + nombre + '" type="number" inputmode="decimal" min="0" step="' + step + '" value="' + esc(a[nombre]) + '"' + (ro ? " disabled" : "") + "><small>" + ayuda + "</small></label>";
     main.innerHTML =
@@ -1239,7 +2212,7 @@
       (ro ? '<div class="tl-aviso" style="margin-bottom:14px">Solo el administrador puede cambiar estos valores.</div>' : "") +
       '<form class="tl-form" id="f-aj" novalidate>' +
       campo("valor_hora", "Valor de tu hora de trabajo ($)", "Cuánto quieres ganar por cada hora que dedicas a un producto.", "100") +
-      campo("gastos_fijos_pct", "Gastos fijos (%)", "Porcentaje que se suma al costo para cubrir gas, luz, agua, arriendo, desgaste de equipos…", "0.5") +
+      campo("gastos_fijos_pct", "Gastos operativos (%)", "Porcentaje que se suma al costo para cubrir gas, electricidad, agua, arriendo y desgaste de equipos. Cada receta puede tener el suyo.", "0.5") +
       campo("margen_pct", "Ganancia general (%)", "Se aplica sobre el costo total. Cada receta puede tener su propio porcentaje.", "1") +
       campo("redondeo", "Redondear el precio a múltiplos de ($)", "Ej: 500 → un precio de $17.230 se sugiere como $17.500. Usa 0 para no redondear.", "10") +
       (ro ? "" : '<button type="submit" class="tl-btn tl-btn--pri">Guardar ajustes</button>') +
@@ -1248,7 +2221,7 @@
       "<li><strong>Insumos:</strong> lo que cuesta la cantidad usada de cada ingrediente, según el precio al que lo compraste.</li>" +
       "<li><strong>+ Mano de obra:</strong> horas de trabajo × valor hora.</li>" +
       "<li><strong>+ Extras:</strong> caja, base, toppers, velas…</li>" +
-      "<li><strong>+ Gastos fijos:</strong> el porcentaje de arriba sobre todo lo anterior. Así se obtiene el <strong>costo total</strong>.</li>" +
+      "<li><strong>+ Gastos operativos (gas, electricidad…):</strong> el porcentaje de arriba sobre todo lo anterior. Así se obtiene el <strong>costo total</strong>.</li>" +
       "<li><strong>+ Ganancia:</strong> el porcentaje sobre el costo total, y se redondea hacia arriba.</li></ol>" +
       '<div class="tl-aviso" style="margin-top:14px">Si emites boletas con IVA, recuerda que el precio sugerido no incluye impuestos.</div></section></div>';
     if (ro) return;
@@ -1282,7 +2255,7 @@
 
     api.onAuth((evento) => {
       if (evento === "PASSWORD_RECOVERY") { modoClave = true; pantallaNuevaClave(); }
-      if (evento === "SIGNED_OUT" && S.user) { S.user = S.perfil = null; pantallaLogin(); }
+      if (evento === "SIGNED_OUT" && S.user) { salirPresencia(); S.user = S.perfil = null; pantallaLogin(); }
     });
 
     let user = null;

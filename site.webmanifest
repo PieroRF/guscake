@@ -1,13 +1,19 @@
 {
+  "id": "/",
   "name": "GusCake — Pastelería Artesanal",
   "short_name": "GusCake",
   "description": "Pastelería artesanal en San Pedro de la Paz, Biobío.",
+  "lang": "es-CL",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#1F1108",
   "theme_color": "#1F1108",
   "icons": [
-    { "src": "/img/favicon.svg", "type": "image/svg+xml", "sizes": "any", "purpose": "any" },
-    { "src": "/img/favicon.png", "type": "image/png", "sizes": "512x512", "purpose": "any maskable" }
+    { "src": "/img/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "/img/favicon.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "/img/favicon.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" },
+    { "src": "/img/apple-touch-icon.png", "type": "image/png", "sizes": "180x180" }
   ]
 }

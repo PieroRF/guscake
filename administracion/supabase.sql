@@ -5,8 +5,8 @@
 -- archivo → Run. Se puede volver a ejecutar sin perder datos.
 --
 -- Perfiles:
---   admin      → todo, más la gestión de usuarios y los ajustes de cálculo.
---   pastelero  → pedidos, gastos, insumos, recetas y cálculo de cobro.
+--   admin      → todo, más el panel de control y la gestión de usuarios.
+--   pastelero  → pedidos, mapa, gastos, costos, ajustes e inventario de la vitrina.
 -- Una persona sin perfil activo no puede leer ni escribir nada.
 -- =====================================================================
 
@@ -20,6 +20,9 @@ create table if not exists public.perfiles (
   activo     boolean not null default false,
   creado     timestamptz not null default now()
 );
+
+-- Último ingreso al panel (lo ve el administrador en el Panel de control).
+alter table public.perfiles add column if not exists ultimo_acceso timestamptz;
 
 -- Al crear un usuario en Supabase se crea su perfil, INACTIVO hasta que
 -- el administrador lo active desde Administración.
@@ -142,6 +145,32 @@ create table if not exists public.pedidos (
   creado_por     uuid default auth.uid() references auth.users(id) on delete set null
 );
 create index if not exists pedidos_fecha on public.pedidos(fecha_entrega);
+-- Estado de pago y ubicación exacta del despacho (pin en el mapa).
+alter table public.pedidos add column if not exists pago text not null default 'pendiente';
+alter table public.pedidos drop constraint if exists pedidos_pago_check;
+alter table public.pedidos add constraint pedidos_pago_check check (pago in ('pendiente', 'pagado'));
+alter table public.pedidos add column if not exists lat double precision;
+alter table public.pedidos add column if not exists lng double precision;
+
+-- Gastos operativos propios de una receta (vacío = el % general de Ajustes).
+alter table public.recetas add column if not exists gastos_pct numeric;
+
+-- ---------- Inventario: productos de la vitrina de guscake.cl ----------
+create table if not exists public.productos (
+  id           bigint generated always as identity primary key,
+  slug         text    not null unique,          -- identificador para el carrito (p1, p2…)
+  nombre       text    not null,
+  descripcion  text    not null default '',
+  categoria    text    not null check (categoria in ('navidad', 'tortas', 'tartas', 'premium', 'peque-dulces')),
+  opciones     jsonb   not null default '[]'::jsonb,  -- [{"label":"Torta 10 porciones","price":25500}, …]
+  etiqueta     text    not null default '',      -- Destacado, Nuevo, Agotado, Edición limitada, Por encargo
+  imagen       text    not null default '',      -- foto de respaldo en la carpeta img/productos
+  foto         text    not null default '',      -- foto subida desde el panel (o enlace de Drive)
+  visible      boolean not null default true,    -- publicado en la vitrina
+  hasta        date,                             -- se oculta solo después de esta fecha (opcional)
+  orden        int     not null default 0,
+  actualizado  timestamptz not null default now()
+);
 
 -- ---------- Gastos ----------
 create table if not exists public.gastos (
@@ -173,12 +202,57 @@ create policy perfiles_editar on public.perfiles for update to authenticated
   using (id = auth.uid() or public.es_admin())
   with check (id = auth.uid() or public.es_admin());
 
--- Ajustes: todos los activos los leen; solo el admin los cambia.
+-- Ajustes del cálculo: los define el propio pastelero (cualquier usuario activo).
 drop policy if exists ajustes_ver on public.ajustes;
 create policy ajustes_ver on public.ajustes for select to authenticated using (public.es_activo());
 drop policy if exists ajustes_editar on public.ajustes;
 create policy ajustes_editar on public.ajustes for update to authenticated
-  using (public.es_admin()) with check (public.es_admin());
+  using (public.es_activo()) with check (public.es_activo());
+
+-- Inventario: cualquiera puede VER los productos publicados (la vitrina los
+-- lee sin sesión); solo el equipo activo los crea, edita o quita.
+alter table public.productos enable row level security;
+drop policy if exists productos_publico on public.productos;
+create policy productos_publico on public.productos for select to anon, authenticated
+  using (visible or public.es_activo());
+drop policy if exists productos_editar on public.productos;
+create policy productos_editar on public.productos for all to authenticated
+  using (public.es_activo()) with check (public.es_activo());
+grant select on public.productos to anon;
+grant select, insert, update, delete on public.productos to authenticated;
+
+-- ---------- Contenido de la página (lo que antes se editaba en la planilla) ----------
+-- Una fila por pestaña: avisos (ventana emergente), arma_torta (opciones y
+-- precios de «Arma tu torta») y banqueteria (cotizador y galería). «filas»
+-- guarda la lista con las mismas columnas que tenía la planilla.
+create table if not exists public.contenido (
+  clave        text primary key check (clave in ('avisos', 'arma_torta', 'banqueteria')),
+  filas        jsonb not null default '[]'::jsonb,
+  actualizado  timestamptz not null default now()
+);
+alter table public.contenido enable row level security;
+drop policy if exists contenido_publico on public.contenido;
+create policy contenido_publico on public.contenido for select to anon, authenticated using (true);
+drop policy if exists contenido_editar on public.contenido;
+create policy contenido_editar on public.contenido for all to authenticated
+  using (public.es_activo()) with check (public.es_activo());
+grant select on public.contenido to anon;
+grant select, insert, update, delete on public.contenido to authenticated;
+
+-- Fotos de los productos (almacenamiento público de solo lectura).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('productos', 'productos', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = true, file_size_limit = 5242880,
+  allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+drop policy if exists fotos_subir on storage.objects;
+create policy fotos_subir on storage.objects for insert to authenticated
+  with check (bucket_id = 'productos' and public.es_activo());
+drop policy if exists fotos_cambiar on storage.objects;
+create policy fotos_cambiar on storage.objects for update to authenticated
+  using (bucket_id = 'productos' and public.es_activo());
+drop policy if exists fotos_borrar on storage.objects;
+create policy fotos_borrar on storage.objects for delete to authenticated
+  using (bucket_id = 'productos' and public.es_activo());
 
 -- Tablas de trabajo: cualquier usuario ACTIVO (admin o pastelero).
 do $$
@@ -202,6 +276,16 @@ grant select, insert, update, delete on public.insumos, public.recetas,
               public.receta_insumos, public.pedidos, public.gastos to authenticated;
 revoke execute on function public.crear_perfil(), public.proteger_perfil() from anon, authenticated, public;
 grant execute on function public.es_activo(), public.es_admin() to authenticated;
+
+-- ---------- Presencia en vivo («Conectados ahora») ----------
+-- Canal privado de Realtime: solo usuarios ACTIVOS pueden anunciarse y ver
+-- quién más está conectado. Nadie de fuera puede escuchar.
+drop policy if exists presencia_ver on realtime.messages;
+create policy presencia_ver on realtime.messages for select to authenticated
+  using (realtime.topic() = 'presencia' and public.es_activo());
+drop policy if exists presencia_anunciar on realtime.messages;
+create policy presencia_anunciar on realtime.messages for insert to authenticated
+  with check (realtime.topic() = 'presencia' and public.es_activo());
 
 -- =====================================================================
 -- PRIMER ADMINISTRADOR

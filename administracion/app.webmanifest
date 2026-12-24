@@ -1,0 +1,17 @@
+{
+  "id": "/administracion/",
+  "name": "GusCake Administración",
+  "short_name": "GusCake",
+  "lang": "es-CL",
+  "start_url": "/administracion/",
+  "scope": "/administracion/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1F1108",
+  "theme_color": "#1F1108",
+  "icons": [
+    { "src": "/img/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "/img/favicon.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "/img/apple-touch-icon.png", "type": "image/png", "sizes": "180x180" }
+  ]
+}

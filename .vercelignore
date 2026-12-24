@@ -1,3 +1,5 @@
 # Documentos internos de Administración: no se publican en el sitio
 /administracion/LEEME.md
 /administracion/supabase.sql
+/administracion/funcion-gestionar-usuarios.ts
+/administracion/productos-iniciales.sql

@@ -7,10 +7,11 @@ Es la zona de gestión interna de la pastelería. Tiene:
 - **Cobro:** insumos con su precio de compra y recetas. Calcula el precio sugerido de cada producto.
 - **Gastos:** gastos por mes y por categoría.
 - **Mi perfil:** nombre, teléfono y cambio de contraseña.
-- **Usuarios** (solo el administrador): quién entra a Administración y con qué rol.
+- **Panel de control** (solo el administrador): quién está conectado ahora y los últimos accesos.
+- **Usuarios** (solo el administrador): autorizar personas por correo, cambiar su rol o quitarles el acceso.
 - **Ajustes:** valor hora, gastos fijos, ganancia y redondeo. Solo el administrador puede cambiarlos.
 
-**Cómo se entra:** en la página principal, pulsa el **candado tenue** arriba a la derecha, junto al carrito. También puedes tocar **5 veces seguidas** el texto «© 2026 Gus Cake — Pastelería de autor» del pie de página. También puedes ir directo a `https://guscake.cl/administracion/` y guardarlo en favoritos o en la pantalla de inicio del celular.
+**Cómo se entra:** en la página principal, pulsa el **candado tenue** arriba a la derecha, junto al carrito. También puedes tocar **5 veces seguidas** el texto «© 2026 Gus Cake — Pastelería de autor» del pie de página. También puedes ir directo a `https://www.guscake.cl/administracion/` y guardarlo en favoritos o en la pantalla de inicio del celular.
 
 La sección no aparece en Google:
 - tiene etiquetas `noindex`;
@@ -42,8 +43,8 @@ Sin usuario y contraseña no se ve ningún dato. La base de datos misma bloquea 
 2. Desactiva **Allow new users to sign up** y guarda.
    Así nadie puede crearse una cuenta por su cuenta: solo tú agregas usuarios.
 3. Ve a **Authentication → URL Configuration**:
-   - **Site URL:** `https://guscake.cl/administracion/`
-   - **Redirect URLs:** agrega `https://guscake.cl/administracion/`
+   - **Site URL:** `https://www.guscake.cl/administracion/`
+   - **Redirect URLs:** agrega `https://www.guscake.cl/administracion/`
 
    Esto hace que los correos de invitación y de recuperar contraseña lleven a Administración.
 
@@ -69,37 +70,86 @@ Sin usuario y contraseña no se ve ningún dato. La base de datos misma bloquea 
 > La *publishable key* sí se puede publicar: por sí sola no permite leer nada sin usuario y contraseña.
 
 ### 6. Publicar
-Sube los cambios a Vercel como siempre. Después entra a `https://guscake.cl/administracion/` e ingresa con tu correo y contraseña.
+Sube los cambios a Vercel como siempre. Después entra a `https://www.guscake.cl/administracion/` e ingresa con tu correo y contraseña.
 
-### 7. Agregar al pastelero u otras personas
-Hay dos formas:
-- **Invitación:** en Supabase ve a **Authentication → Users → Add user → Send invitation** y escribe su correo. Le llega un enlace para crear su contraseña.
-- **Crear la cuenta tú:** usa **Create new user** con una contraseña y marca **Auto Confirm User**. Luego dale esa contraseña a la persona.
+### 7. Agregar al pastelero u otras personas (desde el panel)
+1. Entra a Administración → **Usuarios**. En el celular: **Más → Usuarios**.
+2. En **Autorizar a una persona**, escribe su correo, su nombre y su rol, y elige cómo entrará:
+   - **Enviarle un correo:** le llega un enlace para crear su contraseña. Necesita los pasos 8 y 9.
+   - **Crear la cuenta yo:** escribes una contraseña temporal y se la entregas. Necesita el paso 8.
+3. Pulsa **Autorizar acceso**. La persona queda con acceso de inmediato.
 
-Después:
-1. Entra a Administración → **Usuarios**. La persona aparece **sin acceso**.
-2. Elige su rol (**Pastelero** o **Administrador**) y marca **Acceso**.
+En la lista **Equipo** puedes cambiar el rol, quitar el acceso (desmarcando **Acceso**) o eliminar la cuenta (basurero).
 
-Para quitarle el acceso a alguien, desmarca **Acceso**. Para borrarlo del todo, elimínalo en Supabase → Authentication → Users.
+### 8. Instalar la función de usuarios (una sola vez)
+Autorizar y eliminar cuentas necesita la clave secreta de Supabase. Por eso esa parte corre **dentro de Supabase** y no en la página: la clave nunca llega al navegador.
+1. En Supabase, abre **Edge Functions** en el menú izquierdo.
+2. Pulsa **Deploy a new function → Via Editor**.
+3. Como nombre escribe exactamente: `gestionar-usuarios`
+4. Borra el código de ejemplo y pega **todo** el archivo `administracion/funcion-gestionar-usuarios.ts`.
+5. Pulsa **Deploy function** y espera a que diga que está desplegada.
+6. Si en los detalles de la función aparece la opción **Verify JWT** (o «Enforce JWT verification»), **desactívala** y guarda. La función ya comprueba por sí misma que quien la usa es un administrador.
+
+### 9. Configurar el envío de correos (para las invitaciones)
+El servicio de correo que trae Supabase **solo envía a los miembros de tu cuenta de Supabase** y muy pocos correos por hora. Para que las invitaciones lleguen a cualquier persona, conecta un Gmail:
+1. Entra a la cuenta de Gmail que enviará los correos (se recomienda la de la pastelería) → **Gestionar tu cuenta de Google → Seguridad**.
+2. Activa la **Verificación en 2 pasos** si no la tienes.
+3. Busca **Contraseñas de aplicaciones** (o entra a https://myaccount.google.com/apppasswords), crea una llamada `Supabase` y copia la clave de 16 letras.
+4. En Supabase: **Authentication → Emails → SMTP Settings** → activa **Enable custom SMTP** y completa:
+   - **Sender email:** el Gmail · **Sender name:** `Gus Cake`
+   - **Host:** `smtp.gmail.com` · **Port:** `465`
+   - **Username:** el Gmail · **Password:** la clave de 16 letras
+5. Guarda. (Opcional) En **Authentication → Emails → Templates → Invite user** puedes traducir el correo al español.
+
+Mientras no hagas este paso, usa **Crear la cuenta yo**.
+
+### 10. Panel de control (administrador)
+En **Panel de control** (en el celular: **Más → Panel de control**) ves:
+- **Conectados ahora**, en vivo: quién tiene abierto el panel, en qué sección está, desde qué dispositivo y desde qué hora.
+- **Últimos accesos** de cada persona del equipo.
+- Cuántos usuarios tienen acceso, cuántos esperan autorización y cuántos pedidos hay abiertos.
+
+Los clientes que visitan la página pública son anónimos. Cuántos hay en este momento se ve en **Google Analytics → Informes → Tiempo real**.
+
+### 11. Cargar los productos de la vitrina (una sola vez)
+1. Vuelve a ejecutar **todo** `supabase.sql` en el SQL Editor. Se puede repetir sin perder datos, y agrega lo nuevo: inventario, estado de pago, mapa y fotos.
+2. Abre `productos-iniciales.sql`, copia todo, pégalo en una consulta nueva y pulsa **Run**. Así se copian al inventario los 31 productos que hoy están en la planilla de Google.
+3. Desde ese momento la vitrina de guscake.cl se maneja desde **Inventario**. La pestaña de productos de la planilla de Google queda solo como respaldo: se usa únicamente si el inventario está vacío o Supabase no responde.
+
+### 12. Pasar el resto de la planilla al panel (una sola vez)
+En **Página web** (en el celular: **Más → Página web**) hay tres secciones: **Avisos** (la ventana emergente), **Arma tu torta** (opciones y precios) y **Banquetería** (productos, precios por unidad y fotos de la galería).
+1. Abre cada sección y pulsa **Copiar desde la planilla de Google**. Se copia lo que la planilla tiene en ese momento.
+2. Desde ese momento esa parte de la página se maneja desde el panel, y la planilla deja de usarse para ella. Si Supabase no respondiera, la página vuelve a leer la planilla como respaldo.
+3. Si alguna vez editas la planilla y quieres traer esos cambios, abajo de cada sección está **Volver a copiar desde la planilla**. Esto reemplaza lo que haya en el panel.
+
+Con los pasos 11 y 12, todo lo que antes se cambiaba en la planilla lo puede hacer el pastelero con su usuario.
 
 ---
+
+## Las cuatro funciones del pastelero
+1. **Costos:** registra los insumos con su precio. En cada receta indica qué insumos usa, las horas de trabajo, el % de gastos operativos (gas, luz) y el % de ganancia. El sistema calcula el precio de venta sugerido. Si no pones un % en la receta, se usa el de **Ajustes**.
+2. **Pedidos:** producto, fecha, hora, **retiro o despacho**, dirección y **estado de pago** (pagado o pendiente). En el detalle hay un botón para marcarlo como pagado.
+3. **Mapa:** al escribir la dirección de despacho (con la comuna) aparece sola en el mapa con un pin. Si el pin no está exacto, arrástralo o toca el punto correcto del mapa. En el detalle del pedido hay botones para abrir la ruta en Google Maps o Waze. Usa OpenStreetMap, que es gratis y no necesita clave.
+4. **Inventario:** agrega, edita, oculta o elimina productos de la vitrina. El interruptor **En vitrina / Oculto** publica o retira un producto al instante, sin borrarlo. Las fotos se pueden subir o tomar con el celular: se achican solas y se guardan en Supabase. Los cambios se ven en la página al recargarla.
 
 ## Roles
 | | Pastelero | Administrador |
 |---|:---:|:---:|
-| Pedidos, calendario y gastos | ✅ | ✅ |
-| Insumos, recetas y cálculo de cobro | ✅ | ✅ |
-| Ver los ajustes del cálculo | ✅ | ✅ |
-| Cambiar los ajustes del cálculo | — | ✅ |
-| Activar usuarios y cambiar roles | — | ✅ |
+| Pedidos, calendario, mapa y gastos | ✅ | ✅ |
+| Insumos, recetas y costos | ✅ | ✅ |
+| Ajustes del cálculo (valor hora, % gastos y ganancia) | ✅ | ✅ |
+| Inventario de la vitrina | ✅ | ✅ |
+| Página web: avisos, Arma tu torta, banquetería | ✅ | ✅ |
+| Panel de control (quién está conectado) | — | ✅ |
+| Autorizar, cambiar rol y eliminar usuarios | — | ✅ |
 
 ## Cómo se calcula el precio sugerido
 ```
 insumos usados (según el precio de compra de cada uno)
-+ horas de trabajo × valor hora
++ horas de trabajo × valor hora       (mano de obra)
 + extras (caja, base, decoración…)
 = costo directo
-+ gastos fijos (%)                    → costo total
++ gastos operativos: gas, luz (%)     → costo total
 × (1 + ganancia %)                    → se redondea hacia arriba (por ejemplo, a múltiplos de $500)
 ```
 Las unidades se convierten solas: un insumo comprado por kilo se puede usar en gramos, y uno comprado por litro, en ml.
