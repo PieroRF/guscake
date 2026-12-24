@@ -896,3 +896,57 @@ button.tl-item:hover{border-color:var(--oro);}
   .tl-rc-completar{padding:5px 9px; font-size:0.74rem;}
 }
 @media (max-width:599px){ .tl-rc-txt-largo{display:none;} }
+
+/* ---------- Recetas por peso ---------- */
+.tl-op{grid-template-columns:1fr 100px 92px 40px;}
+.tl-op-peso{position:relative; display:block;}
+.tl-op-peso input{width:100%; padding-right:24px !important;}
+.tl-op-peso i{position:absolute; right:9px; top:50%; transform:translateY(-50%); font-style:normal; font-size:0.8rem; color:var(--suave); pointer-events:none;}
+.tl-rc-ayuda{margin:8px 2px 0; font-size:0.84rem; color:var(--suave);}
+.tl-rc-tams{display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:4px; font-size:0.8rem; color:var(--suave);}
+.tl-rc-tam b{color:var(--texto); font-family:var(--f-num); font-weight:700;}
+.tl-rc-tam em{font-style:normal; font-weight:600;}
+.tl-rc-prods{display:flex; flex-direction:column; border:1px solid var(--linea); border-radius:12px; overflow:hidden; background:#fff;}
+.tl-rc-prod{display:grid; grid-template-columns:minmax(0,1.4fr) 92px 1fr 1fr 1fr; gap:8px; align-items:center; padding:8px 10px; border-top:1px solid var(--linea); font-size:0.86rem;}
+.tl-rc-prod:first-child{border-top:0;}
+.tl-rc-prod--cab{background:var(--crema-2); font-size:0.72rem; font-weight:700; color:var(--suave); text-transform:uppercase; letter-spacing:0.04em; padding-top:7px; padding-bottom:7px;}
+.tl-rc-prod-nom{font-weight:600; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.tl-rc-prod input{min-height:38px !important; padding:6px 8px !important;}
+.tl-rc-prod [data-r]{font-family:var(--f-num); font-size:0.82rem; text-align:right;}
+.tl-rc-prod--cab span:nth-child(n+3){text-align:right;}
+.tl-rc-prod [data-r="sug"]{font-weight:700;}
+.tl-rc-prod.is-falta [data-r="sug"]{font-family:var(--f-texto); color:var(--rojo); font-weight:600; font-size:0.76rem;}
+.tl-rc-prod.is-neg [data-r="venta"]{color:var(--rojo); font-weight:700;}
+.tl-rc-prod.is-med [data-r="venta"]{color:var(--naranjo); font-weight:700;}
+.tl-rc-prod.is-ok [data-r="venta"]{color:var(--verde); font-weight:700;}
+.tl-rc-nota{margin:12px 0 0; font-size:0.86rem; color:var(--suave);}
+@media (max-width:599px){
+  .tl-op{grid-template-columns:1fr 84px 78px 40px;}
+  .tl-rc-prod{grid-template-columns:minmax(0,1fr) 76px 1fr; row-gap:2px;}
+  .tl-rc-prod--cab span:nth-child(3), .tl-rc-prod--cab span:nth-child(5){display:none;}
+  .tl-rc-prod [data-r="costo"]{display:none;}
+  .tl-rc-prod [data-r="venta"]{grid-column:1 / -1; text-align:left; font-size:0.76rem;}
+  .tl-rc-prod [data-r="venta"]::before{content:"En la vitrina: "; font-family:var(--f-texto); color:var(--suave); font-weight:400;}
+}
+.tl-fila > .tl-campo{align-content:start;}
+.tl-op--cab{font-size:0.72rem; font-weight:700; color:var(--suave); text-transform:uppercase; letter-spacing:0.04em; margin-bottom:-2px;}
+.tl-op--cab span{padding-left:4px;}
+
+/* ---------- Recetas: valores propios y precio por kilo / por unidad ---------- */
+.tl-rc-paso{display:flex; align-items:center; gap:10px; margin:10px 0 -2px; font-family:var(--f-titulo); font-size:1.05rem;}
+.tl-rc-paso b{display:grid; place-items:center; width:26px; height:26px; border-radius:50%; background:var(--cafe); color:#FFE3A3; font:700 0.8rem/1 var(--f-num);}
+.tl-precio-doble{display:grid; grid-template-columns:1fr 1fr; gap:0; padding:0 !important; overflow:hidden;}
+.tl-precio-doble > div{padding:16px 14px; text-align:center;}
+.tl-precio-doble > div + div{border-left:1px solid rgba(255,255,255,0.15);}
+.tl-precio-doble > div:only-child{grid-column:1 / -1;}
+.tl-precio-doble strong{font-size:1.6rem !important;}
+.tl-precio-doble small{display:block; font-size:0.74rem;}
+.tl-rc-sub{margin:16px 0 4px; font-family:var(--f-titulo); font-size:1rem;}
+.tl-rc-sep{height:1px; background:var(--linea); margin:18px 0 14px;}
+.tl-rc-kg{color:var(--oro-2); font-weight:700;}
+.tl-rc-precios{list-style:none; margin:10px 0 0; padding:0; border:1px solid var(--linea); border-radius:12px; overflow:hidden; background:#fff;}
+.tl-rc-precios li{display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 14px; border-top:1px solid var(--linea); font-size:0.88rem;}
+.tl-rc-precios li:first-child{border-top:0;}
+.tl-rc-precios strong{font-family:var(--f-num); font-size:1rem;}
+.tl-rc-precios em{font-style:normal; font-family:var(--f-texto); font-size:0.8rem;}
+.tl-rc-tit-precio{margin:0 0 8px; font-family:var(--f-titulo); font-size:1.15rem; font-weight:700;}

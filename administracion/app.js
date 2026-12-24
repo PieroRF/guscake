@@ -1215,69 +1215,169 @@
     return { costo: costoBase(ins) * num(l.cantidad) * FACTOR[l.unidad], ok: true };
   }
 
-  function calcular(r, lineas, insumos) {
+  /* ---------- Cálculo de producción ----------
+     Todo lo que se anota en una receta (insumos, horas de trabajo) es para la
+     PREPARACIÓN COMPLETA. Cada producto se lleva la parte que le toca según
+     su peso:  parte = peso del producto ÷ peso de la preparación.
+     Ej.: una masa de 2.000 g da 13 muffins de 150 g, y cada muffin carga con
+     150/2000 del costo de la masa (no con la receta entera).
+     Si el producto no tiene peso, se entiende que es la preparación completa
+     (por ejemplo, una torta entera). */
+  function pesoPreparacion(lineas, insumos) {
+    let g = 0;
+    const sinPeso = [];
+    lineas.forEach((l) => {
+      const ins = insumos[l.insumo_id];
+      if (!ins || !num(l.cantidad)) return;
+      const fam = FAMILIA[ins.unidad];
+      if (FAMILIA[l.unidad] !== fam) return;
+      if (fam === "u") {
+        const pu = num(ins.peso_unidad);
+        if (pu > 0) g += num(l.cantidad) * pu;
+        else if (sinPeso.indexOf(ins.nombre) === -1) sinPeso.push(ins.nombre);
+      } else g += num(l.cantidad) * FACTOR[l.unidad]; // gramos (o ml: 1 ml ≈ 1 g)
+    });
+    return { g, sinPeso };
+  }
+
+  /* Valores de costo que el pastelero define en CADA receta (valor hora,
+     gastos operativos, ganancia y redondeo). Si una receta antigua no los
+     tiene, se usan los de Ajustes, que también son los que trae una receta nueva. */
+  const vacio = (x) => x === "" || x == null;
+  function valoresReceta(r) {
     const aj = S.ajustes;
-    const costoInsumos = lineas.reduce((s, l) => s + costoLinea(l, insumos).costo, 0);
-    const manoObra = num(r.horas_trabajo) * (aj.valor_hora || 0);
-    const extra = num(r.costo_extra);
-    const directo = costoInsumos + manoObra + extra;
-    const gastosPct = r.gastos_pct === "" || r.gastos_pct == null ? num(aj.gastos_fijos_pct) : num(r.gastos_pct);
-    const fijos = directo * gastosPct / 100;
-    const costoTotal = directo + fijos;
-    const margen = r.margen_pct === "" || r.margen_pct == null ? num(aj.margen_pct) : num(r.margen_pct);
-    const bruto = costoTotal * (1 + margen / 100);
-    const red = Math.max(0, Math.round(num(aj.redondeo)));
-    const sugerido = red > 0 ? Math.ceil(bruto / red) * red : Math.round(bruto);
-    const rinde = Math.max(1, Math.round(num(r.rinde) || 1));
-    const venta = num(r.precio_venta);
     return {
-      costoInsumos, manoObra, extra, fijos, gastosPct, costoTotal, margen, sugerido, rinde,
-      porcion: sugerido / rinde, costoPorcion: costoTotal / rinde, ganancia: sugerido - costoTotal,
-      venta, margenReal: venta && costoTotal ? ((venta - costoTotal) / costoTotal) * 100 : null,
+      valorHora: vacio(r.valor_hora) ? num(aj.valor_hora) : num(r.valor_hora),
+      gastosPct: vacio(r.gastos_pct) ? num(aj.gastos_fijos_pct) : num(r.gastos_pct),
+      margen: vacio(r.margen_pct) ? num(aj.margen_pct) : num(r.margen_pct),
+      redondeo: Math.max(0, Math.round(vacio(r.redondeo) ? num(aj.redondeo) : num(r.redondeo))),
     };
   }
 
-  function htmlDesglose(c) {
-    const aj = S.ajustes;
-    let comp = "";
-    if (c.venta) {
-      const dif = c.venta - c.sugerido;
-      comp = '<div class="' + (c.venta >= c.costoTotal ? (dif >= 0 ? "tl-ok" : "tl-aviso") : "tl-error") + '" style="margin-top:12px">' +
-        "Precio actual " + plata(c.venta) + ": " +
-        (c.venta < c.costoTotal ? "<strong>no cubre el costo</strong> (pierdes " + plata(c.costoTotal - c.venta) + ")."
-          : "ganancia de " + plata(c.venta - c.costoTotal) + " (" + dec(c.margenReal) + "% sobre el costo)" + (dif < 0 ? ", " + plata(-dif) + " bajo el sugerido." : ".")) +
-        "</div>";
+  // Costo y peso de la preparación completa (sin repartir).
+  function calcularPreparacion(r, lineas, insumos) {
+    const val = valoresReceta(r);
+    const costoInsumos = lineas.reduce((s, l) => s + costoLinea(l, insumos).costo, 0);
+    const manoObra = num(r.horas_trabajo) * val.valorHora;
+    const auto = pesoPreparacion(lineas, insumos);
+    const pesoManual = num(r.peso_total);
+    const peso = pesoManual > 0 ? pesoManual : auto.g;
+    // Precio de 1 kg del producto (sin caja ni empaque): costo del kilo
+    // + gastos operativos + ganancia, redondeado.
+    const directoKg = peso > 0 ? ((costoInsumos + manoObra) / peso) * 1000 : 0;
+    const costoKg = directoKg * (1 + val.gastosPct / 100);
+    return {
+      val, costoInsumos, manoObra, pesoAuto: auto.g, sinPeso: auto.sinPeso, pesoManual, peso,
+      costoKilo: directoKg, costoKg, sugeridoKg: redondearPrecio(costoKg * (1 + val.margen / 100), val.redondeo),
+    };
+  }
+
+  // Redondeo del precio sugerido: el de Ajustes; para productos chicos
+  // (menos de 10 veces el redondeo) se redondea más fino, a la quinta parte.
+  function redondearPrecio(bruto, red) {
+    red = Math.max(0, Math.round(num(red)));
+    if (!(bruto > 0)) return 0;
+    if (!red) return Math.round(bruto);
+    const paso = bruto < red * 10 ? Math.max(10, Math.round(red / 5)) : red;
+    return Math.ceil(bruto / paso) * paso;
+  }
+
+  // Costo y precio de UN producto de «pesoProd» gramos hecho con esa preparación.
+  function calcularProducto(prep, r, pesoProd, venta) {
+    const val = prep.val;
+    const pp = num(pesoProd);
+    const porPeso = pp > 0 && prep.peso > 0;
+    const parte = porPeso ? pp / prep.peso : 1;
+    const costoInsumos = prep.costoInsumos * parte;
+    const manoObra = prep.manoObra * parte;
+    const extra = num(r.costo_extra);
+    const directo = costoInsumos + manoObra + extra;
+    const gastosPct = val.gastosPct;
+    const fijos = directo * gastosPct / 100;
+    const costoTotal = directo + fijos;
+    const margen = val.margen;
+    const sugerido = redondearPrecio(costoTotal * (1 + margen / 100), val.redondeo);
+    const v = num(venta);
+    return {
+      porPeso, parte, pesoProd: pp, unidades: porPeso ? prep.peso / pp : 1,
+      costoInsumos, manoObra, extra, fijos, gastosPct, costoTotal, margen, sugerido, ganancia: sugerido - costoTotal,
+      venta: v, margenReal: v && costoTotal ? ((v - costoTotal) / costoTotal) * 100 : null,
+    };
+  }
+
+  // Cómo está el precio de la vitrina frente al cálculo.
+  function estadoVenta(c) {
+    if (!c || !c.venta || !c.costoTotal) return null;
+    if (c.venta < c.costoTotal) return ["neg", "Bajo el costo"];
+    if (c.venta < c.sugerido) return ["med", "Bajo el sugerido"];
+    return ["ok", "Cubre el sugerido"];
+  }
+  const gr = (g) => (g >= 1000 ? dec(Math.round(g / 10) / 100) + " kg" : Math.round(g) + " g");
+
+  /* Productos que salen de una receta: cada tamaño del producto de la vitrina
+     (con su peso y su precio) o, si es un producto nuevo, el de la receta. */
+  function productosDeReceta(r, entrada) {
+    if (entrada) {
+      return entrada.ops.map((o) => ({ label: opcionGenerica(o.label) ? entrada.p.nombre : o.label, peso: num(o.peso), venta: o.precio }));
     }
-    return '<h2>Cálculo</h2><dl class="tl-desglose">' +
-      "<div><dt>Insumos</dt><dd>" + plata(c.costoInsumos) + "</dd></div>" +
-      "<div><dt>Mano de obra <small>(" + plata(aj.valor_hora) + "/h)</small></dt><dd>" + plata(c.manoObra) + "</dd></div>" +
-      "<div><dt>Extras (caja, base…)</dt><dd>" + plata(c.extra) + "</dd></div>" +
-      "<div><dt>Gastos operativos <small>(gas, luz · " + dec(c.gastosPct) + "%)</small></dt><dd>" + plata(c.fijos) + "</dd></div>" +
-      '<div><dt><strong style="color:var(--texto)">Costo total</strong></dt><dd>' + plata(c.costoTotal) + "</dd></div>" +
-      "<div><dt>Ganancia <small>(" + dec(c.margen) + "%)</small></dt><dd class=\"tl-pos\">" + plata(c.ganancia) + "</dd></div>" +
+    return [{ label: r.nombre || "Producto", peso: num(r.peso_unidad), venta: num(r.precio_venta) }];
+  }
+  // Calcula cada producto. Con varios tamaños, cada uno necesita su peso.
+  function calcularItems(prep, r, items) {
+    return items.map((it) => {
+      if (items.length > 1 && !(it.peso > 0)) return { it, falta: "peso" };
+      if (it.peso > 0 && !(prep.peso > 0)) return { it, falta: "prep" };
+      return { it, c: calcularProducto(prep, r, it.peso, it.venta) };
+    });
+  }
+
+  // Precio sugerido: 1 kg y 1 unidad (con el gramaje que definió el pastelero).
+  function htmlPrecios(prep, c, etiqueta) {
+    return '<p class="tl-rc-tit-precio">Precio sugerido</p><div class="tl-precio-final tl-precio-doble">' +
+      '<div><span>1 kg</span><strong>' + (prep.sugeridoKg ? plata(prep.sugeridoKg) : "—") + "</strong>" +
+      "<small>" + (prep.sugeridoKg ? "Costo del kilo con gastos " + plata(prep.costoKg) : "Falta el peso de la preparación") + "</small></div>" +
+      (c ? "<div><span>" + esc(etiqueta || "Por unidad") + (c.porPeso ? " · " + gr(c.pesoProd) : "") + "</span><strong>" + plata(c.sugerido) + "</strong>" +
+        "<small>" + (c.porPeso ? "Salen " + dec(Math.floor(c.unidades * 10) / 10) + " por preparación" : "La preparación completa") + (c.extra ? " · incluye empaque" : "") + "</small></div>" : "") +
+      "</div>";
+  }
+
+  function htmlPrep(prep) {
+    return '<h2>Preparación completa</h2><dl class="tl-desglose">' +
+      "<div><dt>Insumos</dt><dd>" + plata(prep.costoInsumos) + "</dd></div>" +
+      "<div><dt>Mano de obra <small>(" + plata(prep.val.valorHora) + "/h)</small></dt><dd>" + plata(prep.manoObra) + "</dd></div>" +
+      "<div><dt>Peso <small>(" + (prep.pesoManual > 0 ? "pesado por ti" : "suma de los insumos") + ")</small></dt><dd>" + (prep.peso > 0 ? gr(prep.peso) : "—") + "</dd></div>" +
+      (prep.peso > 0 ? "<div><dt>Costo directo por kilo <small>(insumos + mano de obra)</small></dt><dd>" + plata(prep.costoKilo) + "</dd></div>" : "") +
       "</dl>" +
-      '<div class="tl-precio-final"><span>Precio sugerido</span><strong>' + plata(c.sugerido) + "</strong>" +
-      "<small>" + (c.rinde > 1 ? c.rinde + " porciones · " + plata(c.porcion) + " c/u · costo " + plata(c.costoPorcion) + " c/u" : "Redondeado a múltiplos de " + plata(aj.redondeo)) + "</small></div>" +
-      comp;
+      (prep.sinPeso.length ? '<div class="tl-aviso" style="margin-top:10px">Sin peso por unidad: <strong>' + esc(prep.sinPeso.join(", ")) + "</strong>. Agrégalo en Insumos (por ejemplo, 1 huevo = 55 g) para que cuente en el peso de la preparación. Si no se come (cajas, velas), no hace falta.</div>" : "");
+  }
+
+  function htmlProducto(c, prep, etiqueta) {
+    const est = estadoVenta(c);
+    return htmlPrecios(prep, c, etiqueta) + '<h3 class="tl-rc-sub">Costo de una unidad</h3><dl class="tl-desglose">' +
+      (c.porPeso ? "<div><dt>Parte de la preparación <small>(" + gr(c.pesoProd) + ")</small></dt><dd>" + dec(Math.round(c.parte * 1000) / 10) + "%</dd></div>" : "") +
+      "<div><dt>Insumos" + (c.porPeso ? " de este producto" : "") + "</dt><dd>" + plata(c.costoInsumos) + "</dd></div>" +
+      "<div><dt>Mano de obra</dt><dd>" + plata(c.manoObra) + "</dd></div>" +
+      "<div><dt>Caja o empaque</dt><dd>" + plata(c.extra) + "</dd></div>" +
+      "<div><dt>Gastos operativos <small>(" + dec(c.gastosPct) + "%)</small></dt><dd>" + plata(c.fijos) + "</dd></div>" +
+      '<div><dt><strong style="color:var(--texto)">Costo del producto</strong></dt><dd>' + plata(c.costoTotal) + "</dd></div>" +
+      "<div><dt>Ganancia <small>(" + dec(c.margen) + "%)</small></dt><dd class=\"tl-pos\">" + plata(c.ganancia) + "</dd></div></dl>" +
+      (c.venta ? '<div class="' + (est[0] === "neg" ? "tl-error" : est[0] === "med" ? "tl-aviso" : "tl-ok") + '" style="margin-top:12px">Precio actual ' + plata(c.venta) + ": " +
+        (est[0] === "neg" ? "<strong>no cubre el costo</strong> (pierdes " + plata(c.costoTotal - c.venta) + ")."
+          : "ganancia de " + plata(c.venta - c.costoTotal) + " (" + dec(Math.round(c.margenReal)) + "% sobre el costo)" + (est[0] === "med" ? ", " + plata(c.sugerido - c.venta) + " bajo el sugerido." : ".")) + "</div>" : "");
   }
 
   const EC = { tab: "recetas", buscar: "", filtro: "todos" };
 
-  // Cada producto de la vitrina (y cada tamaño) es una receta por completar.
+  // Cada producto de la vitrina tiene (o le falta) su receta.
   const opcionGenerica = (t) => !t || /^precio [úu]nico$/i.test(String(t).trim());
-  const nombreEntrada = (e) => e.p.nombre + (opcionGenerica(e.opcion) ? "" : " · " + e.opcion);
   function entradasVitrina(productos, recetas) {
-    const porClave = {};
-    recetas.forEach((r) => { if (r.producto_id) porClave[r.producto_id + "|" + (r.opcion || "")] = r; });
-    const lista = [];
-    productos.forEach((p) => {
-      const ops = (Array.isArray(p.opciones) ? p.opciones : []).filter((o) => o && (o.label || o.price));
-      (ops.length ? ops : [{ label: "", price: null }]).forEach((o) => {
-        const opcion = String(o.label || "").trim();
-        lista.push({ p, opcion, precio: num(o.price) || null, receta: porClave[p.id + "|" + opcion] || null });
-      });
+    const porProducto = {};
+    recetas.forEach((r) => { if (r.producto_id && !porProducto[r.producto_id]) porProducto[r.producto_id] = r; });
+    return productos.map((p) => {
+      const ops = (Array.isArray(p.opciones) ? p.opciones : []).filter((o) => o && (o.label || o.price))
+        .map((o) => ({ label: String(o.label || "").trim(), precio: num(o.price) || null, peso: num(o.peso) || null }));
+      return { p, ops: ops.length ? ops : [{ label: "", precio: null, peso: null }], receta: porProducto[p.id] || null };
     });
-    return lista;
   }
 
   async function vistaCobro(main, vigente) {
@@ -1298,24 +1398,32 @@
     const otras = recetas.filter((r) => !usadas.has(r.id));
     const conReceta = entradas.filter((e) => e.receta).length;
 
-    // Fila de una receta ya armada (con su cálculo).
-    function filaReceta(r, venta, titulo, attrs) {
-      const c = calcular(venta ? Object.assign({}, r, { precio_venta: venta }) : r, lineasDe(r.id), insumos);
-      const alerta = c.venta && c.venta < c.costoTotal;
+    // Fila de una receta armada: cada tamaño con su peso y precio sugerido.
+    function filaReceta(r, entrada, attrs) {
+      const prep = calcularPreparacion(r, lineasDe(r.id), insumos);
+      const calc = calcularItems(prep, r, productosDeReceta(r, entrada));
       const n = lineasDe(r.id).length;
+      const peor = calc.some((x) => x.falta) ? "falta" : calc.map((x) => (estadoVenta(x.c) || [""])[0]).reduce((a, b) => (a === "neg" || b === "neg" ? "neg" : a === "med" || b === "med" ? "med" : a || b), "");
+      const detalle = calc.map((x) => '<span class="tl-rc-tam">' + esc(calc.length > 1 ? x.it.label : x.it.peso > 0 ? gr(x.it.peso) : "Preparación completa") +
+        (x.falta ? ' <em class="tl-neg">' + (x.falta === "peso" ? "falta el peso" : "falta el peso de la preparación") + "</em>"
+          : (calc.length > 1 ? " · " + gr(x.it.peso) : "") + ": <b>" + plata(x.c.sugerido) + "</b>" + (x.c.venta ? " <small>(vendes a " + plata(x.c.venta) + ")</small>" : "")) + "</span>").join("");
+      const uno = calc.length === 1 && calc[0].c ? calc[0].c : null;
       return '<li><button type="button" class="tl-item tl-rc-item" ' + attrs + ">" +
         '<span class="tl-rc-estado tl-rc-estado--ok" aria-hidden="true">' + IC.ok + "</span>" +
-        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(titulo) + "</span>" +
-        '<span class="tl-item-sub">' + n + (n === 1 ? " insumo" : " insumos") + " · costo " + plata(c.costoTotal) + (c.rinde > 1 ? " · rinde " + c.rinde : "") + (c.venta ? " · vendes a " + plata(c.venta) : "") + "</span></span>" +
-        '<span class="tl-item-der"><strong>' + plata(c.sugerido) + "</strong>" +
-        '<small class="tl-item-sub ' + (alerta ? "tl-neg" : "") + '">' + (alerta ? "Bajo el costo" : c.rinde > 1 ? plata(c.porcion) + " c/u" : "sugerido") + "</small></span></button></li>";
+        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(entrada ? entrada.p.nombre : r.nombre) + "</span>" +
+        '<span class="tl-item-sub">' + n + (n === 1 ? " insumo" : " insumos") + (prep.peso > 0 ? " · preparación de " + gr(prep.peso) : "") + (prep.sugeridoKg ? ' · <b class="tl-rc-kg">' + plata(prep.sugeridoKg) + " el kg</b>" : "") + "</span>" +
+        '<span class="tl-rc-tams">' + detalle + "</span></span>" +
+        '<span class="tl-item-der">' + (uno ? "<strong>" + plata(uno.sugerido) + "</strong>" : "<strong>" + calc.length + " tamaños</strong>") +
+        '<small class="tl-item-sub ' + (peor === "neg" || peor === "falta" ? "tl-neg" : "") + '">' +
+        (peor === "falta" ? "Falta el peso" : peor === "neg" ? "Bajo el costo" : peor === "med" ? "Bajo el sugerido" : "sugerido") + "</small></span></button></li>";
     }
-    // Fila de un producto de la vitrina que aún no tiene receta.
+    // Producto de la vitrina que aún no tiene receta.
     function filaFalta(e, i) {
+      const precios = e.ops.filter((o) => o.precio).map((o) => (opcionGenerica(o.label) ? "" : o.label + " ") + plata(o.precio));
       return '<li><button type="button" class="tl-item tl-rc-item tl-rc-item--falta" data-acc="completar" data-e="' + i + '">' +
         '<span class="tl-rc-estado" aria-hidden="true">' + IC.mas + "</span>" +
-        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(nombreEntrada(e)) + "</span>" +
-        '<span class="tl-item-sub">Sin receta' + (e.precio ? " · en la vitrina a " + plata(e.precio) : "") + "</span></span>" +
+        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(e.p.nombre) + "</span>" +
+        '<span class="tl-item-sub">Sin receta' + (precios.length ? " · en la vitrina: " + esc(precios.join(" · ")) : "") + "</span></span>" +
         '<span class="tl-item-der"><span class="tl-rc-completar">Completar<span class="tl-rc-txt-largo">&nbsp;receta</span></span></span></button></li>';
     }
 
@@ -1325,7 +1433,7 @@
       if (EC.tab === "recetas") {
         const coincide = (t) => !q || String(t).toLowerCase().includes(q);
         const pasaFiltro = (tiene) => EC.filtro === "todos" || (EC.filtro === "con") === tiene;
-        const visibles = entradas.map((e, i) => [e, i]).filter((x) => coincide(nombreEntrada(x[0])) && pasaFiltro(!!x[0].receta));
+        const visibles = entradas.map((e, i) => [e, i]).filter((x) => coincide(x[0].p.nombre) && pasaFiltro(!!x[0].receta));
         const cats = Object.keys(CATEGORIAS_VITRINA);
         visibles.forEach((x) => { if (cats.indexOf(x[0].p.categoria) === -1) cats.push(x[0].p.categoria); });
         const grupos = cats.map((c) => ({ c, items: visibles.filter((x) => x[0].p.categoria === c) })).filter((g) => g.items.length);
@@ -1337,16 +1445,17 @@
             ? '<div class="tl-rc-resumen"><div><strong>' + conReceta + " de " + entradas.length + "</strong> productos de la vitrina tienen receta" +
               '<div class="tl-rc-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span style="width:' + pct + '%"></span></div></div>' +
               '<div class="tl-tabs tl-tabs--mini tl-rc-filtro" role="tablist">' + [["todos", "Todos"], ["sin", "Sin receta (" + (entradas.length - conReceta) + ")"], ["con", "Con receta"]]
-                .map((x) => '<button type="button" role="tab" data-filtro="' + x[0] + '" class="' + (EC.filtro === x[0] ? "is-activo" : "") + '">' + x[1] + "</button>").join("") + "</div></div>"
+                .map((x) => '<button type="button" role="tab" data-filtro="' + x[0] + '" class="' + (EC.filtro === x[0] ? "is-activo" : "") + '">' + x[1] + "</button>").join("") + "</div></div>" +
+              '<p class="tl-rc-ayuda">La receta es la <strong>preparación completa</strong> (toda la masa, todo el relleno). Cada producto se lleva la parte que le toca según su <strong>peso</strong>.</p>'
             : '<div class="tl-vacio" style="margin-bottom:14px">Aún no hay productos en la vitrina. Cuando los agregues en <a href="#/web/productos">Página web → Productos</a> aparecerán aquí para completar su receta.</div>') +
           grupos.map((g) => '<h3 class="tl-grupo">' + esc(CATEGORIAS_VITRINA[g.c] || g.c) + " <span>(" + g.items.filter((x) => x[0].receta).length + "/" + g.items.length + ")</span></h3>" +
             '<ul class="tl-lista">' + g.items.map((x) => x[0].receta
-              ? filaReceta(x[0].receta, x[0].precio, nombreEntrada(x[0]), 'data-acc="receta" data-id="' + x[0].receta.id + '" data-e="' + x[1] + '"')
+              ? filaReceta(x[0].receta, x[0], 'data-acc="receta" data-id="' + x[0].receta.id + '" data-e="' + x[1] + '"')
               : filaFalta(x[0], x[1])).join("") + "</ul>").join("") +
           (otrasV.length || (!q && EC.filtro !== "sin")
             ? '<h3 class="tl-grupo">Productos nuevos y otras recetas <span>(' + otrasV.length + ")</span></h3>" +
               (otrasV.length
-                ? '<ul class="tl-lista">' + otrasV.map((r) => filaReceta(r, null, r.nombre, 'data-acc="receta" data-id="' + r.id + '"')).join("") + "</ul>"
+                ? '<ul class="tl-lista">' + otrasV.map((r) => filaReceta(r, null, 'data-acc="receta" data-id="' + r.id + '"')).join("") + "</ul>"
                 : '<p class="tl-grupo-vacio">Para un producto que aún no está en la vitrina, usa el botón «Nueva receta».</p>')
             : "") +
           (q && !grupos.length && !otrasV.length ? '<div class="tl-vacio">Ninguna receta coincide.</div>' : "");
@@ -1358,7 +1467,8 @@
             const ref = fam === "u" ? plata(costoBase(i)) + " c/u" : fam === "masa" ? plata(costoBase(i) * 1000) + "/kg" : plata(costoBase(i) * 1000) + "/litro";
             return '<li><button type="button" class="tl-item" data-acc="insumo" data-id="' + i.id + '">' +
               '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(i.nombre) + "</span>" +
-              '<span class="tl-item-sub">' + dec(i.cantidad_compra) + " " + esc(UNIDADES[i.unidad]) + " a " + plata(i.precio_compra) + "</span></span>" +
+              '<span class="tl-item-sub">' + dec(i.cantidad_compra) + " " + esc(UNIDADES[i.unidad]) + " a " + plata(i.precio_compra) +
+              (fam === "u" ? (num(i.peso_unidad) > 0 ? " · " + dec(num(i.peso_unidad)) + " g c/u" : ' · <span class="tl-neg">sin peso por unidad</span>') : "") + "</span></span>" +
               '<span class="tl-item-der"><strong>' + ref + "</strong></span></button></li>";
           }).join("") + "</ul>"
           : '<div class="tl-vacio">' + (q ? "Ningún insumo coincide." : "Agrega tu primer insumo: nombre, cuánto compraste y cuánto pagaste.") + "</div>";
@@ -1370,7 +1480,7 @@
         '<button type="button" role="tab" data-tab="insumos" class="' + (EC.tab === "insumos" ? "is-activo" : "") + '">Insumos (' + insumosL.length + ")</button></div>" +
         '<div class="tl-form" style="margin-bottom:12px"><input type="search" id="cb-buscar" placeholder="Buscar…" value="' + esc(EC.buscar) + '" aria-label="Buscar"></div>' +
         '<div id="cb-lista">' + cuerpo + "</div>" +
-        '<p style="font-size:0.8rem;color:var(--suave);margin-top:16px">Valor hora ' + plata(S.ajustes.valor_hora) + " · gastos operativos " + dec(S.ajustes.gastos_fijos_pct) + "% · ganancia " + dec(S.ajustes.margen_pct) + "% · redondeo " + plata(S.ajustes.redondeo) + ' — <a href="#/ajustes">cambiar</a></p>';
+        '<p style="font-size:0.8rem;color:var(--suave);margin-top:16px">Cada receta define su valor hora, gastos operativos, ganancia y redondeo. Una receta nueva parte con los de Ajustes: valor hora ' + plata(S.ajustes.valor_hora) + " · gastos " + dec(S.ajustes.gastos_fijos_pct) + "% · ganancia " + dec(S.ajustes.margen_pct) + "% · redondeo " + plata(S.ajustes.redondeo) + ' — <a href="#/ajustes">cambiar</a></p>';
       const buscar = document.getElementById("cb-buscar");
       buscar.oninput = () => {
         EC.buscar = buscar.value;
@@ -1410,6 +1520,7 @@
         '<div class="tl-fila"><label class="tl-campo"><span>Cantidad comprada *</span><input name="cantidad_compra" type="number" inputmode="decimal" min="0" step="any" value="' + esc(v.cantidad_compra) + '"></label>' +
         '<label class="tl-campo"><span>Unidad</span><select name="unidad">' + Object.keys(UNIDADES).map((u) => '<option value="' + u + '"' + (u === v.unidad ? " selected" : "") + ">" + UNIDADES[u] + "</option>").join("") + "</select></label></div>" +
         '<label class="tl-campo"><span>Precio pagado por esa cantidad ($) *</span><input name="precio_compra" type="number" inputmode="numeric" min="0" step="1" value="' + (v.precio_compra != null ? v.precio_compra : "") + '"></label>' +
+        '<label class="tl-campo" id="ins-peso"><span>Peso de cada unidad (g)</span><input name="peso_unidad" type="number" inputmode="decimal" min="0" step="any" placeholder="Ej.: 55 (un huevo)" value="' + (num(v.peso_unidad) > 0 ? esc(v.peso_unidad) : "") + '"><small>Sirve para saber cuánto pesa la preparación. Déjalo vacío si no se come (cajas, velas).</small></label>' +
         '<div class="tl-aviso" id="ins-ref">—</div>' +
         '<label class="tl-campo"><span>Notas</span><input name="notas" placeholder="Marca, proveedor…" value="' + esc(v.notas) + '"></label>' +
         '<div class="tl-error" hidden></div>' +
@@ -1425,19 +1536,24 @@
       ref.innerHTML = fam === "u" ? "Cada unidad cuesta <strong>" + plata(costoBase(i)) + "</strong>."
         : "Equivale a <strong>" + plata(costoBase(i) * 1000) + "</strong> por " + (fam === "masa" ? "kilo" : "litro") + " (" + plata(costoBase(i) * 100) + " cada 100 " + BASE[fam] + ").";
     };
-    f.addEventListener("input", actualizarRef); actualizarRef();
+    const $peso = m.el.querySelector("#ins-peso");
+    const verPeso = () => { $peso.hidden = f.unidad.value !== "unidad"; };
+    f.addEventListener("input", () => { actualizarRef(); verPeso(); }); actualizarRef(); verPeso();
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
       const d = leerForm(f);
       const err = f.querySelector(".tl-error");
       err.hidden = true;
       const fila = { nombre: d.nombre, unidad: d.unidad, cantidad_compra: num(d.cantidad_compra), precio_compra: Math.round(num(d.precio_compra)), notas: d.notas, actualizado: new Date().toISOString() };
+      // Peso por unidad (columna nueva de supabase.sql): solo se envía si se usa.
+      const pu = d.unidad === "unidad" ? num(d.peso_unidad) : 0;
+      if (pu > 0 || (ins && "peso_unidad" in ins)) fila.peso_unidad = pu > 0 ? pu : null;
       if (!fila.nombre || fila.cantidad_compra <= 0 || d.precio_compra === "" || fila.precio_compra < 0) { err.textContent = "Completa nombre, cantidad (mayor que 0) y precio."; err.hidden = false; return; }
       try {
         await conBoton(f.querySelector("[type=submit]"), () => (ins ? api.actualizar("insumos", ins.id, fila) : api.crear("insumos", fila)));
         toast(ins ? "Insumo actualizado" : "Insumo agregado");
         m.cerrar(); alGuardar();
-      } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
+      } catch (ex) { err.textContent = /peso_unidad/i.test((ex && ex.message) || "") ? "Falta ejecutar el supabase.sql actualizado (peso por unidad)." : errMsg(ex); err.hidden = false; }
     });
     m.el.addEventListener("click", async (e) => {
       if (!e.target.closest("[data-acc=borrar]")) return;
@@ -1450,40 +1566,44 @@
   function editorReceta(receta, insumosL, insumos, lineasIniciales, alGuardar, entrada, entradas) {
     if (!insumosL.length) { toast("Primero agrega al menos un insumo", true); EC.tab = "insumos"; return navegar(); }
     entradas = entradas || [];
-    const v = Object.assign({ rinde: 1, horas_trabajo: 0, costo_extra: 0 }, receta || {});
-    // Producto de la vitrina al que corresponde (si viene de «Completar receta»).
-    if (!receta && entrada) { v.nombre = nombreEntrada(entrada); v.precio_venta = entrada.precio; }
-    const claveDe = (e) => e.p.id + "|" + e.opcion;
-    const vinculoIni = entrada ? claveDe(entrada) : receta && receta.producto_id ? receta.producto_id + "|" + (receta.opcion || "") : "";
-    if (entrada && entrada.precio) v.precio_venta = entrada.precio;
-    const opcionesVinculo = '<option value="">Producto nuevo (aún no está en la vitrina)</option>' +
-      entradas.map((e) => {
-        const k = claveDe(e);
-        const ocupada = e.receta && (!receta || e.receta.id !== receta.id);
-        return '<option value="' + esc(k) + '"' + (k === vinculoIni ? " selected" : "") + (ocupada ? " disabled" : "") + ">" +
-          esc(nombreEntrada(e) + (e.precio ? " — " + plata(e.precio) : "") + (ocupada ? " (ya tiene receta)" : "")) + "</option>";
-      }).join("");
+    const v = Object.assign({ horas_trabajo: 0, costo_extra: 0 }, receta || {});
+    const vInicial = valoresReceta(v); // lo que la receta ya definió, o lo de Ajustes
+    if (!receta && entrada) v.nombre = entrada.p.nombre;
+    // Producto de la vitrina unido a la receta (y una copia editable de sus pesos).
+    let prod = entrada || (receta && receta.producto_id ? entradas.find((e) => e.p.id === receta.producto_id) : null) || null;
+    let pesos = prod ? prod.ops.map((o) => (o.peso ? String(o.peso) : "")) : [];
     const lineas = lineasIniciales.map((l) => ({ insumo_id: String(l.insumo_id), cantidad: l.cantidad, unidad: l.unidad }));
     if (!lineas.length) lineas.push({ insumo_id: "", cantidad: "", unidad: "g" });
     const opcionesInsumo = (sel) => '<option value="">Elegir insumo…</option>' +
       insumosL.map((i) => '<option value="' + i.id + '"' + (String(i.id) === String(sel) ? " selected" : "") + ">" + esc(i.nombre) + "</option>").join("");
+    const opcionesVinculo = '<option value="">Producto nuevo (aún no está en la vitrina)</option>' +
+      entradas.map((e) => {
+        const ocupada = e.receta && (!receta || e.receta.id !== receta.id);
+        return '<option value="' + e.p.id + '"' + (prod && prod.p.id === e.p.id ? " selected" : "") + (ocupada ? " disabled" : "") + ">" +
+          esc(e.p.nombre + (ocupada ? " (ya tiene receta)" : "")) + "</option>";
+      }).join("");
     const m = abrirModal({
       titulo: receta ? receta.nombre : entrada ? "Completar receta" : "Nueva receta",
       ancha: true,
       html:
         '<form class="tl-form" novalidate><div class="tl-dos"><div class="tl-editor">' +
         '<label class="tl-campo"><span>Producto de la vitrina</span><select name="vinculo">' + opcionesVinculo + "</select>" +
-        "<small>Unida a un producto, el cálculo se compara con su precio actual en guscake.cl.</small></label>" +
-        '<label class="tl-campo"><span>Nombre del producto *</span><input name="nombre" placeholder="Ej: Torta tres leches 20 personas" value="' + esc(v.nombre) + '" required></label>' +
-        '<div class="tl-fila tl-fila--3"><label class="tl-campo"><span>Rinde (porciones)</span><input name="rinde" type="number" inputmode="numeric" min="1" step="1" value="' + esc(v.rinde) + '"></label>' +
-        '<label class="tl-campo"><span>Horas de trabajo</span><input name="horas_trabajo" type="number" inputmode="decimal" min="0" step="0.25" value="' + esc(v.horas_trabajo) + '"></label>' +
-        '<label class="tl-campo"><span>Extras ($)</span><input name="costo_extra" type="number" inputmode="numeric" min="0" step="1" value="' + esc(v.costo_extra) + '"></label></div>' +
-        '<div class="tl-campo"><span>Ingredientes y materiales</span><div class="tl-lineas" id="rc-lineas"></div>' +
+        "<small>Unida a un producto, se calcula cada uno de sus tamaños y se compara con su precio en guscake.cl.</small></label>" +
+        '<label class="tl-campo"><span>Nombre de la receta *</span><input name="nombre" placeholder="Ej: Masa de muffins de vainilla" value="' + esc(v.nombre) + '" required></label>' +
+        '<h3 class="tl-rc-paso"><b>1</b>Ingredientes de la preparación completa</h3>' +
+        '<div class="tl-campo"><div class="tl-lineas" id="rc-lineas"></div>' +
         '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="add" style="justify-self:start">' + IC.mas + "Agregar insumo</button></div>" +
-        '<div class="tl-fila"><label class="tl-campo"><span>Gastos operativos % (gas, luz)</span><input name="gastos_pct" type="number" inputmode="decimal" min="0" step="0.5" placeholder="' + esc(dec(S.ajustes.gastos_fijos_pct)) + ' (general)" value="' + (v.gastos_pct != null ? esc(v.gastos_pct) : "") + '"></label>' +
-        '<label class="tl-campo"><span>Ganancia % de esta receta</span><input name="margen_pct" type="number" inputmode="decimal" min="0" step="1" placeholder="' + esc(dec(S.ajustes.margen_pct)) + ' (general)" value="' + (v.margen_pct != null ? esc(v.margen_pct) : "") + '"></label></div>' +
-        '<label class="tl-campo"><span>Precio actual de venta ($)</span><input name="precio_venta" type="number" inputmode="numeric" min="0" step="1" placeholder="Opcional, para comparar con el sugerido" value="' + (v.precio_venta != null ? esc(v.precio_venta) : "") + '"></label>' +
-        '<label class="tl-campo"><span>Notas</span><textarea name="notas" placeholder="Pasos, tamaño del molde…">' + esc(v.notas) + "</textarea></label>" +
+        '<div class="tl-fila"><label class="tl-campo"><span>Peso final (g)</span><input name="peso_total" type="number" inputmode="decimal" min="0" step="any" id="rc-peso-total" value="' + (num(v.peso_total) > 0 ? esc(v.peso_total) : "") + '"><small id="rc-peso-ayuda">Vacío = suma de los insumos. Si horneas, pesa el resultado.</small></label>' +
+        '<label class="tl-campo"><span>Horas de trabajo</span><input name="horas_trabajo" type="number" inputmode="decimal" min="0" step="0.25" value="' + esc(v.horas_trabajo) + '"><small>De toda la preparación.</small></label></div>' +
+        '<h3 class="tl-rc-paso"><b>2</b>Costos de este producto</h3>' +
+        '<div class="tl-fila"><label class="tl-campo"><span>Valor hora ($)</span><input name="valor_hora" type="number" inputmode="numeric" min="0" step="1" value="' + esc(vInicial.valorHora) + '"><small>En Ajustes: ' + plata(S.ajustes.valor_hora) + "</small></label>" +
+        '<label class="tl-campo"><span>Empaque por unidad ($)</span><input name="costo_extra" type="number" inputmode="numeric" min="0" step="1" value="' + esc(v.costo_extra) + '"><small>Caja, base, cinta… de cada unidad.</small></label></div>' +
+        '<div class="tl-fila"><label class="tl-campo"><span>Gastos operativos (%)</span><input name="gastos_pct" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(vInicial.gastosPct) + '"><small>Gas, luz, agua. En Ajustes: ' + dec(S.ajustes.gastos_fijos_pct) + "%</small></label>" +
+        '<label class="tl-campo"><span>Ganancia (%)</span><input name="margen_pct" type="number" inputmode="decimal" min="0" step="1" value="' + esc(vInicial.margen) + '"><small>Sobre el costo. En Ajustes: ' + dec(S.ajustes.margen_pct) + "%</small></label></div>" +
+        '<div class="tl-fila"><label class="tl-campo"><span>Redondear a ($)</span><input name="redondeo" type="number" inputmode="numeric" min="0" step="10" value="' + esc(vInicial.redondeo) + '"><small>0 = sin redondear. En Ajustes: ' + plata(S.ajustes.redondeo) + "</small></label><span></span></div>" +
+        '<h3 class="tl-rc-paso"><b>3</b>Gramaje de cada producto</h3>' +
+        '<div class="tl-campo"><div id="rc-prods"></div></div>' +
+        '<label class="tl-campo"><span>Notas</span><textarea name="notas" placeholder="Pasos, tamaño del molde, temperatura del horno…">' + esc(v.notas) + "</textarea></label>" +
         '</div><div><div class="tl-card" id="rc-calc" style="position:sticky;top:0"></div></div></div>' +
         '<div class="tl-error" hidden></div>' +
         '<div class="tl-modal-acciones">' + (receta ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
@@ -1492,44 +1612,87 @@
     });
     const f = m.el.querySelector("form");
     const $lin = m.el.querySelector("#rc-lineas");
-    // Al elegir un producto de la vitrina se completan el nombre y el precio actual.
-    let nombreAuto = vinculoIni ? f.elements.nombre.value : "";
-    f.elements.vinculo.addEventListener("change", () => {
-      const e = entradas.find((x) => claveDe(x) === f.elements.vinculo.value);
-      if (!e) return;
-      if (!f.elements.nombre.value.trim() || f.elements.nombre.value === nombreAuto) f.elements.nombre.value = nombreAuto = nombreEntrada(e);
-      if (e.precio) f.elements.precio_venta.value = e.precio;
-    });
     const $calc = m.el.querySelector("#rc-calc");
+    const $prods = m.el.querySelector("#rc-prods");
+    const $mini = m.el.querySelector("#rc-mini");
+    // Producto nuevo: su peso y su precio se guardan en la receta.
+    let pesoNuevo = num(v.peso_unidad) > 0 ? String(v.peso_unidad) : "";
+    let ventaNueva = v.precio_venta != null ? String(v.precio_venta) : "";
+
+    function items() {
+      if (prod) return prod.ops.map((o, i) => ({ label: opcionGenerica(o.label) ? prod.p.nombre : o.label, peso: num(pesos[i]), venta: o.precio }));
+      return [{ label: f.elements.nombre.value.trim() || "Producto", peso: num(pesoNuevo), venta: num(ventaNueva) }];
+    }
+
+    // Tabla de productos (estructura). Los números se actualizan en recalcular().
+    function pintarProds() {
+      if (prod) {
+        $prods.innerHTML = '<div class="tl-rc-prods">' +
+          '<div class="tl-rc-prod tl-rc-prod--cab"><span>Producto</span><span>Gramos</span><span>Costo</span><span>Precio unidad</span><span>Vitrina</span></div>' +
+          prod.ops.map((o, i) => '<div class="tl-rc-prod" data-p="' + i + '">' +
+            '<span class="tl-rc-prod-nom">' + esc(opcionGenerica(o.label) ? prod.p.nombre : o.label) + "</span>" +
+            '<input type="number" inputmode="decimal" min="0" step="any" data-peso="' + i + '" placeholder="Ej.: 150" aria-label="Peso en gramos" value="' + esc(pesos[i]) + '">' +
+            '<span data-r="costo">—</span><span data-r="sug">—</span><span data-r="venta">' + (o.precio ? plata(o.precio) : "—") + "</span></div>").join("") +
+          "</div><small>" + (prod.ops.length > 1
+            ? "Escribe cuántos gramos lleva cada producto. El gramaje queda guardado en el producto."
+            : "Escribe cuántos gramos pesa una unidad (por ejemplo, un muffin de 150 g). Vacío = el producto es la preparación completa.") + "</small>";
+      } else {
+        $prods.innerHTML = '<div class="tl-fila"><label class="tl-campo"><span>Gramos de cada unidad</span><input type="number" inputmode="decimal" min="0" step="any" id="rc-peso-nuevo" placeholder="Vacío = la preparación completa" value="' + esc(pesoNuevo) + '"></label>' +
+          '<label class="tl-campo"><span>Precio actual de venta ($)</span><input type="number" inputmode="numeric" min="0" step="1" id="rc-venta-nueva" placeholder="Opcional, para comparar" value="' + esc(ventaNueva) + '"></label></div>';
+      }
+    }
 
     function pintarLineas() {
       $lin.innerHTML = lineas.map((l, i) => {
         const ins = insumos[l.insumo_id];
         const fam = ins ? FAMILIA[ins.unidad] : null;
         const unidades = fam ? UNIDADES_DE[fam] : Object.keys(UNIDADES);
-        const c = costoLinea(l, insumos);
         return '<div class="tl-linea" data-i="' + i + '">' +
           '<select data-k="insumo_id" aria-label="Insumo">' + opcionesInsumo(l.insumo_id) + "</select>" +
           '<input data-k="cantidad" type="number" inputmode="decimal" min="0" step="any" placeholder="Cant." aria-label="Cantidad" value="' + esc(l.cantidad) + '">' +
           '<select data-k="unidad" aria-label="Unidad">' + unidades.map((u) => '<option value="' + u + '"' + (u === l.unidad ? " selected" : "") + ">" + u + "</option>").join("") + "</select>" +
           '<button type="button" class="tl-icono-btn" data-acc="quitar" aria-label="Quitar">' + IC.cerrar + "</button>" +
-          '<span class="tl-linea-costo">' + (ins && num(l.cantidad) ? (c.ok ? plata(c.costo) : "Unidad no compatible") : "&nbsp;") + "</span></div>";
+          '<span class="tl-linea-costo">&nbsp;</span></div>';
       }).join("");
     }
-    function datos() { return leerForm(f); }
-    const $mini = m.el.querySelector("#rc-mini");
+
     function recalcular() {
-      const c = calcular(datos(), lineas, insumos);
-      $calc.innerHTML = htmlDesglose(c);
-      $mini.innerHTML = "<span>Costo " + plata(c.costoTotal) + (c.rinde > 1 ? "<br>" + plata(c.porcion) + " por porción" : "") + "</span><span style=\"text-align:right\">Precio sugerido<br><strong>" + plata(c.sugerido) + "</strong></span>";
+      const d = leerForm(f);
+      const prep = calcularPreparacion(d, lineas, insumos);
+      const calc = calcularItems(prep, d, items());
+      f.elements.peso_total.placeholder = prep.pesoAuto > 0 ? "Auto: " + Math.round(prep.pesoAuto) : "";
+      // costo de cada insumo
       $lin.querySelectorAll(".tl-linea").forEach((el) => {
         const l = lineas[+el.dataset.i];
         const ins = insumos[l.insumo_id];
         const c = costoLinea(l, insumos);
         el.querySelector(".tl-linea-costo").innerHTML = ins && num(l.cantidad) ? (c.ok ? plata(c.costo) : "Unidad no compatible") : "&nbsp;";
       });
+      // tabla de tamaños
+      calc.forEach((x, i) => {
+        const fila = $prods.querySelector('[data-p="' + i + '"]');
+        if (!fila) return;
+        const est = estadoVenta(x.c);
+        fila.className = "tl-rc-prod" + (x.falta ? " is-falta" : est ? " is-" + est[0] : "");
+        fila.querySelector('[data-r="costo"]').textContent = x.c ? plata(x.c.costoTotal) : "—";
+        fila.querySelector('[data-r="sug"]').textContent = x.c ? plata(x.c.sugerido) : x.falta === "peso" ? "Falta el peso" : "Falta peso de la prep.";
+        fila.querySelector('[data-r="venta"]').title = est ? est[1] : "";
+      });
+      // panel de la derecha
+      const uno = calc.length === 1 ? calc[0] : null;
+      $calc.innerHTML = (uno && uno.c ? htmlProducto(uno.c, prep, uno.it.label === (f.elements.nombre.value.trim() || "Producto") || (prod && uno.it.label === prod.p.nombre) ? "Por unidad" : uno.it.label)
+          : htmlPrecios(prep, null) + (uno && uno.falta ? '<div class="tl-aviso" style="margin-top:12px">Para repartir el costo, la preparación necesita peso: agrega insumos en gramos o escribe el peso final.</div>'
+            : '<ul class="tl-rc-precios">' + calc.map((x) => "<li><span>" + esc(x.it.label) + (x.it.peso > 0 ? " · " + gr(x.it.peso) : "") + "</span><strong>" + (x.c ? plata(x.c.sugerido) : '<em class="tl-neg">falta el gramaje</em>') + "</strong></li>").join("") + "</ul>")) +
+        '<div class="tl-rc-sep"></div>' + htmlPrep(prep);
+      const ay = m.el.querySelector("#rc-peso-ayuda");
+      if (ay) ay.textContent = prep.pesoAuto > 0 ? "Vacío = suma de los insumos (" + gr(prep.pesoAuto) + "). Si horneas, pesa el resultado." : "Vacío = suma de los insumos. Si horneas, pesa el resultado.";
+      const conCalc = calc.filter((x) => x.c);
+      $mini.innerHTML = "<span>1 kg<br><strong>" + (prep.sugeridoKg ? plata(prep.sugeridoKg) : "—") + "</strong></span>" +
+        (uno && uno.c
+          ? "<span style=\"text-align:right\">Unidad" + (uno.c.porPeso ? " " + gr(uno.c.pesoProd) : "") + "<br><strong>" + plata(uno.c.sugerido) + "</strong></span>"
+          : "<span style=\"text-align:right\">" + conCalc.length + " de " + calc.length + " productos<br>calculados</span>");
     }
-    pintarLineas(); recalcular();
+    pintarLineas(); pintarProds(); recalcular();
 
     f.addEventListener("input", (e) => {
       const fila = e.target.closest(".tl-linea");
@@ -1543,7 +1706,18 @@
           pintarLineas();
         }
       }
+      if (e.target.dataset.peso != null) pesos[+e.target.dataset.peso] = e.target.value;
+      if (e.target.id === "rc-peso-nuevo") pesoNuevo = e.target.value;
+      if (e.target.id === "rc-venta-nueva") ventaNueva = e.target.value;
       recalcular();
+    });
+    // Cambiar el producto de la vitrina rehace la tabla de tamaños.
+    f.elements.vinculo.addEventListener("change", () => {
+      const anterior = prod;
+      prod = entradas.find((x) => String(x.p.id) === f.elements.vinculo.value) || null;
+      pesos = prod ? prod.ops.map((o) => (o.peso ? String(o.peso) : "")) : [];
+      if (prod && (!f.elements.nombre.value.trim() || (anterior && f.elements.nombre.value === anterior.p.nombre))) f.elements.nombre.value = prod.p.nombre;
+      pintarProds(); recalcular();
     });
     m.el.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-acc]");
@@ -1560,36 +1734,56 @@
         pintarLineas(); recalcular();
       }
       if (b.dataset.acc === "borrar") {
-        if (!(await confirmar("Eliminar receta", "Se borrará «" + receta.nombre + "» y su cálculo. Los insumos no se borran."))) return;
+        if (!(await confirmar("Eliminar receta", "Se borrará «" + receta.nombre + "» y su cálculo. Los insumos y el producto no se borran."))) return;
         try { await api.borrar("recetas", receta.id); toast("Receta eliminada"); m.cerrar(); alGuardar(); }
         catch (ex) { toast(errMsg(ex), true); }
       }
     });
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const d = datos();
+      const d = leerForm(f);
       const err = f.querySelector(".tl-error");
       err.hidden = true;
       const validas = lineas.filter((l) => l.insumo_id && num(l.cantidad) > 0);
       const malas = validas.filter((l) => !costoLinea(l, insumos).ok);
-      if (!d.nombre) { err.textContent = "Escribe el nombre del producto."; err.hidden = false; return; }
+      if (!d.nombre) { err.textContent = "Escribe el nombre de la receta."; err.hidden = false; return; }
       if (malas.length) { err.textContent = "Hay insumos con una unidad que no corresponde (por ejemplo, gramos para algo que se compra por litro)."; err.hidden = false; return; }
       const fila = {
         nombre: d.nombre,
-        rinde: Math.max(1, Math.round(num(d.rinde) || 1)),
         horas_trabajo: Math.max(0, num(d.horas_trabajo)),
         costo_extra: Math.max(0, Math.round(num(d.costo_extra))),
         margen_pct: d.margen_pct === "" ? null : Math.max(0, num(d.margen_pct)),
         gastos_pct: d.gastos_pct === "" ? null : Math.max(0, num(d.gastos_pct)),
-        precio_venta: d.precio_venta === "" ? null : Math.max(0, Math.round(num(d.precio_venta))),
+        precio_venta: prod ? null : ventaNueva === "" ? null : Math.max(0, Math.round(num(ventaNueva))),
         notas: d.notas,
         actualizado: new Date().toISOString(),
       };
-      // Unión con el producto de la vitrina (columnas nuevas de supabase.sql)
-      const vin = entradas.find((x) => claveDe(x) === d.vinculo);
-      if (vin || (receta && "producto_id" in receta)) {
-        fila.producto_id = vin ? vin.p.id : null;
-        fila.opcion = vin ? vin.opcion : "";
+      // Columnas nuevas de supabase.sql: solo se envían si se usan (o ya existen).
+      const tiene = (k) => receta && k in receta;
+      if (prod || tiene("producto_id")) { fila.producto_id = prod ? prod.p.id : null; fila.opcion = ""; }
+      if (num(d.peso_total) > 0 || tiene("peso_total")) fila.peso_total = num(d.peso_total) > 0 ? num(d.peso_total) : null;
+      if ((!prod && num(pesoNuevo) > 0) || tiene("peso_unidad")) fila.peso_unidad = !prod && num(pesoNuevo) > 0 ? num(pesoNuevo) : null;
+      // Valor hora y redondeo propios de la receta (si son iguales a Ajustes y aún
+      // no existe la columna, no hace falta enviarlos: el resultado es el mismo).
+      const vh = d.valor_hora === "" ? null : Math.max(0, Math.round(num(d.valor_hora)));
+      const rd = d.redondeo === "" ? null : Math.max(0, Math.round(num(d.redondeo)));
+      if (tiene("valor_hora") || (vh != null && vh !== Math.round(num(S.ajustes.valor_hora)))) fila.valor_hora = vh;
+      if (tiene("redondeo") || (rd != null && rd !== Math.round(num(S.ajustes.redondeo)))) fila.redondeo = rd;
+      // Pesos de los tamaños: se guardan en el producto de la vitrina.
+      let opsNuevas = null;
+      if (prod) {
+        const cambio = prod.ops.some((o, i) => (num(o.peso) || 0) !== (num(pesos[i]) || 0));
+        if (cambio) {
+          const orig = Array.isArray(prod.p.opciones) ? prod.p.opciones : [];
+          let j = 0;
+          opsNuevas = orig.map((o) => {
+            if (!o || !(o.label || o.price)) return o;
+            const peso = num(pesos[j++]);
+            const n = Object.assign({}, o);
+            if (peso > 0) n.peso = peso; else delete n.peso;
+            return n;
+          });
+        }
       }
       try {
         await conBoton(f.querySelector("[type=submit]"), async () => {
@@ -1597,11 +1791,15 @@
           const id = receta ? receta.id : guardada.id;
           if (receta) await api.borrarDonde("receta_insumos", "receta_id", id);
           await api.crearVarios("receta_insumos", validas.map((l) => ({ receta_id: id, insumo_id: Number(l.insumo_id), cantidad: num(l.cantidad), unidad: l.unidad })));
+          if (opsNuevas) {
+            await api.actualizar("productos", prod.p.id, { opciones: opsNuevas, actualizado: new Date().toISOString() });
+            prod.p.opciones = opsNuevas;
+          }
         });
         toast(receta ? "Receta actualizada" : "Receta guardada");
         m.cerrar(); alGuardar();
       } catch (ex) {
-        err.textContent = /producto_id|opcion/i.test((ex && ex.message) || "") ? "Falta ejecutar supabase.sql (recetas unidas a los productos de la vitrina)." : errMsg(ex);
+        err.textContent = /producto_id|opcion|peso_total|peso_unidad|valor_hora|redondeo/i.test((ex && ex.message) || "") ? "Falta ejecutar el supabase.sql actualizado (valores de cada receta)." : errMsg(ex);
         err.hidden = false;
       }
     });
@@ -1857,7 +2055,7 @@
 
   function formProducto(prod, todos, alGuardar) {
     const v = prod || { categoria: EI.cat !== "todas" ? EI.cat : "tortas", opciones: [{ label: "Precio único", price: "" }], etiqueta: "", visible: true, orden: (todos.reduce((m, p) => Math.max(m, p.orden || 0), 0) + 1) };
-    const opciones = (v.opciones && v.opciones.length ? v.opciones : [{ label: "", price: "" }]).map((o) => ({ label: o.label, price: o.price }));
+    const opciones = (v.opciones && v.opciones.length ? v.opciones : [{ label: "", price: "" }]).map((o) => ({ label: o.label, price: o.price, peso: o.peso || "" }));
     let fotoNueva = null;      // Blob listo para subir
     let quitarFoto = false;
     const m = abrirModal({
@@ -1871,9 +2069,9 @@
         '<label class="tl-campo"><span>Etiqueta</span><select name="etiqueta">' +
         ETIQUETAS.concat(ETIQUETAS.indexOf(v.etiqueta) === -1 ? [v.etiqueta] : []).map((t) => '<option value="' + esc(t) + '"' + (t === (v.etiqueta || "") ? " selected" : "") + ">" + esc(t || "Ninguna") + "</option>").join("") + "</select></label></div>" +
         '<label class="tl-campo"><span>Descripción</span><textarea name="descripcion" placeholder="Ingredientes, relleno, cobertura…">' + esc(v.descripcion) + "</textarea></label>" +
-        '<div class="tl-campo"><span>Tamaños y precios *</span><div class="tl-lineas" id="pr-op"></div>' +
+        '<div class="tl-campo"><span>Tamaños, precios y pesos *</span><div class="tl-op tl-op--cab" aria-hidden="true"><span>Tamaño</span><span>Precio ($)</span><span>Peso (g)</span><span></span></div><div class="tl-lineas" id="pr-op"></div>' +
         '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="add-op" style="justify-self:start">' + IC.mas + "Agregar tamaño</button>" +
-        "<small>Ej.: «Torta 10 porciones» $25.500. Una opción llamada «Porción» aparece como botón aparte en la vitrina.</small></div>" +
+        "<small>Ej.: «Torta 10 porciones» $25.500 · 1.800 g. El <strong>peso</strong> (en gramos) se usa en Costos para calcular cuánto cuesta producir cada tamaño; no se muestra en la página. Una opción llamada «Porción» aparece como botón aparte en la vitrina.</small></div>" +
         '<div class="tl-fila"><label class="tl-campo"><span>Ocultar automáticamente después del</span><input name="hasta" type="date" value="' + esc(v.hasta || "") + '"><small>Opcional (productos de temporada).</small></label>' +
         '<label class="tl-campo"><span>Orden en su fila</span><input name="orden" type="number" inputmode="numeric" step="1" value="' + esc(v.orden != null ? v.orden : 0) + '"><small>Número menor = aparece antes.</small></label></div>' +
         '<label class="tl-opcion"><input type="checkbox" name="visible"' + (v.visible ? " checked" : "") + '><span><strong>Publicado en la vitrina</strong><small>Desmárcalo para ocultarlo sin borrarlo.</small></span></label>' +
@@ -1897,6 +2095,7 @@
         '<div class="tl-op" data-i="' + i + '">' +
         '<input data-k="label" placeholder="Tamaño (ej.: Torta 10 porciones)" aria-label="Tamaño" value="' + esc(o.label) + '">' +
         '<input data-k="price" type="number" inputmode="numeric" min="0" step="1" placeholder="$" aria-label="Precio" value="' + esc(o.price) + '">' +
+        '<span class="tl-op-peso"><input data-k="peso" type="number" inputmode="decimal" min="0" step="any" placeholder="Peso" aria-label="Peso en gramos" value="' + esc(o.peso) + '"><i>g</i></span>' +
         '<button type="button" class="tl-icono-btn" data-acc="quitar-op" aria-label="Quitar tamaño">' + IC.cerrar + "</button></div>").join("");
     }
     function pintarFoto() {
@@ -1924,8 +2123,8 @@
       const b = e.target.closest("[data-acc]");
       if (!b) return;
       const a = b.dataset.acc;
-      if (a === "add-op") { if (opciones.length >= 6) return toast("Máximo 6 tamaños por producto", true); opciones.push({ label: "", price: "" }); pintarOpciones(); $op.querySelectorAll("[data-k=label]")[opciones.length - 1].focus(); }
-      if (a === "quitar-op") { opciones.splice(+b.closest(".tl-op").dataset.i, 1); if (!opciones.length) opciones.push({ label: "", price: "" }); pintarOpciones(); }
+      if (a === "add-op") { if (opciones.length >= 6) return toast("Máximo 6 tamaños por producto", true); opciones.push({ label: "", price: "", peso: "" }); pintarOpciones(); $op.querySelectorAll("[data-k=label]")[opciones.length - 1].focus(); }
+      if (a === "quitar-op") { opciones.splice(+b.closest(".tl-op").dataset.i, 1); if (!opciones.length) opciones.push({ label: "", price: "", peso: "" }); pintarOpciones(); }
       if (a === "quitar-foto") { fotoNueva = null; quitarFoto = true; pintarFoto(); }
       if (a === "borrar") {
         if (!(await confirmar("Eliminar producto", "Se borrará «" + prod.nombre + "» del inventario y desaparecerá de la vitrina. Si solo quieres ocultarlo por un tiempo, desmarca «Publicado en la vitrina»."))) return;
@@ -1938,7 +2137,11 @@
       const d = leerForm(f);
       const err = f.querySelector(".tl-error");
       err.hidden = true;
-      const ops = opciones.map((o) => ({ label: String(o.label || "").trim() || "Precio único", price: Math.round(num(o.price)) })).filter((o) => o.price > 0);
+      const ops = opciones.map((o) => {
+        const op = { label: String(o.label || "").trim() || "Precio único", price: Math.round(num(o.price)) };
+        if (num(o.peso) > 0) op.peso = num(o.peso);   // gramos (para Costos)
+        return op;
+      }).filter((o) => o.price > 0);
       if (!d.nombre) { err.textContent = "Escribe el nombre del producto."; err.hidden = false; return; }
       if (!ops.length) { err.textContent = "Agrega al menos un tamaño con su precio."; err.hidden = false; return; }
       const slug = prod ? prod.slug : "p" + Date.now().toString(36);

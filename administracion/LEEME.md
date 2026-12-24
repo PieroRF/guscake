@@ -164,6 +164,7 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 
 ## Las cuatro funciones del pastelero
 1. **Costos:** registra los insumos con su precio. En cada receta indica qué insumos usa, las horas de trabajo, el % de gastos operativos (gas, luz) y el % de ganancia. El sistema calcula el precio de venta sugerido. Si no pones un % en la receta, se usa el de **Ajustes**.
+   - **Cálculo por peso:** la receta es la preparación completa y cada producto se lleva la parte que le toca según su peso (ver «Cómo se calcula el precio sugerido»).
    - **Recetas de los productos que ya vendes:** en Costos → Recetas aparece cada producto de la vitrina (y cada tamaño), agrupado por categoría. Los que no tienen receta dicen **Completar receta**: al tocarlo se abre la receta con el nombre y el precio de la vitrina ya puestos, y solo agregas los insumos. Arriba se ve cuántos productos tienen receta y se puede filtrar por «Sin receta».
    - **Producto nuevo:** el botón **Nueva receta** sirve para un producto que todavía no está en la vitrina. Cuando lo publiques, abre la receta y elígelo en «Producto de la vitrina» para unirlos.
 2. **Pedidos:** producto, fecha, hora, **retiro o despacho**, dirección y **estado de pago** (pagado o pendiente). En el detalle hay un botón para marcarlo como pagado.
@@ -197,15 +198,36 @@ En **Inicio → Ruta del día** (o desde el aviso en Inicio) se ordenan los desp
 | Autorizar, cambiar rol y eliminar usuarios | — | ✅ |
 
 ## Cómo se calcula el precio sugerido
+La **receta es la preparación completa** (toda la masa, todo el relleno). En la ventana de cada receta el pastelero define todo, en tres pasos:
+
+1. **Ingredientes** de la preparación completa, su **peso final** y las **horas de trabajo**.
+2. **Costos de este producto:** valor hora, empaque por unidad, gastos operativos (%), ganancia (%) y redondeo. Cada receta guarda los suyos; una receta nueva parte con los de **Ajustes**.
+3. **Gramaje de cada producto:** cuántos gramos pesa una unidad (o cada tamaño).
+
+El **precio sugerido** se muestra de dos formas: **1 kg** del producto (sin empaque) y **por unidad**, según el gramaje definido. Cada unidad se lleva la parte de la preparación que le toca según su **peso**:
+
 ```
-insumos usados (según el precio de compra de cada uno)
-+ horas de trabajo × valor hora       (mano de obra)
-+ extras (caja, base, decoración…)
+parte del producto = peso del producto ÷ peso de la preparación
+
+insumos de la preparación × parte
++ horas de trabajo × valor hora × parte   (mano de obra)
++ caja o empaque (por cada producto)
 = costo directo
-+ gastos operativos: gas, luz (%)     → costo total
-× (1 + ganancia %)                    → se redondea hacia arriba (por ejemplo, a múltiplos de $500)
++ gastos operativos: gas, luz (%)        → costo del producto
+× (1 + ganancia %)                       → precio sugerido por unidad, redondeado hacia arriba
+
+precio de 1 kg = (insumos + mano de obra) ÷ peso de la preparación × 1.000
+                 + gastos operativos (%) + ganancia (%), redondeado
 ```
-Las unidades se convierten solas: un insumo comprado por kilo se puede usar en gramos, y uno comprado por litro, en ml.
+
+**Ejemplo (muffins):** la masa cuesta $4.625 en insumos, más 1 hora de trabajo ($4.000), y ya horneada pesa 1.400 g. Un muffin de 150 g se lleva 150 ÷ 1.400 = 10,7 % de eso. Con $200 de empaque, 10 % de gastos y 60 % de ganancia, cuesta $1.237 y el sugerido es **$2.000 por unidad**; el kilo sale a **$11.000**. La caja de 6 (900 g) sale con la misma receta: sugerido **$10.500**.
+
+- **Peso de cada tamaño:** se escribe en Página web → Productos (columna «Peso (g)») o directo en la receta, en la tabla «Productos que salen de esta preparación». No se muestra en la página.
+- **Peso de la preparación:** se suma solo con los insumos (gramos y ml). Como al hornear se pierde agua, lo más exacto es pesar el resultado y escribirlo en «Peso final».
+- **Insumos por unidad** (huevos): en Insumos indica cuánto pesa cada uno (por ejemplo, 55 g) para que cuenten en el peso. Las cajas o velas no se comen: déjalas sin peso.
+- **Sin peso:** si un producto de un solo tamaño no tiene peso, se entiende que es la preparación completa (por ejemplo, una torta entera). Si tiene varios tamaños, cada uno necesita su peso; si falta, aparece «Falta el peso».
+- **Redondeo:** el que defina la receta (al crearla trae el de Ajustes, por ejemplo $500). Para productos chicos (menos de 10 veces ese valor) se redondea más fino, a la quinta parte ($100), para que un muffin no suba de $1.600 a $2.000 solo por redondear.
+- Las unidades se convierten solas: un insumo comprado por kilo se puede usar en gramos, y uno comprado por litro, en ml.
 
 ## Bueno saber
 - **El plan gratis de Supabase pausa el proyecto si pasa 7 días sin uso.** Con el uso normal del panel no pasa. Si llega a pausarse, entra a supabase.com y pulsa **Restore project**. Los datos no se pierden.

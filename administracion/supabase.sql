@@ -226,6 +226,20 @@ alter table public.recetas add column if not exists producto_id bigint reference
 alter table public.recetas add column if not exists opcion text not null default '';
 create index if not exists recetas_producto on public.recetas (producto_id);
 
+-- Cálculo por peso. La receta es la PREPARACIÓN COMPLETA; cada producto se
+-- lleva la parte que le toca según su peso (el peso de cada tamaño se guarda
+-- en productos.opciones, junto a su precio).
+--   recetas.peso_total  = peso final de la preparación (vacío = suma de los insumos)
+--   recetas.peso_unidad = peso de cada producto (solo recetas de productos nuevos)
+--   insumos.peso_unidad = gramos de cada unidad (por ejemplo, 1 huevo = 55 g)
+alter table public.recetas add column if not exists peso_total  numeric check (peso_total is null or peso_total > 0);
+alter table public.recetas add column if not exists peso_unidad numeric check (peso_unidad is null or peso_unidad > 0);
+alter table public.insumos add column if not exists peso_unidad numeric check (peso_unidad is null or peso_unidad > 0);
+-- Valores que el pastelero define en cada receta (vacío = los de Ajustes).
+-- Los gastos operativos y la ganancia ya estaban (gastos_pct, margen_pct).
+alter table public.recetas add column if not exists valor_hora int check (valor_hora is null or valor_hora >= 0);
+alter table public.recetas add column if not exists redondeo   int check (redondeo is null or redondeo >= 0);
+
 -- ---------- Gastos ----------
 create table if not exists public.gastos (
   id           bigint generated always as identity primary key,
