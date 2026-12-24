@@ -409,12 +409,15 @@
     document.getElementById("pd-salir").onclick = salir;
   }
 
+  let saliendo = false;
   async function salir() {
+    saliendo = true;
     salirPresencia();
     try { await api.salir(); } catch (e) { /* sin conexión: igual se limpia */ }
     S.user = S.perfil = S.ajustes = null;
-    history.replaceState(null, "", location.pathname);
-    pantallaLogin();
+    // Al cerrar sesión se vuelve a la página principal de GusCake
+    // (replace: el botón «atrás» no regresa al panel).
+    location.replace("/");
   }
 
   /* ------------------------------------------------------------------
@@ -3004,7 +3007,7 @@
 
     api.onAuth((evento) => {
       if (evento === "PASSWORD_RECOVERY") { modoClave = true; pantallaNuevaClave(); }
-      if (evento === "SIGNED_OUT" && S.user) { salirPresencia(); S.user = S.perfil = null; pantallaLogin(); }
+      if (evento === "SIGNED_OUT" && S.user && !saliendo) { salirPresencia(); S.user = S.perfil = null; pantallaLogin(); }
     });
 
     let user = null;

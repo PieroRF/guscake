@@ -11,7 +11,7 @@ Es la zona de gestión interna de la pastelería. Tiene:
 - **Usuarios** (solo el administrador): autorizar personas por correo, cambiar su rol o quitarles el acceso.
 - **Ajustes:** valor hora, gastos fijos, ganancia y redondeo. Solo el administrador puede cambiarlos.
 
-**Cómo se entra:** en la página principal, pulsa el **candado tenue** arriba a la derecha, junto al carrito. También puedes tocar **5 veces seguidas** el texto «© 2026 Gus Cake — Pastelería de autor» del pie de página. También puedes ir directo a `https://www.guscake.cl/administracion/` y guardarlo en favoritos o en la pantalla de inicio del celular.
+**Cómo se entra:** en la página principal, pulsa el **candado tenue** arriba a la derecha, junto al carrito. También puedes ir directo a `https://www.guscake.cl/administracion/` y guardarlo en favoritos o en la pantalla de inicio del celular. Al cerrar sesión, la página vuelve sola a la portada de guscake.cl.
 
 La sección no aparece en Google:
 - tiene etiquetas `noindex`;
