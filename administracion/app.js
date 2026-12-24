@@ -109,6 +109,7 @@
     gorro: svg('<path d="M7 14.5V20h10v-5.5"/><path d="M7 14.5a4 4 0 01-1.2-7.8A4.5 4.5 0 0112 4a4.5 4.5 0 016.2 2.7A4 4 0 0117 14.5z"/><path d="M7 17h10"/>'),
     control: svg('<rect x="3" y="3" width="7.5" height="9" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="1.8"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.8"/><rect x="3" y="15" width="7.5" height="6" rx="1.8"/>'),
     web: svg('<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 8.5h19"/><circle cx="5.5" cy="6.3" r=".4"/><circle cx="7.6" cy="6.3" r=".4"/><path d="M7 13h6M7 16h10"/>'),
+    ok: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
     arriba: svg('<path d="M6 15l6-6 6 6"/>'),
     abajo: svg('<path d="M6 9l6 6 6-6"/>'),
     salir: svg('<path d="M15 4h3a2 2 0 012 2v12a2 2 0 01-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>'),
@@ -1260,37 +1261,95 @@
       comp;
   }
 
-  const EC = { tab: "recetas", buscar: "" };
+  const EC = { tab: "recetas", buscar: "", filtro: "todos" };
+
+  // Cada producto de la vitrina (y cada tamaño) es una receta por completar.
+  const opcionGenerica = (t) => !t || /^precio [úu]nico$/i.test(String(t).trim());
+  const nombreEntrada = (e) => e.p.nombre + (opcionGenerica(e.opcion) ? "" : " · " + e.opcion);
+  function entradasVitrina(productos, recetas) {
+    const porClave = {};
+    recetas.forEach((r) => { if (r.producto_id) porClave[r.producto_id + "|" + (r.opcion || "")] = r; });
+    const lista = [];
+    productos.forEach((p) => {
+      const ops = (Array.isArray(p.opciones) ? p.opciones : []).filter((o) => o && (o.label || o.price));
+      (ops.length ? ops : [{ label: "", price: null }]).forEach((o) => {
+        const opcion = String(o.label || "").trim();
+        lista.push({ p, opcion, precio: num(o.price) || null, receta: porClave[p.id + "|" + opcion] || null });
+      });
+    });
+    return lista;
+  }
 
   async function vistaCobro(main, vigente) {
-    const [insumosL, recetas, ri] = await Promise.all([
+    const [insumosL, recetas, ri, productosL, catsNuevas] = await Promise.all([
       api.listar("insumos", { orden: ["nombre"] }),
       api.listar("recetas", { orden: ["nombre"] }),
       api.listar("receta_insumos"),
+      api.listar("productos", { orden: ["orden", "id"] }).catch(() => []),
+      api.listar("categorias", { orden: ["orden", "creado"] }).catch(() => null),
     ]);
     if (!vigente()) return;
+    cargarCategorias(catsNuevas);
     const insumos = {};
     insumosL.forEach((i) => { insumos[i.id] = i; });
     const lineasDe = (id) => ri.filter((l) => l.receta_id === id);
+    const entradas = entradasVitrina(productosL, recetas);
+    const usadas = new Set(entradas.filter((e) => e.receta).map((e) => e.receta.id));
+    const otras = recetas.filter((r) => !usadas.has(r.id));
+    const conReceta = entradas.filter((e) => e.receta).length;
+
+    // Fila de una receta ya armada (con su cálculo).
+    function filaReceta(r, venta, titulo, attrs) {
+      const c = calcular(venta ? Object.assign({}, r, { precio_venta: venta }) : r, lineasDe(r.id), insumos);
+      const alerta = c.venta && c.venta < c.costoTotal;
+      const n = lineasDe(r.id).length;
+      return '<li><button type="button" class="tl-item tl-rc-item" ' + attrs + ">" +
+        '<span class="tl-rc-estado tl-rc-estado--ok" aria-hidden="true">' + IC.ok + "</span>" +
+        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(titulo) + "</span>" +
+        '<span class="tl-item-sub">' + n + (n === 1 ? " insumo" : " insumos") + " · costo " + plata(c.costoTotal) + (c.rinde > 1 ? " · rinde " + c.rinde : "") + (c.venta ? " · vendes a " + plata(c.venta) : "") + "</span></span>" +
+        '<span class="tl-item-der"><strong>' + plata(c.sugerido) + "</strong>" +
+        '<small class="tl-item-sub ' + (alerta ? "tl-neg" : "") + '">' + (alerta ? "Bajo el costo" : c.rinde > 1 ? plata(c.porcion) + " c/u" : "sugerido") + "</small></span></button></li>";
+    }
+    // Fila de un producto de la vitrina que aún no tiene receta.
+    function filaFalta(e, i) {
+      return '<li><button type="button" class="tl-item tl-rc-item tl-rc-item--falta" data-acc="completar" data-e="' + i + '">' +
+        '<span class="tl-rc-estado" aria-hidden="true">' + IC.mas + "</span>" +
+        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(nombreEntrada(e)) + "</span>" +
+        '<span class="tl-item-sub">Sin receta' + (e.precio ? " · en la vitrina a " + plata(e.precio) : "") + "</span></span>" +
+        '<span class="tl-item-der"><span class="tl-rc-completar">Completar<span class="tl-rc-txt-largo">&nbsp;receta</span></span></span></button></li>';
+    }
 
     function pintar() {
       const q = EC.buscar.toLowerCase();
       let cuerpo;
       if (EC.tab === "recetas") {
-        const lista = recetas.filter((r) => !q || r.nombre.toLowerCase().includes(q));
-        cuerpo = !insumosL.length
-          ? '<div class="tl-vacio">Primero agrega tus <strong>insumos</strong> (harina, huevos, mantequilla…) con lo que pagaste por ellos. Después arma aquí las recetas y el sistema calcula el precio.</div>'
-          : lista.length
-            ? '<ul class="tl-lista">' + lista.map((r) => {
-              const c = calcular(r, lineasDe(r.id), insumos);
-              const alerta = c.venta && c.venta < c.costoTotal;
-              return '<li><button type="button" class="tl-item" data-acc="receta" data-id="' + r.id + '">' +
-                '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(r.nombre) + "</span>" +
-                '<span class="tl-item-sub">Costo ' + plata(c.costoTotal) + (c.rinde > 1 ? " · rinde " + c.rinde : "") + (c.venta ? " · vendes a " + plata(c.venta) : "") + "</span></span>" +
-                '<span class="tl-item-der"><strong>' + plata(c.sugerido) + "</strong>" +
-                '<small class="tl-item-sub ' + (alerta ? "tl-neg" : "") + '">' + (alerta ? "Bajo el costo" : c.rinde > 1 ? plata(c.porcion) + " c/u" : "sugerido") + "</small></span></button></li>";
-            }).join("") + "</ul>"
-            : '<div class="tl-vacio">' + (q ? "Ninguna receta coincide." : "Aún no hay recetas. Crea la primera con el botón «Nueva receta».") + "</div>";
+        const coincide = (t) => !q || String(t).toLowerCase().includes(q);
+        const pasaFiltro = (tiene) => EC.filtro === "todos" || (EC.filtro === "con") === tiene;
+        const visibles = entradas.map((e, i) => [e, i]).filter((x) => coincide(nombreEntrada(x[0])) && pasaFiltro(!!x[0].receta));
+        const cats = Object.keys(CATEGORIAS_VITRINA);
+        visibles.forEach((x) => { if (cats.indexOf(x[0].p.categoria) === -1) cats.push(x[0].p.categoria); });
+        const grupos = cats.map((c) => ({ c, items: visibles.filter((x) => x[0].p.categoria === c) })).filter((g) => g.items.length);
+        const otrasV = otras.filter((r) => coincide(r.nombre) && pasaFiltro(true));
+        const pct = entradas.length ? Math.round((conReceta / entradas.length) * 100) : 0;
+        cuerpo =
+          (!insumosL.length ? '<div class="tl-aviso" style="margin-bottom:14px">Para completar una receta, primero agrega tus <strong>insumos</strong> (harina, huevos, mantequilla…) en la pestaña Insumos, con lo que pagaste por ellos.</div>' : "") +
+          (entradas.length
+            ? '<div class="tl-rc-resumen"><div><strong>' + conReceta + " de " + entradas.length + "</strong> productos de la vitrina tienen receta" +
+              '<div class="tl-rc-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><span style="width:' + pct + '%"></span></div></div>' +
+              '<div class="tl-tabs tl-tabs--mini tl-rc-filtro" role="tablist">' + [["todos", "Todos"], ["sin", "Sin receta (" + (entradas.length - conReceta) + ")"], ["con", "Con receta"]]
+                .map((x) => '<button type="button" role="tab" data-filtro="' + x[0] + '" class="' + (EC.filtro === x[0] ? "is-activo" : "") + '">' + x[1] + "</button>").join("") + "</div></div>"
+            : '<div class="tl-vacio" style="margin-bottom:14px">Aún no hay productos en la vitrina. Cuando los agregues en <a href="#/web/productos">Página web → Productos</a> aparecerán aquí para completar su receta.</div>') +
+          grupos.map((g) => '<h3 class="tl-grupo">' + esc(CATEGORIAS_VITRINA[g.c] || g.c) + " <span>(" + g.items.filter((x) => x[0].receta).length + "/" + g.items.length + ")</span></h3>" +
+            '<ul class="tl-lista">' + g.items.map((x) => x[0].receta
+              ? filaReceta(x[0].receta, x[0].precio, nombreEntrada(x[0]), 'data-acc="receta" data-id="' + x[0].receta.id + '" data-e="' + x[1] + '"')
+              : filaFalta(x[0], x[1])).join("") + "</ul>").join("") +
+          (otrasV.length || (!q && EC.filtro !== "sin")
+            ? '<h3 class="tl-grupo">Productos nuevos y otras recetas <span>(' + otrasV.length + ")</span></h3>" +
+              (otrasV.length
+                ? '<ul class="tl-lista">' + otrasV.map((r) => filaReceta(r, null, r.nombre, 'data-acc="receta" data-id="' + r.id + '"')).join("") + "</ul>"
+                : '<p class="tl-grupo-vacio">Para un producto que aún no está en la vitrina, usa el botón «Nueva receta».</p>')
+            : "") +
+          (q && !grupos.length && !otrasV.length ? '<div class="tl-vacio">Ninguna receta coincide.</div>' : "");
       } else {
         const lista = insumosL.filter((i) => !q || i.nombre.toLowerCase().includes(q));
         cuerpo = lista.length
@@ -1326,14 +1385,17 @@
     main.onclick = (e) => {
       const t = e.target.closest("[data-tab]");
       if (t) { EC.tab = t.dataset.tab; EC.buscar = ""; return pintar(); }
+      const fl = e.target.closest("[data-filtro]");
+      if (fl) { EC.filtro = fl.dataset.filtro; return pintar(); }
       const b = e.target.closest("[data-acc]");
       if (!b) return;
       const a = b.dataset.acc;
-      if (a === "nuevo") return EC.tab === "recetas" ? editorReceta(null, insumosL, insumos, [], navegar) : formInsumo(null, navegar);
+      if (a === "nuevo") return EC.tab === "recetas" ? editorReceta(null, insumosL, insumos, [], navegar, null, entradas) : formInsumo(null, navegar);
       if (a === "insumo") return formInsumo(insumos[b.dataset.id], navegar);
+      if (a === "completar") return editorReceta(null, insumosL, insumos, [], navegar, entradas[+b.dataset.e], entradas);
       if (a === "receta") {
         const r = recetas.find((x) => String(x.id) === b.dataset.id);
-        if (r) editorReceta(r, insumosL, insumos, lineasDe(r.id), navegar);
+        if (r) editorReceta(r, insumosL, insumos, lineasDe(r.id), navegar, b.dataset.e != null ? entradas[+b.dataset.e] : null, entradas);
       }
     };
   }
@@ -1385,18 +1447,33 @@
     });
   }
 
-  function editorReceta(receta, insumosL, insumos, lineasIniciales, alGuardar) {
+  function editorReceta(receta, insumosL, insumos, lineasIniciales, alGuardar, entrada, entradas) {
     if (!insumosL.length) { toast("Primero agrega al menos un insumo", true); EC.tab = "insumos"; return navegar(); }
-    const v = receta || { rinde: 1, horas_trabajo: 0, costo_extra: 0 };
+    entradas = entradas || [];
+    const v = Object.assign({ rinde: 1, horas_trabajo: 0, costo_extra: 0 }, receta || {});
+    // Producto de la vitrina al que corresponde (si viene de «Completar receta»).
+    if (!receta && entrada) { v.nombre = nombreEntrada(entrada); v.precio_venta = entrada.precio; }
+    const claveDe = (e) => e.p.id + "|" + e.opcion;
+    const vinculoIni = entrada ? claveDe(entrada) : receta && receta.producto_id ? receta.producto_id + "|" + (receta.opcion || "") : "";
+    if (entrada && entrada.precio) v.precio_venta = entrada.precio;
+    const opcionesVinculo = '<option value="">Producto nuevo (aún no está en la vitrina)</option>' +
+      entradas.map((e) => {
+        const k = claveDe(e);
+        const ocupada = e.receta && (!receta || e.receta.id !== receta.id);
+        return '<option value="' + esc(k) + '"' + (k === vinculoIni ? " selected" : "") + (ocupada ? " disabled" : "") + ">" +
+          esc(nombreEntrada(e) + (e.precio ? " — " + plata(e.precio) : "") + (ocupada ? " (ya tiene receta)" : "")) + "</option>";
+      }).join("");
     const lineas = lineasIniciales.map((l) => ({ insumo_id: String(l.insumo_id), cantidad: l.cantidad, unidad: l.unidad }));
     if (!lineas.length) lineas.push({ insumo_id: "", cantidad: "", unidad: "g" });
     const opcionesInsumo = (sel) => '<option value="">Elegir insumo…</option>' +
       insumosL.map((i) => '<option value="' + i.id + '"' + (String(i.id) === String(sel) ? " selected" : "") + ">" + esc(i.nombre) + "</option>").join("");
     const m = abrirModal({
-      titulo: receta ? receta.nombre : "Nueva receta",
+      titulo: receta ? receta.nombre : entrada ? "Completar receta" : "Nueva receta",
       ancha: true,
       html:
         '<form class="tl-form" novalidate><div class="tl-dos"><div class="tl-editor">' +
+        '<label class="tl-campo"><span>Producto de la vitrina</span><select name="vinculo">' + opcionesVinculo + "</select>" +
+        "<small>Unida a un producto, el cálculo se compara con su precio actual en guscake.cl.</small></label>" +
         '<label class="tl-campo"><span>Nombre del producto *</span><input name="nombre" placeholder="Ej: Torta tres leches 20 personas" value="' + esc(v.nombre) + '" required></label>' +
         '<div class="tl-fila tl-fila--3"><label class="tl-campo"><span>Rinde (porciones)</span><input name="rinde" type="number" inputmode="numeric" min="1" step="1" value="' + esc(v.rinde) + '"></label>' +
         '<label class="tl-campo"><span>Horas de trabajo</span><input name="horas_trabajo" type="number" inputmode="decimal" min="0" step="0.25" value="' + esc(v.horas_trabajo) + '"></label>' +
@@ -1415,6 +1492,14 @@
     });
     const f = m.el.querySelector("form");
     const $lin = m.el.querySelector("#rc-lineas");
+    // Al elegir un producto de la vitrina se completan el nombre y el precio actual.
+    let nombreAuto = vinculoIni ? f.elements.nombre.value : "";
+    f.elements.vinculo.addEventListener("change", () => {
+      const e = entradas.find((x) => claveDe(x) === f.elements.vinculo.value);
+      if (!e) return;
+      if (!f.elements.nombre.value.trim() || f.elements.nombre.value === nombreAuto) f.elements.nombre.value = nombreAuto = nombreEntrada(e);
+      if (e.precio) f.elements.precio_venta.value = e.precio;
+    });
     const $calc = m.el.querySelector("#rc-calc");
 
     function pintarLineas() {
@@ -1500,6 +1585,12 @@
         notas: d.notas,
         actualizado: new Date().toISOString(),
       };
+      // Unión con el producto de la vitrina (columnas nuevas de supabase.sql)
+      const vin = entradas.find((x) => claveDe(x) === d.vinculo);
+      if (vin || (receta && "producto_id" in receta)) {
+        fila.producto_id = vin ? vin.p.id : null;
+        fila.opcion = vin ? vin.opcion : "";
+      }
       try {
         await conBoton(f.querySelector("[type=submit]"), async () => {
           const guardada = receta ? await api.actualizar("recetas", receta.id, fila) : await api.crear("recetas", fila);
@@ -1509,7 +1600,10 @@
         });
         toast(receta ? "Receta actualizada" : "Receta guardada");
         m.cerrar(); alGuardar();
-      } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
+      } catch (ex) {
+        err.textContent = /producto_id|opcion/i.test((ex && ex.message) || "") ? "Falta ejecutar supabase.sql (recetas unidas a los productos de la vitrina)." : errMsg(ex);
+        err.hidden = false;
+      }
     });
   }
 
