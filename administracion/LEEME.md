@@ -4,13 +4,13 @@ Es la zona de gestión interna de la pastelería. Tiene:
 
 - **Inicio** (incluye los pedidos): resumen del día, el **calendario de pedidos** en grande, el detalle del día elegido, la pestaña **Pendientes** y, abajo, cuadros pequeños con las **próximas entregas** (hoy, mañana, resto de la semana y atrasados). Desde aquí se crean y editan los pedidos.
 - **Costos:** insumos con su precio de compra y recetas. Calcula el precio sugerido de cada producto.
-- **Página web:** todo lo que se ve en guscake.cl, en pestañas: **Productos** (la vitrina: precios, fotos, disponible/agotado, categorías), **Avisos**, **Arma tu torta** y **Banquetería**.
 - **Gastos:** gastos por mes y por categoría.
+- **Página web:** todo lo que se ve en guscake.cl, en pestañas: **Productos** (la vitrina: precios, fotos, disponible/agotado, categorías), **Avisos**, **Arma tu torta** y **Banquetería**.
 - **Ajustes:** valor hora, gastos fijos, ganancia, redondeo, avisos y partida de la ruta.
 - **Mi perfil:** nombre, teléfono, notificaciones y cambio de contraseña.
 - **Panel de control** (solo el administrador, en color morado): pestañas **Actividad** (quién está conectado y qué cambió el equipo) y **Usuarios** (autorizar personas, cambiar su rol o quitarles el acceso).
 
-Cada persona tiene un ícono según su rol: **corona** 👑 = administrador, **gorro de chef** = pastelero. Se ve arriba a la derecha, en Mi perfil y en la lista de usuarios.
+Cada persona tiene un ícono según su rol: **corona** 👑 = administrador, **gorro de chef** = pastelero. Se ve en la franja superior, junto a la palabra «Administración» (la franja es morada para el administrador y dorada para el pastelero), en Mi perfil y en la lista de usuarios.
 
 **Cómo se entra:** en la página principal, pulsa el **candado tenue** arriba a la derecha, junto al carrito. También puedes ir directo a `https://www.guscake.cl/administracion/` y guardarlo en favoritos o en la pantalla de inicio del celular. Al cerrar sesión, la página vuelve sola a la portada de guscake.cl.
 
@@ -169,11 +169,12 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 4. **Productos de la vitrina** (Página web → Productos): agrega, edita, oculta o elimina productos de la vitrina. El interruptor **En vitrina / Oculto** publica o retira un producto al instante, sin borrarlo. Las fotos se pueden subir o tomar con el celular: se achican solas y se guardan en Supabase. Los cambios se ven en la página al recargarla.
    - **Disponible / Agotado:** al lado de cada producto. Solo uno de los dos queda marcado. Agotado se ve en la página con la etiqueta roja «Agotado» y sin botón para agregar.
    - **Apagar una categoría completa:** junto al título de cada categoría (por ejemplo, Navidad) hay un interruptor. Apagada, ninguno de sus productos se muestra en la página, aunque cada uno siga marcado «En vitrina». Al encenderla vuelven todos como estaban.
+   - **Crear una categoría nueva:** botón **Nueva categoría** (arriba, junto a «Nuevo producto»). Pide el nombre y un emoji opcional. La categoría aparece en la vitrina como una fila nueva, después de las de siempre, en cuanto tenga al menos un producto visible. Una categoría creada por el equipo se puede eliminar mientras no tenga productos. (Necesita haber ejecutado el `supabase.sql` actualizado.)
 
 **Calendario de pedidos:** el color de cada día es más intenso mientras más pedidos tiene. Cada pedido lleva un ícono de pago: ✓ verde = pagado, círculo a medias naranjo = abonado (pagó una parte), círculo rojo vacío = no pagado. La leyenda está debajo del calendario.
 
 ## Ruta del día
-En **Pedidos → Ruta del día** (o desde el aviso en Inicio) se ordenan los despachos del día para hacer el menor recorrido posible, respetando las horas comprometidas.
+En **Inicio → Ruta del día** (o desde el aviso en Inicio) se ordenan los despachos del día para hacer el menor recorrido posible, respetando las horas comprometidas.
 - Primero guarda la dirección de la pastelería en **Ajustes → Partida de la ruta del día**.
 - Puedes elegir la hora de salida, partir desde tu ubicación actual (útil a mitad del reparto) y volver a la pastelería al final.
 - **Google Maps** abre la ruta completa con todas las paradas en orden (si hay más de 10, se divide en tramos). **Waze** y **Mapas de iPhone** navegan a un destino a la vez: cada parada tiene sus botones, y arriba está siempre la siguiente.
@@ -187,7 +188,7 @@ En **Pedidos → Ruta del día** (o desde el aviso en Inicio) se ordenan los des
 | Pedidos, calendario, mapa y gastos | ✅ | ✅ |
 | Insumos, recetas y costos | ✅ | ✅ |
 | Ajustes del cálculo (valor hora, % gastos y ganancia) | ✅ | ✅ |
-| Inventario de la vitrina | ✅ | ✅ |
+| Productos de la vitrina (Página web) | ✅ | ✅ |
 | Página web: avisos, Arma tu torta, banquetería | ✅ | ✅ |
 | Ruta del día y avisos de entregas | ✅ | ✅ |
 | Panel de control (quién está conectado) | — | ✅ |

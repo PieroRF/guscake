@@ -471,9 +471,9 @@
   const RUTAS = {
     inicio: { titulo: "Inicio", icono: "inicio", vista: vistaInicio },
     cobro: { titulo: "Costos", icono: "cobro", vista: vistaCobro },
+    gastos: { titulo: "Gastos", icono: "gastos", vista: vistaGastos },
     web: { titulo: "Página web", icono: "web", vista: vistaGrupo("web") },
     ruta: { titulo: "Ruta del día", icono: "pedidos", vista: vistaRuta, oculta: true },
-    gastos: { titulo: "Gastos", icono: "gastos", vista: vistaGastos, pc: true },
     ajustes: { titulo: "Ajustes", icono: "ajustes", vista: vistaAjustes, pc: true },
     perfil: { titulo: "Mi perfil", icono: "perfil", vista: vistaPerfil },
     control: { titulo: "Panel de control", icono: "control", vista: vistaGrupo("control"), pc: true, admin: true },
@@ -574,8 +574,13 @@
       return solo("aviso_correo") ? "cambió sus avisos por correo" : "actualizó su perfil";
     }
     if (tabla === "categorias_ocultas") {
-      const c = CATEGORIAS_VITRINA[d.categoria] || d.categoria || "";
+      if (!CATEGORIAS_VITRINA[d.categoria]) return null; // categoría recién eliminada
+      const c = CATEGORIAS_VITRINA[d.categoria];
       return accion === "crear" ? "apagó la categoría " + c + " en la página" : "encendió la categoría " + c + " en la página";
+    }
+    if (tabla === "categorias") {
+      const c = (d.nombre ? d.nombre + (d.emoji ? " " + d.emoji : "") : CATEGORIAS_VITRINA[d.slug]) || d.slug || "";
+      return accion === "crear" ? "creó la categoría " + c + " en la página" : accion === "borrar" ? "eliminó la categoría " + c : "modificó la categoría " + c;
     }
     if (accion === "actualizar" && tabla === "pedidos") {
       if (solo("pago")) return d.pago === "pagado" ? "marcó un pedido como pagado" : "marcó un pedido como no pagado";
@@ -681,8 +686,18 @@
     return m ? m[1] : "";
   }
 
+  // Saludo e inicial de la franja superior
+  const saludoTop = () => {
+    const primer = String(S.perfil.nombre || "").trim().split(/\s+/)[0];
+    return primer ? "Hola, " + primer : S.user.email;
+  };
+  const inicialTop = () => (String(S.perfil.nombre || S.user.email || "?").trim()[0] || "?").toUpperCase();
+
   function pintarShell() {
     const nombre = S.perfil.nombre || S.user.email;
+    const admin = esAdmin();
+    const rolCls = admin ? "admin" : "pastelero";
+    const fechaTop = new Date().toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
     const enlaces = Object.keys(RUTAS)
       .filter((k) => (!RUTAS[k].admin || esAdmin()) && !RUTAS[k].oculta)
       .map((k) => {
@@ -695,8 +710,12 @@
       }).join("");
     $app.innerHTML =
       '<div class="tl-shell">' +
-      '<header class="tl-top"><div class="tl-top-marca"><img src="../img/logo-icon.png" alt=""><strong>Administración</strong></div>' +
-      '<div class="tl-top-user"><span class="tl-top-nombre">' + esc(nombre) + '</span><span class="tl-rol tl-rol--' + (esAdmin() ? "admin" : "pastelero") + '" title="' + rolTxt(S.perfil.rol) + '">' + iconoRol(S.perfil.rol) + "<span>" + (esAdmin() ? "Admin" : "Pastelero") + "</span></span>" +
+      '<header class="tl-top tl-top--' + rolCls + '">' +
+      '<div class="tl-top-marca"><span class="tl-top-logo"><img src="../img/logo-icon.png" alt=""></span>' +
+      '<div class="tl-top-tit"><strong>Administración<span class="tl-top-ico" title="' + esc(rolTxt(S.perfil.rol)) + '">' + (admin ? IC.corona : IC.gorro) + "</span></strong>" +
+      "<small>" + (admin ? "Perfil administrador" : "Perfil pastelero") + " · GusCake</small></div></div>" +
+      '<div class="tl-top-user"><div class="tl-top-quien"><span class="tl-top-nombre">' + esc(saludoTop()) + '</span><span class="tl-top-fecha">' + esc(fechaTop) + "</span></div>" +
+      '<span class="tl-top-avatar" title="' + esc(nombre) + '" aria-hidden="true">' + esc(inicialTop()) + "</span>" +
       '<button type="button" class="tl-icono-btn" id="btn-salir" aria-label="Cerrar sesión" title="Cerrar sesión">' + IC.salir + "</button></div></header>" +
       '<nav class="tl-nav" aria-label="Secciones">' + enlaces + "</nav>" +
       '<main class="tl-main" id="main" tabindex="-1"></main></div>';
@@ -728,7 +747,7 @@
       history.replaceState(null, "", location.pathname + "#/inicio");
     }
     document.querySelectorAll(".tl-nav a").forEach((a) => {
-      const activo = a.dataset.ruta === ruta || (ruta === "ruta" && a.dataset.ruta === "inicio") || (ruta === "ajustes" || ruta === "control" || ruta === "gastos") && a.dataset.ruta === "perfil" && !window.matchMedia("(min-width: 900px)").matches;
+      const activo = a.dataset.ruta === ruta || (ruta === "ruta" && a.dataset.ruta === "inicio") || (ruta === "ajustes" || ruta === "control") && a.dataset.ruta === "perfil" && !window.matchMedia("(min-width: 900px)").matches;
       a.classList.toggle("is-activo", activo);
       if (activo) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
@@ -1498,6 +1517,18 @@
      INVENTARIO: productos publicados en la vitrina de guscake.cl
      ------------------------------------------------------------------ */
   const CATEGORIAS_VITRINA = { navidad: "Navidad 🎄", tortas: "Tortas 🎂", tartas: "Tartas 🍰", premium: "Dulce variedad ⭐", "peque-dulces": "Peque-Dulces 🍪" };
+  const CAT_BASE = Object.keys(CATEGORIAS_VITRINA);
+  const CAT_NUEVAS = [];
+  // Agrega a la lista las categorías guardadas en la tabla «categorias».
+  function cargarCategorias(filas) {
+    CAT_NUEVAS.splice(0).forEach((k) => { delete CATEGORIAS_VITRINA[k]; });
+    (filas || []).forEach((c) => {
+      if (!c || !c.slug || CAT_BASE.indexOf(c.slug) > -1) return;
+      CATEGORIAS_VITRINA[c.slug] = c.nombre + (c.emoji ? " " + c.emoji : "");
+      CAT_NUEVAS.push(c.slug);
+    });
+  }
+  const slugCategoria = (t) => sinTilde(t).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   const ETIQUETAS = ["", "Destacado", "Nuevo", "Agotado", "Edición limitada", "Por encargo"];
   const EI = { cat: "todas", buscar: "" };
 
@@ -1536,13 +1567,17 @@
   }
 
   async function vistaInventario(main, vigente) {
-    const [productos, ocultasFilas] = await Promise.all([
+    const [productos, ocultasFilas, nuevasFilas] = await Promise.all([
       api.listar("productos", { orden: ["orden", "id"] }),
       // null = falta ejecutar supabase.sql (tabla nueva): el resto sigue funcionando
       api.listar("categorias_ocultas").catch(() => null),
+      api.listar("categorias", { orden: ["orden", "creado"] }).catch(() => null),
     ]);
     if (!vigente()) return;
+    cargarCategorias(nuevasFilas);
     const conCategorias = ocultasFilas !== null;
+    const conNuevas = nuevasFilas !== null;
+    if (EI.cat !== "todas" && !CATEGORIAS_VITRINA[EI.cat]) EI.cat = "todas";
     const apagadas = new Set((ocultasFilas || []).map((c) => c.categoria));
     const estaAgotado = (p) => !!p.agotado || /^agotado$/i.test(p.etiqueta || "");
     const enVitrina = (p) => p.visible && !apagadas.has(p.categoria);
@@ -1552,10 +1587,13 @@
       const agotados = productos.filter((p) => enVitrina(p) && estaAgotado(p)).length;
       const q = EI.buscar.toLowerCase();
       const lista = productos.filter((p) => (EI.cat === "todas" || p.categoria === EI.cat) && (!q || p.nombre.toLowerCase().includes(q)));
-      const grupos = Object.keys(CATEGORIAS_VITRINA).map((c) => ({ c, items: lista.filter((p) => p.categoria === c) })).filter((g) => g.items.length);
+      // Las categorías nuevas se muestran aunque estén vacías (para agregarles productos).
+      const grupos = Object.keys(CATEGORIAS_VITRINA).map((c) => ({ c, items: lista.filter((p) => p.categoria === c) }))
+        .filter((g) => g.items.length || (CAT_NUEVAS.indexOf(g.c) > -1 && !q && (EI.cat === "todas" || EI.cat === g.c)));
       main.innerHTML =
         '<div class="tl-head"><div><h1>Productos de la vitrina</h1><p>Lo que cambies aquí se ve en guscake.cl al recargar la página.</p></div>' +
-        '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo producto</button></div>" +
+        '<div class="tl-head-acc">' + (conNuevas ? '<button type="button" class="tl-btn tl-btn--sec" data-acc="nueva-cat">' + IC.mas + "Nueva categoría</button>" : "") +
+        '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo producto</button></div></div>" +
         '<div class="tl-metricas">' +
         '<div class="tl-metrica tl-metrica--oscura"><span>En la vitrina</span><strong>' + visibles + "</strong></div>" +
         '<div class="tl-metrica"><span>Ocultos o apagados</span><strong>' + (productos.length - visibles) + "</strong></div>" +
@@ -1564,17 +1602,23 @@
         '<div class="tl-chips">' + [["todas", "Todas"]].concat(Object.keys(CATEGORIAS_VITRINA).map((c) => [c, CATEGORIAS_VITRINA[c]]))
           .map((x) => '<button type="button" class="tl-chip' + (EI.cat === x[0] ? " is-activo" : "") + '" data-cat="' + x[0] + '">' + esc(x[1]) + "</button>").join("") + "</div>" +
         '<div class="tl-form" style="margin-bottom:12px"><input type="search" id="inv-buscar" placeholder="Buscar producto…" value="' + esc(EI.buscar) + '" aria-label="Buscar producto"></div>' +
-        (!productos.length
+        (!productos.length && !CAT_NUEVAS.length
           ? '<div class="tl-vacio">El inventario está vacío. Mientras lo esté, la vitrina sigue usando la planilla de Google.<br>Carga los productos actuales con <strong>productos-iniciales.sql</strong> (guía, paso 11) o crea el primero con «Nuevo producto».</div>'
           : grupos.length
             ? grupos.map((g) => {
               const off = apagadas.has(g.c);
+              const nueva = CAT_NUEVAS.indexOf(g.c) > -1;
               return '<div class="tl-cat' + (off ? " is-apagada" : "") + '">' +
-              '<div class="tl-cat-cab"><h3 class="tl-grupo">' + esc(CATEGORIAS_VITRINA[g.c]) + ' <span>(' + g.items.length + ")</span></h3>" +
+              '<div class="tl-cat-cab"><h3 class="tl-grupo">' + esc(CATEGORIAS_VITRINA[g.c]) + ' <span>(' + g.items.length + ")</span>" +
+              (nueva ? '<span class="tl-cat-nueva">Creada por el equipo</span>' : "") + "</h3>" +
+              '<div class="tl-cat-acc">' +
+              (nueva && !g.items.length ? '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="borrar-cat" data-slug="' + esc(g.c) + '">' + IC.basura + "Eliminar</button>" : "") +
               (conCategorias
                 ? '<label class="tl-cat-switch" title="Encender o apagar toda la categoría en la página"><input type="checkbox" role="switch" data-cat-vis="' + esc(g.c) + '"' + (off ? "" : " checked") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (off ? "Categoría apagada" : "Categoría encendida") + "</span></label>"
-                : "") + "</div>" +
+                : "") + "</div></div>" +
               (off ? '<p class="tl-cat-aviso">Apagada: ninguno de estos productos se muestra en la página. Enciéndela para volver a mostrarlos.</p>' : "") +
+              (!g.items.length ? '<div class="tl-cat-vacia"><span>Esta categoría aún no tiene productos. No se muestra en la página hasta que tenga al menos uno.</span>' +
+                '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="nuevo" data-en="' + esc(g.c) + '">' + IC.mas + "Agregar producto</button></div>" : "") +
               '<ul class="tl-lista">' + g.items.map((p) => {
                 const foto = fotoProducto(p);
                 const ago = estaAgotado(p);
@@ -1582,9 +1626,9 @@
                   '<button type="button" class="tl-prod-abrir" data-acc="editar" aria-label="Editar ' + esc(p.nombre) + '">' +
                   '<span class="tl-prod-foto">' + (foto ? '<img src="' + esc(foto) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + "</span>" +
                   '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.nombre) + "</span>" +
-                  '<span class="tl-item-sub">' + esc(precioDesde(p)) + ((p.opciones || []).length > 1 ? " · " + p.opciones.length + " tamaños" : "") + "</span>" +
+                  '<span class="tl-item-linea"><span class="tl-item-sub">' + esc(precioDesde(p)) + ((p.opciones || []).length > 1 ? " · " + p.opciones.length + " tamaños" : "") + "</span>" +
                   (p.etiqueta && !/^agotado$/i.test(p.etiqueta) ? '<span class="tl-etq">' + esc(p.etiqueta) + "</span>" : "") +
-                  "</span></button>" +
+                  "</span></span></button>" +
                   '<div class="tl-prod-ctrl">' +
                   '<div class="tl-disp" role="radiogroup" aria-label="Disponibilidad de ' + esc(p.nombre) + '">' +
                   '<button type="button" role="radio" class="tl-disp-si" data-disp="si" aria-checked="' + !ago + '">Disponible</button>' +
@@ -1623,7 +1667,23 @@
       }
       const b = e.target.closest("[data-acc]");
       if (!b) return;
-      if (b.dataset.acc === "nuevo") return formProducto(null, productos, navegar);
+      if (b.dataset.acc === "nuevo") { if (b.dataset.en) EI.cat = b.dataset.en; return formProducto(null, productos, navegar); }
+      if (b.dataset.acc === "nueva-cat") return formCategoria(navegar);
+      if (b.dataset.acc === "borrar-cat") {
+        const slug = b.dataset.slug;
+        const nom = CATEGORIAS_VITRINA[slug] || slug;
+        if (productos.some((p) => p.categoria === slug)) return toast("Primero mueve o elimina los productos de " + nom + ".", true);
+        if (!(await confirmar("Eliminar categoría", "Se eliminará la categoría «" + nom + "». No tiene productos, así que la página no cambia.", "Eliminar"))) return;
+        try {
+          await api.borrarDonde("categorias", "slug", slug);
+          delete CATEGORIAS_VITRINA[slug];
+          if (apagadas.has(slug)) await api.borrarDonde("categorias_ocultas", "categoria", slug).catch(() => null);
+          if (EI.cat === slug) EI.cat = "todas";
+          toast("Categoría «" + nom + "» eliminada");
+          navegar();
+        } catch (ex) { toast(errMsg(ex), true); }
+        return;
+      }
       if (b.dataset.acc === "editar") {
         const p = productos.find((x) => String(x.id) === b.closest("[data-id]").dataset.id);
         if (p) formProducto(p, productos, navegar);
@@ -1657,6 +1717,48 @@
       } catch (ex) { e.target.checked = !valor; toast(errMsg(ex), true); }
       finally { e.target.disabled = false; }
     };
+  }
+
+  function formCategoria(alGuardar) {
+    const m = abrirModal({
+      titulo: "Nueva categoría",
+      html:
+        '<form class="tl-form" novalidate>' +
+        '<p class="tl-ayuda-hoja" style="margin:0">Aparece como una fila nueva en la vitrina de guscake.cl, después de las categorías de siempre, en cuanto tenga al menos un producto visible.</p>' +
+        '<div class="tl-fila tl-fila--cat"><label class="tl-campo"><span>Nombre *</span><input name="nombre" maxlength="40" placeholder="Ej.: Sin azúcar" required></label>' +
+        '<label class="tl-campo tl-campo--emoji"><span>Emoji</span><input name="emoji" maxlength="8" placeholder="🍓" autocomplete="off"></label></div>' +
+        '<div class="tl-cat-prev" aria-live="polite">Así se verá: <strong id="cat-prev">Nueva categoría</strong></div>' +
+        '<div class="tl-error" hidden></div>' +
+        '<div class="tl-modal-acciones"><button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>' +
+        '<button type="submit" class="tl-btn tl-btn--pri">Crear categoría</button></div></form>',
+    });
+    const f = m.el.querySelector("form");
+    const prev = m.el.querySelector("#cat-prev");
+    f.addEventListener("input", () => {
+      const d = leerForm(f);
+      prev.textContent = (d.nombre.trim() || "Nueva categoría") + (d.emoji.trim() ? " " + d.emoji.trim() : "");
+    });
+    setTimeout(() => f.elements.nombre.focus(), 50);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const d = leerForm(f);
+      const err = f.querySelector(".tl-error");
+      err.hidden = true;
+      const nombre = d.nombre.trim().replace(/\s+/g, " ");
+      const emoji = d.emoji.trim();
+      const slug = slugCategoria(nombre);
+      const repetida = Object.keys(CATEGORIAS_VITRINA).some((k) => k === slug || sinTilde(CATEGORIAS_VITRINA[k]).replace(/[^a-z0-9 ]/g, "").trim() === sinTilde(nombre).replace(/[^a-z0-9 ]/g, "").trim());
+      if (!nombre || !slug) { err.textContent = "Escribe el nombre de la categoría (con letras o números)."; err.hidden = false; return; }
+      if (repetida) { err.textContent = "Ya existe una categoría con ese nombre."; err.hidden = false; return; }
+      try {
+        await conBoton(f.querySelector("[type=submit]"), () => api.crear("categorias", { slug, nombre, emoji, orden: CAT_NUEVAS.length + 1 }));
+        toast("Categoría «" + nombre + "» creada. Agrégale productos para que aparezca en la página.");
+        m.cerrar(); alGuardar();
+      } catch (ex) {
+        err.textContent = ex && ex.code === "23505" ? "Ya existe una categoría con ese nombre." : /categorias/i.test((ex && ex.message) || "") ? "Falta ejecutar supabase.sql (tabla «categorias»)." : errMsg(ex);
+        err.hidden = false;
+      }
+    });
   }
 
   function formProducto(prod, todos, alGuardar) {
@@ -1802,6 +1904,7 @@
   }
 
   const COLORES_AVISO = [["dorado", "Dorado"], ["rojo", "Rojo"], ["verde", "Verde"], ["morado", "Morado"], ["naranjo", "Naranjo"], ["rosado", "Rosado"]];
+  const COLOR_AVISO_HEX = { dorado: "#D9A94F", rojo: "#B3263A", verde: "#2F7D4F", morado: "#6A3FA0", naranjo: "#C26A1B", rosado: "#D9668A" };
   const PASOS_TORTA = ["Tamaño", "Bizcocho", "Relleno", "Cobertura", "Extras"];
   const PASO_DE = { tamano: "Tamaño", tamanos: "Tamaño", bizcocho: "Bizcocho", bizcochos: "Bizcocho", relleno: "Relleno", rellenos: "Relleno", cobertura: "Cobertura", coberturas: "Cobertura", detalle: "Extras", detalles: "Extras", extra: "Extras", extras: "Extras", adicional: "Extras", adicionales: "Extras" };
   const esGaleria = (cat) => /^(galeria|fotos?)$/.test(sinTilde(cat));
@@ -1814,6 +1917,7 @@
       columnas: ["activo", "titulo", "texto", "boton", "enlace", "desde", "hasta", "color", "redes", "detalle"],
       sw: { k: "activo", si: "Encendido", no: "Apagado", etiqueta: "Aviso encendido", ayuda: "Apágalo para guardarlo sin mostrarlo." },
       nuevaFila: () => ({ activo: "si", color: "dorado", redes: "no" }),
+      ico: (r) => ({ emoji: "📣", color: COLOR_AVISO_HEX[r.color] || COLOR_AVISO_HEX.dorado }),
       titulo: (r) => r.titulo || r.texto || "(sin texto)",
       sub: (r) => {
         const partes = [];
@@ -1851,6 +1955,7 @@
       grupo: { k: "paso", de: (r) => PASO_DE[sinTilde(r.paso).replace(/\s+/g, "")] || "", lista: () => PASOS_TORTA },
       obligatorios: ["Tamaño", "Bizcocho", "Relleno", "Cobertura"],
       nuevaFila: (g) => ({ paso: g || "Tamaño", disponible: "si" }),
+      ico: (r) => ({ emoji: { "Tamaño": "🎂", Bizcocho: "🧁", Relleno: "🍯", Cobertura: "🍫", Extras: "🍓" }[PASO_DE[sinTilde(r.paso).replace(/\s+/g, "")]] || "🎂" }),
       titulo: (r) => r.opcion || "(sin nombre)",
       sub: (r) => {
         const precio = PASO_DE[sinTilde(r.paso)] === "Tamaño" ? "Precio base " + plata(num(r.precio_base)) : num(r.precio_extra) ? "+ " + plata(num(r.precio_extra)) : "Sin costo extra";
@@ -1881,6 +1986,7 @@
         },
       },
       nuevaFila: (g) => ({ categoria: g || "Clásicos", disponible: "si" }),
+      ico: (r) => ({ emoji: /premium/i.test(r.categoria) ? "⭐" : /mini/i.test(r.categoria) ? "🍬" : "🧁" }),
       esFoto: (r) => esGaleria(r.categoria),
       titulo: (r, i, filas) => esGaleria(r.categoria) ? "Foto " + (filas.filter((x, j) => j <= i && esGaleria(x.categoria)).length) : r.producto || "(sin nombre)",
       sub: (r) => esGaleria(r.categoria) ? (r.foto_drive ? "Galería de la página de Banquetería" : "Falta la foto") : [num(r.precio_unidad) ? plata(num(r.precio_unidad)) + " c/u" : "Precio por confirmar", r.descripcion].filter(Boolean).join(" · "),
@@ -1945,16 +2051,19 @@
       const pos = mismos.indexOf(i);
       const foto = hoja.esFoto && hoja.esFoto(r) ? fotoProducto({ foto: r.foto_drive }) : "";
       const muestra = hoja.muestra ? hoja.muestra(r) : "";
+      const ico = hoja.ico ? hoja.ico(r) : null;
       return '<li class="tl-item tl-prod' + (visible ? "" : " is-oculto") + '" data-i="' + i + '">' +
         '<span class="tl-orden"><button type="button" data-acc="subir" aria-label="Subir"' + (pos <= 0 ? " disabled" : "") + ">" + IC.arriba + "</button>" +
         '<button type="button" data-acc="bajar" aria-label="Bajar"' + (pos >= mismos.length - 1 ? " disabled" : "") + ">" + IC.abajo + "</button></span>" +
         '<button type="button" class="tl-prod-abrir" data-acc="editar" aria-label="Editar">' +
         (hoja.esFoto && hoja.esFoto(r) ? '<span class="tl-prod-foto">' + (foto ? '<img src="' + esc(foto) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + "</span>" : "") +
-        (muestra ? '<span class="tl-muestra" style="background:' + esc(muestra) + '"></span>' : "") +
+        (!(hoja.esFoto && hoja.esFoto(r)) && (muestra || ico)
+          ? '<span class="tl-prod-ico' + (muestra ? " tl-prod-ico--color" : "") + '"' + (muestra ? ' style="background:' + esc(muestra) + '"' : ico && ico.color ? ' style="--c:' + esc(ico.color) + '"' : "") + ' aria-hidden="true">' + (muestra ? "" : esc(ico.emoji)) + "</span>"
+          : "") +
         '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(hoja.titulo(r, i, filas)) + "</span>" +
-        '<span class="tl-item-sub">' + esc(hoja.sub(r)) + "</span>" +
+        '<span class="tl-item-linea"><span class="tl-item-sub">' + esc(hoja.sub(r)) + "</span>" +
         (etq ? '<span class="tl-etq' + (etq[1] ? " tl-etq--" + etq[1] : "") + '">' + esc(etq[0]) + "</span>" : "") +
-        "</span></button>" +
+        "</span></span></button>" +
         '<label class="tl-switch tl-prod-vis"><input type="checkbox" data-k="sw"' + (visible ? " checked" : "") + "><span>" + (visible ? hoja.sw.si : hoja.sw.no) + "</span></label></li>";
     }
 
@@ -2513,7 +2622,6 @@
     main.innerHTML =
       '<div class="tl-head"><div><h1>Mi perfil</h1><p class="tl-perfil-sub">' + esc(S.user.email) + " " + chipRol(S.perfil.rol) + "</p></div></div>" +
       '<ul class="tl-lista tl-nav-solo-movil-bloque" style="margin-bottom:14px">' +
-      '<li><a class="tl-item tl-mas-item" href="#/gastos">' + IC.gastos.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Gastos</span><span class="tl-item-sub">Lo que sale de la caja, mes a mes</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
       '<li><a class="tl-item tl-mas-item" href="#/ajustes">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes</span><span class="tl-item-sub">Cálculo, avisos de entregas y partida de la ruta</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
       (esAdmin() ? '<li class="tl-mas-sep">' + iconoRol("admin") + "Administrador</li>" +
       '<li><a class="tl-item tl-mas-item tl-mas-item--admin" href="#/control">' + IC.control.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Panel de control</span><span class="tl-item-sub">Actividad del equipo y quién está conectado</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
@@ -2549,8 +2657,10 @@
       try {
         const nuevo = await conBoton(fp.querySelector("[type=submit]"), () => api.actualizar("perfiles", p.id, { nombre: d.nombre, telefono: d.telefono }));
         S.perfil = Object.assign({}, S.perfil, nuevo || { nombre: d.nombre, telefono: d.telefono });
-        const span = document.querySelector(".tl-top-user span");
-        if (span) span.textContent = S.perfil.nombre || S.user.email;
+        const span = document.querySelector(".tl-top-nombre");
+        if (span) span.textContent = saludoTop();
+        const av = document.querySelector(".tl-top-avatar");
+        if (av) av.textContent = inicialTop();
         toast("Datos guardados");
       } catch (ex) { toast(errMsg(ex), true); }
     });

@@ -87,7 +87,7 @@ a{color:var(--oro-2);}
 .tl-top-marca img{width:34px; height:34px; border-radius:50%; flex:none;}
 .tl-top-marca strong{font-family:var(--f-titulo); font-style:italic; font-size:1.15rem; white-space:nowrap;}
 .tl-top-user{display:flex; align-items:center; gap:8px; font-size:0.85rem; min-width:0;}
-.tl-top-user span{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:30vw;}
+.tl-top-user .tl-top-nombre{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:30vw;}
 .tl-rol{
   font-family:var(--f-num); font-size:0.62rem; letter-spacing:0.1em; text-transform:uppercase;
   padding:3px 8px; border-radius:999px; background:rgba(217,169,79,0.18); color:#FFE3A3; border:1px solid rgba(217,169,79,0.4);
@@ -433,7 +433,6 @@ button.tl-item:hover{border-color:var(--oro);}
 
 /* celular angosto: en la barra superior basta con el rol (el nombre está en Mi perfil) */
 @media (max-width:599px){
-  .tl-top-user > span:first-child{display:none;}
   .tl-ctl .tl-item{flex-wrap:wrap;}
   .tl-ctl .tl-item-der{flex-basis:100%; display:flex; align-items:center; justify-content:space-between; gap:8px; padding-left:52px; text-align:left;}
   .tl-usuario-acc{width:100%; flex-wrap:nowrap;}
@@ -456,10 +455,10 @@ button.tl-item:hover{border-color:var(--oro);}
 @media (min-width:900px){
   body{font-size:15.5px;}
   .tl-shell{display:grid; grid-template-columns:var(--lateral) 1fr; grid-template-rows:auto 1fr;}
-  .tl-top{grid-column:1 / -1; padding:12px 24px;}
+  .tl-top{grid-column:1 / -1; padding:10px 24px; min-height:var(--alto-top);}
   .tl-nav{
-    position:sticky; top:58px; bottom:auto; left:auto; right:auto;
-    height:calc(100dvh - 58px);
+    position:sticky; top:var(--alto-top); bottom:auto; left:auto; right:auto;
+    height:calc(100dvh - var(--alto-top));
     flex-direction:column; justify-content:flex-start; gap:4px;
     padding:18px 14px;
     border-top:0; border-right:1px solid var(--linea); box-shadow:none;
@@ -768,3 +767,109 @@ button.tl-item:hover{border-color:var(--oro);}
   .tl-subtabs a{padding:9px 9px; font-size:0.85rem;}
   .tl-grupo-cab--admin{padding:14px 12px 0;}
 }
+
+/* =====================================================================
+   Franja superior renovada: color según el perfil, ícono junto al título
+   (corona = administrador, gorro de chef = pastelero), saludo y fecha.
+   ===================================================================== */
+:root{ --alto-top:72px; }
+.tl-top{
+  gap:14px; overflow:hidden; isolation:isolate;
+  background:linear-gradient(115deg, #1A0E06 0%, #2E1A0E 52%, #4A2C18 100%);
+  box-shadow:0 6px 22px rgba(31,17,8,0.22);
+}
+.tl-top::before{ /* brillo suave detrás del logo */
+  content:""; position:absolute; z-index:-1; left:-60px; top:-90px; width:300px; height:240px;
+  background:radial-gradient(closest-side, rgba(243,207,127,0.28), transparent);
+}
+.tl-top::after{ /* línea de color en el borde inferior */
+  content:""; position:absolute; left:0; right:0; bottom:0; height:3px;
+  background:linear-gradient(90deg, #F3CF7F, var(--oro) 45%, #B8862F);
+}
+.tl-top--admin{background:linear-gradient(115deg, #1A0E06 0%, #2E1A0E 45%, #3E2457 100%);}
+.tl-top--admin::after{background:linear-gradient(90deg, #F3CF7F, var(--oro) 35%, #9B6FD6 75%, var(--admin));}
+.tl-top-marca{gap:12px;}
+.tl-top-logo{flex:none; width:44px; height:44px; border-radius:50%; padding:2px; background:linear-gradient(135deg, #F3CF7F, var(--oro-2)); box-shadow:0 0 0 3px rgba(243,207,127,0.15);}
+.tl-top--admin .tl-top-logo{background:linear-gradient(135deg, #F3CF7F, #9B6FD6);}
+.tl-top-logo img, .tl-top-marca .tl-top-logo img{width:100%; height:100%; border-radius:50%; display:block; background:#fff;}
+.tl-top-tit{display:flex; flex-direction:column; min-width:0; line-height:1.15;}
+.tl-top-tit strong{display:flex; align-items:center; gap:8px; font-family:var(--f-titulo); font-style:italic; font-size:1.3rem; white-space:nowrap; letter-spacing:0.01em;}
+.tl-top-tit small{margin-top:3px; font-family:var(--f-num); font-size:0.62rem; letter-spacing:0.14em; text-transform:uppercase; color:#E9C77E; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.tl-top--admin .tl-top-tit small{color:#D3BDF5;}
+.tl-top-ico{
+  flex:none; display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%;
+  font-style:normal; color:#2B1D12; background:linear-gradient(135deg, #FFE7A8, var(--oro));
+  box-shadow:0 0 0 3px rgba(243,207,127,0.18), 0 0 14px rgba(243,207,127,0.45);
+}
+.tl-top-ico svg{width:16px; height:16px;}
+.tl-top--admin .tl-top-ico{color:#fff; background:linear-gradient(135deg, #B48AF0, var(--admin)); box-shadow:0 0 0 3px rgba(180,138,240,0.22), 0 0 16px rgba(155,111,214,0.6);}
+.tl-top--admin .tl-top-ico svg{color:#FFE3A3;}
+.tl-top-user{gap:12px;}
+.tl-top-quien{display:flex; flex-direction:column; align-items:flex-end; line-height:1.2; min-width:0;}
+.tl-top-quien .tl-top-nombre{font-weight:600; font-size:0.92rem;}
+.tl-top-fecha{font-size:0.74rem; color:rgba(255,255,255,0.6); white-space:nowrap;}
+.tl-top-fecha::first-letter{text-transform:uppercase;}
+.tl-top-avatar{
+  flex:none; display:grid; place-items:center; width:38px; height:38px; border-radius:50%;
+  font-family:var(--f-titulo); font-weight:700; font-size:1.05rem; color:#2B1D12;
+  background:#FBF1DA; box-shadow:0 0 0 2px var(--oro);
+}
+.tl-top--admin .tl-top-avatar{background:#F1E9FC; color:var(--admin); box-shadow:0 0 0 2px #9B6FD6;}
+.tl-top .tl-icono-btn{border-radius:50%; width:38px; height:38px; background:rgba(255,255,255,0.06);}
+.tl-top .tl-icono-btn:hover{background:rgba(255,255,255,0.14);}
+@media (max-width:599px){
+  .tl-top{padding-top:calc(9px + env(safe-area-inset-top)); padding-bottom:11px; gap:10px;}
+  .tl-top-quien{display:none;}
+  .tl-top-logo{width:38px; height:38px;}
+  .tl-top-tit strong{font-size:1.12rem; gap:6px;}
+  .tl-top-ico{width:24px; height:24px;}
+  .tl-top-ico svg{width:14px; height:14px;}
+  .tl-top-tit small{font-size:0.56rem; letter-spacing:0.1em;}
+  .tl-top-avatar{width:34px; height:34px; font-size:0.95rem;}
+  .tl-top .tl-icono-btn{width:34px; height:34px;}
+}
+
+/* =====================================================================
+   Página web: filas alineadas en todas las pestañas
+   ===================================================================== */
+.tl-sub > .tl-head{align-items:center;}
+.tl-head-acc{display:flex; gap:8px; flex-wrap:wrap;}
+/* misma altura y mismo cuadro de foto/ícono en todas las filas */
+.tl-sub .tl-prod{min-height:76px; padding:10px 14px 10px 10px;}
+.tl-sub .tl-prod-foto, .tl-prod-ico{width:52px; height:52px; border-radius:12px;}
+.tl-prod-ico{
+  flex:none; display:grid; place-items:center; font-size:1.45rem; line-height:1;
+  background:var(--crema-2); border:1px solid var(--linea);
+}
+.tl-prod-ico[style*="--c"]{background:color-mix(in srgb, var(--c) 16%, #fff); border-color:color-mix(in srgb, var(--c) 40%, #fff);}
+.tl-prod-ico--color{border:3px solid #fff; box-shadow:0 0 0 1px var(--linea);}
+.tl-sub .tl-item-cuerpo{display:flex; flex-direction:column; gap:2px; justify-content:center;}
+.tl-sub .tl-etq{align-self:flex-start; margin-top:2px;}
+/* columna derecha de ancho fijo: interruptores y botones siempre en la misma línea */
+.tl-sub .tl-prod-vis{width:88px; justify-content:center; text-align:center;}
+.tl-disp button{min-width:84px;}
+/* títulos de grupo: mismo espacio arriba y abajo en todas las pestañas */
+.tl-sub .tl-grupo-fila, .tl-sub .tl-cat-cab{min-height:38px; margin:22px 0 10px;}
+.tl-sub .tl-cat{margin:0;}
+.tl-sub .tl-cat .tl-lista, .tl-sub .tl-grupo-fila + .tl-lista{margin-bottom:0;}
+.tl-sub .tl-chips + .tl-form{margin-bottom:4px !important;}
+.tl-cat-acc{display:flex; align-items:center; gap:12px; margin-left:auto;}
+.tl-cat-nueva{margin-left:10px; font-family:var(--f-texto) !important; font-size:0.7rem !important; font-weight:700; color:var(--oro-2) !important; background:#FFF4DC; padding:3px 8px; border-radius:999px; vertical-align:2px;}
+.tl-cat-vacia{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:14px 16px; border:1px dashed var(--linea); border-radius:14px; background:rgba(255,255,255,0.6); color:var(--suave); font-size:0.88rem;}
+.tl-fila--cat{grid-template-columns:1fr 110px !important;}
+.tl-campo--emoji input{text-align:center; font-size:1.2rem;}
+.tl-cat-prev{padding:12px 14px; border-radius:12px; background:var(--crema-2); font-size:0.88rem; color:var(--suave);}
+.tl-cat-prev strong{font-family:var(--f-titulo); font-size:1.05rem; color:var(--texto); margin-left:4px;}
+@media (max-width:599px){
+  .tl-sub .tl-prod-vis{width:auto;}
+  .tl-prod-ctrl{padding-left:62px;}
+  .tl-disp button{min-width:0;}
+  .tl-head-acc{width:100%;}
+  .tl-head-acc .tl-btn{flex:1;}
+}
+/* la etiqueta (Destacado, Nuevo, Se muestra ahora…) va en la misma línea que el precio */
+.tl-item-linea{display:flex; align-items:center; gap:4px 8px; flex-wrap:wrap; min-width:0;}
+.tl-item-linea .tl-item-sub{min-width:0; overflow:hidden; text-overflow:ellipsis;}
+.tl-sub .tl-item-linea .tl-etq{margin:0; align-self:center;}
+@media (min-width:600px){ .tl-sub .tl-item-linea{flex-wrap:nowrap;} .tl-sub .tl-item-linea .tl-item-sub{white-space:nowrap;} .tl-sub .tl-item-linea .tl-etq{flex:none;} }
+@media (max-width:599px){ .tl-head-acc .tl-btn{padding:10px 10px; font-size:0.86rem; white-space:nowrap; gap:6px;} }

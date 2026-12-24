@@ -370,6 +370,28 @@ const INVENTARIO = {
   url: "https://qnouwlstcidixjdqzbpk.supabase.co",
   key: "sb_publishable_UTjz04Yr4UYXg9wlzpcQJQ_FiihhVt8",
 };
+// Categorías creadas en Administración → Página web → «Nueva categoría».
+// Van después de las de siempre y, como Navidad, solo aparecen si tienen
+// productos visibles. Si la tabla aún no existe, no pasa nada.
+async function registrarCategoriasNuevas(signal) {
+  try {
+    const res = await fetch(`${INVENTARIO.url}/rest/v1/categorias?select=slug,nombre,emoji&order=orden.asc,creado.asc`, {
+      headers: { apikey: INVENTARIO.key }, signal, cache: "no-store",
+    });
+    if (!res.ok) return;
+    (await res.json()).forEach(c => {
+      const slug = String(c.slug || "");
+      if (!/^[a-z0-9-]{1,40}$/.test(slug) || CATEGORY_ORDER.includes(slug)) return;
+      const limpio = t => String(t || "").replace(/[<>&"'`]/g, "").trim();   // se muestra como HTML
+      const emoji = limpio(c.emoji);
+      CATEGORY_LABELS[slug] = (limpio(c.nombre) || slug) + (emoji ? " " + emoji : "");
+      CATEGORY_EMOJI[slug] = emoji || "🍰";
+      SHEET_CATEGORIES[slug] = slug;
+      CATEGORY_ORDER.push(slug);
+      OPTIONAL_CATEGORIES.push(slug);
+    });
+  } catch (_) { /* sin categorías nuevas */ }
+}
 async function loadProductsFromInventario() {
   if (!INVENTARIO.url) return false;
   const controller = new AbortController();
@@ -380,6 +402,7 @@ async function loadProductsFromInventario() {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const filas = await res.json();
+    await registrarCategoriasNuevas(controller.signal);
     const list = productsFromRecords(filas.map(p => {
       const rec = {
         id: p.slug, nombre: p.nombre, descripcion: p.descripcion, categoria: p.categoria,
