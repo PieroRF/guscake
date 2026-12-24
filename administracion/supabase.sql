@@ -287,6 +287,105 @@ drop policy if exists presencia_anunciar on realtime.messages;
 create policy presencia_anunciar on realtime.messages for insert to authenticated
   with check (realtime.topic() = 'presencia' and public.es_activo());
 
+-- ---------- Avisos de entregas (correo y notificación en el celular) ----------
+-- Cuánto antes de cada entrega se avisa (en minutos: 1440 = 1 día, 120 = 2 horas)
+-- y punto de partida de la «Ruta del día».
+alter table public.ajustes add column if not exists avisos_minutos   int[] not null default '{1440,120}';
+alter table public.ajustes add column if not exists partida_direccion text not null default '';
+alter table public.ajustes add column if not exists partida_lat       double precision;
+alter table public.ajustes add column if not exists partida_lng       double precision;
+-- Cada persona elige si recibe los avisos por correo.
+alter table public.perfiles add column if not exists aviso_correo boolean not null default true;
+
+-- Celulares y computadores donde cada persona activó las notificaciones.
+create table if not exists public.suscripciones_push (
+  id           bigint generated always as identity primary key,
+  usuario      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  endpoint     text not null unique,
+  p256dh       text not null,
+  auth         text not null,
+  dispositivo  text not null default '',
+  creado       timestamptz not null default now()
+);
+alter table public.suscripciones_push enable row level security;
+drop policy if exists push_propias on public.suscripciones_push;
+create policy push_propias on public.suscripciones_push for all to authenticated
+  using (usuario = auth.uid() and public.es_activo())
+  with check (usuario = auth.uid() and public.es_activo());
+revoke all on public.suscripciones_push from anon;
+grant select, insert, delete on public.suscripciones_push to authenticated;
+
+-- Registro de avisos ya enviados (para no repetirlos). Solo lo usa el servidor.
+create table if not exists public.avisos_enviados (
+  pedido_id  bigint not null references public.pedidos(id) on delete cascade,
+  minutos    int    not null,
+  enviado    timestamptz not null default now(),
+  primary key (pedido_id, minutos)
+);
+alter table public.avisos_enviados enable row level security;
+revoke all on public.avisos_enviados from anon, authenticated;
+
+-- Datos privados del servidor (claves de notificación y clave del reloj
+-- automático). Sin políticas: ni visitantes ni usuarios pueden leerla.
+create table if not exists public.ajustes_privados (
+  id            int primary key default 1 check (id = 1),
+  cron_secreto  text not null default replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', ''),
+  vapid         jsonb
+);
+insert into public.ajustes_privados (id) values (1) on conflict (id) do nothing;
+alter table public.ajustes_privados enable row level security;
+revoke all on public.ajustes_privados from anon, authenticated;
+
+-- Si cambian la fecha o la hora de un pedido, sus avisos se vuelven a enviar.
+create or replace function public.reiniciar_avisos() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.fecha_entrega is distinct from old.fecha_entrega or new.hora_entrega is distinct from old.hora_entrega then
+    delete from public.avisos_enviados where pedido_id = new.id;
+  end if;
+  return new;
+end $$;
+drop trigger if exists pedidos_reiniciar_avisos on public.pedidos;
+create trigger pedidos_reiniciar_avisos after update on public.pedidos
+  for each row execute function public.reiniciar_avisos();
+revoke execute on function public.reiniciar_avisos() from anon, authenticated, public;
+
+-- Avisos que toca enviar ahora (hora de Chile; sin hora de entrega = 10:00).
+create or replace function public.avisos_por_enviar()
+returns table (pedido_id bigint, minutos int, entrega timestamptz)
+language sql stable security definer set search_path = public as $$
+  select p.id, m, x.entrega
+  from public.pedidos p
+  cross join public.ajustes a
+  cross join lateral unnest(a.avisos_minutos) as m
+  cross join lateral (select ((p.fecha_entrega + coalesce(p.hora_entrega, time '10:00')) at time zone 'America/Santiago') as entrega) x
+  where a.id = 1
+    and p.estado not in ('entregado', 'cancelado')
+    and now() >= x.entrega - make_interval(mins => m)
+    and now() < x.entrega
+    and not exists (select 1 from public.avisos_enviados e where e.pedido_id = p.id and e.minutos = m)
+$$;
+revoke execute on function public.avisos_por_enviar() from anon, authenticated, public;
+grant execute on function public.avisos_por_enviar() to service_role;
+
+-- Reloj automático: cada 10 minutos le pide a la función «avisos-pedidos»
+-- que revise si hay que avisar algo.
+create extension if not exists pg_cron;
+create extension if not exists pg_net with schema extensions;
+select cron.schedule(
+  'avisos-pedidos',
+  '*/10 * * * *',
+  $cron$
+    select net.http_post(
+      url := 'https://qnouwlstcidixjdqzbpk.supabase.co/functions/v1/avisos-pedidos',
+      headers := jsonb_build_object('Content-Type', 'application/json',
+                                    'x-cron', (select cron_secreto from public.ajustes_privados where id = 1)),
+      body := '{"accion":"revisar"}'::jsonb,
+      timeout_milliseconds := 25000
+    );
+  $cron$
+);
+
 -- =====================================================================
 -- PRIMER ADMINISTRADOR
 -- Después de crear tu usuario en Authentication → Users, ejecuta esta

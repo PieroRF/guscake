@@ -124,6 +124,20 @@ En **Página web** (en el celular: **Más → Página web**) hay tres secciones:
 
 Con los pasos 11 y 12, todo lo que antes se cambiaba en la planilla lo puede hacer el pastelero con su usuario.
 
+### 13. Avisos de entregas: instalar la función (una sola vez)
+Los avisos los manda una función de Supabase que un reloj automático despierta cada 10 minutos. El reloj ya queda creado al ejecutar `supabase.sql`.
+1. Supabase → **Edge Functions → Deploy a new function → Via Editor**. Nombre: `avisos-pedidos`. Borra el ejemplo, pega **todo** `funcion-avisos-pedidos.ts` y pulsa **Deploy**.
+2. En la función, si aparece la opción **Verify JWT** (o «Enforce JWT»), **desactívala** y guarda.
+3. Supabase → **Edge Functions → Secrets** → agrega dos secretos:
+   - `GMAIL_USER` → el Gmail desde el que saldrán los avisos (el mismo del paso 9).
+   - `GMAIL_APP_PASSWORD` → la contraseña de aplicación de 16 letras (la misma del paso 9).
+4. En el panel: **Mi perfil → Enviar un aviso de prueba**. Debe llegar un correo (revisa también Spam).
+
+### 14. Notificaciones en el celular (cada persona, en cada celular)
+- **iPhone (iOS 16.4 o más nuevo):** en Safari abre `https://www.guscake.cl/administracion/`, toca **Compartir → Agregar a inicio** y abre Administración **desde ese ícono**. Luego **Mi perfil → Activar notificaciones** y acepta el permiso.
+- **Android o computador:** **Mi perfil → Activar notificaciones** y acepta el permiso.
+- Cuándo se avisa (1 día antes, 2 horas antes, etc.) se elige en **Ajustes → Avisos de entregas**. Los correos se pueden apagar por persona en **Mi perfil**.
+
 ---
 
 ## Las cuatro funciones del pastelero
@@ -131,6 +145,15 @@ Con los pasos 11 y 12, todo lo que antes se cambiaba en la planilla lo puede hac
 2. **Pedidos:** producto, fecha, hora, **retiro o despacho**, dirección y **estado de pago** (pagado o pendiente). En el detalle hay un botón para marcarlo como pagado.
 3. **Mapa:** al escribir la dirección de despacho (con la comuna) aparece sola en el mapa con un pin. Si el pin no está exacto, arrástralo o toca el punto correcto del mapa. En el detalle del pedido hay botones para abrir la ruta en Google Maps o Waze. Usa OpenStreetMap, que es gratis y no necesita clave.
 4. **Inventario:** agrega, edita, oculta o elimina productos de la vitrina. El interruptor **En vitrina / Oculto** publica o retira un producto al instante, sin borrarlo. Las fotos se pueden subir o tomar con el celular: se achican solas y se guardan en Supabase. Los cambios se ven en la página al recargarla.
+
+## Ruta del día
+En **Pedidos → Ruta del día** (o desde el aviso en Inicio) se ordenan los despachos del día para hacer el menor recorrido posible, respetando las horas comprometidas.
+- Primero guarda la dirección de la pastelería en **Ajustes → Partida de la ruta del día**.
+- Puedes elegir la hora de salida, partir desde tu ubicación actual (útil a mitad del reparto) y volver a la pastelería al final.
+- **Google Maps** abre la ruta completa con todas las paradas en orden (si hay más de 10, se divide en tramos). **Waze** y **Mapas de iPhone** navegan a un destino a la vez: cada parada tiene sus botones, y arriba está siempre la siguiente.
+- **Compartir ruta** manda la lista ordenada (dirección, teléfono y lo que hay que cobrar) por WhatsApp a quien reparte.
+- Al marcar una parada como **Entregado**, sale de la ruta.
+- Las distancias y horas son aproximadas (calculadas sin servicios pagados). Los pedidos sin ubicación en el mapa aparecen aparte: edítalos y pulsa **Ubicar**.
 
 ## Roles
 | | Pastelero | Administrador |
@@ -140,6 +163,7 @@ Con los pasos 11 y 12, todo lo que antes se cambiaba en la planilla lo puede hac
 | Ajustes del cálculo (valor hora, % gastos y ganancia) | ✅ | ✅ |
 | Inventario de la vitrina | ✅ | ✅ |
 | Página web: avisos, Arma tu torta, banquetería | ✅ | ✅ |
+| Ruta del día y avisos de entregas | ✅ | ✅ |
 | Panel de control (quién está conectado) | — | ✅ |
 | Autorizar, cambiar rol y eliminar usuarios | — | ✅ |
 

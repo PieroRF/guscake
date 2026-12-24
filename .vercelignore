@@ -3,3 +3,4 @@
 /administracion/supabase.sql
 /administracion/funcion-gestionar-usuarios.ts
 /administracion/productos-iniciales.sql
+/administracion/funcion-avisos-pedidos.ts

@@ -409,6 +409,7 @@
     pedidos: { titulo: "Pedidos", icono: "pedidos", vista: vistaPedidos },
     cobro: { titulo: "Costos", icono: "cobro", vista: vistaCobro },
     inventario: { titulo: "Inventario", icono: "inventario", vista: vistaInventario },
+    ruta: { titulo: "Ruta del día", icono: "pedidos", vista: vistaRuta, oculta: true },
     web: { titulo: "Página web", icono: "web", vista: vistaWeb, pc: true },
     gastos: { titulo: "Gastos", icono: "gastos", vista: vistaGastos, pc: true },
     ajustes: { titulo: "Ajustes", icono: "ajustes", vista: vistaAjustes, pc: true },
@@ -490,7 +491,7 @@
   function pintarShell() {
     const nombre = S.perfil.nombre || S.user.email;
     const enlaces = Object.keys(RUTAS)
-      .filter((k) => !RUTAS[k].admin || esAdmin())
+      .filter((k) => (!RUTAS[k].admin || esAdmin()) && !RUTAS[k].oculta)
       .map((k) => {
         const r = RUTAS[k];
         const cls = r.pc ? "tl-nav-solo-pc" : "";
@@ -526,7 +527,7 @@
     let ruta = rutaActual();
     if (!RUTAS[ruta] || (RUTAS[ruta].admin && !esAdmin())) ruta = "inicio";
     document.querySelectorAll(".tl-nav a").forEach((a) => {
-      const activo = a.dataset.ruta === ruta || (ruta === "usuarios" || ruta === "ajustes" || ruta === "control" || ruta === "gastos") && a.dataset.ruta === "perfil" && !window.matchMedia("(min-width: 900px)").matches;
+      const activo = a.dataset.ruta === ruta || (ruta === "ruta" && a.dataset.ruta === "pedidos") || (ruta === "usuarios" || ruta === "ajustes" || ruta === "control" || ruta === "gastos") && a.dataset.ruta === "perfil" && !window.matchMedia("(min-width: 900px)").matches;
       a.classList.toggle("is-activo", activo);
       if (activo) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
@@ -791,6 +792,7 @@
       '<div class="tl-metrica"><span>Por cobrar</span><strong class="' + (porCobrar ? "tl-neg" : "") + '">' + plata(porCobrar) + "</strong></div>" +
       '<div class="tl-metrica"><span>Resultado del mes</span><strong class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</strong></div>" +
       "</div>" +
+      (deHoy.some((p) => p.entrega === "delivery" && abierto(p)) ? '<a class="tl-ruta-banner" href="#/ruta"><span>🚚 Hoy hay <strong>' + deHoy.filter((p) => p.entrega === "delivery" && abierto(p)).length + "</strong> despacho(s) por entregar</span><span>Ver la ruta del día →</span></a>" : "") +
       (atrasados.length ? '<div class="tl-error" style="margin-bottom:14px">Hay <strong>' + atrasados.length + "</strong> pedido(s) con fecha pasada que no están marcados como entregados.</div>" : "") +
       '<div class="tl-dos"><div>' +
       bloque("Hoy", deHoy, "No hay entregas para hoy.") +
@@ -844,7 +846,8 @@
 
     const head =
       '<div class="tl-head"><div><h1>Pedidos</h1><p>Agenda de entregas y saldos por cobrar.</p></div>' +
-      '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo pedido</button></div>" +
+      '<div class="tl-head-acc"><a class="tl-btn tl-btn--sec" href="#/ruta">🚚 Ruta del día</a>' +
+      '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo pedido</button></div></div>" +
       '<div class="tl-tabs" role="tablist"><button type="button" role="tab" data-tab="cal" class="' + (EP.tab === "cal" ? "is-activo" : "") + '">Calendario</button>' +
       '<button type="button" role="tab" data-tab="lista" class="' + (EP.tab === "lista" ? "is-activo" : "") + '">Pendientes</button></div>';
 
@@ -1876,6 +1879,260 @@
   }
 
   /* ------------------------------------------------------------------
+     RUTA DEL DÍA: los despachos ordenados para recorrerlos en el menor
+     tiempo posible, respetando las horas comprometidas. Las distancias
+     son estimadas (línea recta × factor de calles), sin servicios pagados.
+     ------------------------------------------------------------------ */
+  const ER = { fecha: null, salida: "", volver: false, horas: true, desde: "partida", aqui: null };
+  const VEL_KMH = 28;          // velocidad promedio en ciudad
+  const FACTOR_CALLES = 1.35;  // las calles no van en línea recta
+  const MIN_PARADA = 5;        // minutos para entregar en cada parada
+  const TOLERANCIA = 10;       // minutos de atraso aceptables
+  const ANTES_MAX = 30;        // no llegar más de 30 min antes de la hora pedida
+
+  function kmEntre(a, b) {
+    if (!a || !b) return 0;
+    const r = Math.PI / 180;
+    const dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r;
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(h)) * FACTOR_CALLES;
+  }
+  const minDeHora = (h) => { const x = String(h || "").split(":").map(Number); return x[0] * 60 + (x[1] || 0); };
+  const horaDeMin = (m) => { const t = Math.round(m); return pad(Math.floor(t / 60) % 24) + ":" + pad(t % 60); };
+
+  // Recorre las paradas en ese orden y calcula llegadas, km y atrasos.
+  function simular(inicio, orden, salida, volver, horas) {
+    let pos = inicio, t = salida, km = 0, atraso = 0;
+    const llegadas = [];
+    for (const p of orden) {
+      const d = kmEntre(pos, p);
+      km += d; t += (d / VEL_KMH) * 60;
+      let espera = 0;
+      if (horas && p.meta != null && t < p.meta - ANTES_MAX) { espera = p.meta - ANTES_MAX - t; t += espera; }
+      const tarde = p.meta != null ? Math.max(0, t - (p.meta + TOLERANCIA)) : 0;
+      atraso += tarde;
+      llegadas.push({ llegada: t, tarde, espera, km: d });
+      t += MIN_PARADA; pos = p;
+    }
+    if (volver && inicio && orden.length) { const d = kmEntre(pos, inicio); km += d; t += (d / VEL_KMH) * 60; }
+    return { km, fin: t, atraso, llegadas, costo: km + (horas ? atraso * 2 : 0) };
+  }
+
+  // Busca el mejor orden: todas las combinaciones hasta 8 paradas; con más,
+  // vecino más cercano y mejoras sucesivas (2-opt).
+  function optimizar(inicio, paradas, salida, volver, horas) {
+    const n = paradas.length;
+    if (n <= 1) return paradas.slice();
+    const costo = (o) => simular(inicio, o, salida, volver, horas).costo;
+    if (n <= 8) {
+      let mejor = null, mejorCosto = Infinity;
+      const usado = new Array(n).fill(false), act = [];
+      (function probar() {
+        if (act.length === n) { const c = costo(act); if (c < mejorCosto) { mejorCosto = c; mejor = act.slice(); } return; }
+        for (let i = 0; i < n; i++) {
+          if (usado[i]) continue;
+          usado[i] = true; act.push(paradas[i]); probar(); act.pop(); usado[i] = false;
+        }
+      })();
+      return mejor;
+    }
+    const cercano = [];
+    const quedan = paradas.slice();
+    let pos = inicio || quedan[0];
+    while (quedan.length) {
+      let k = 0;
+      quedan.forEach((p, i) => { if (kmEntre(pos, p) < kmEntre(pos, quedan[k])) k = i; });
+      pos = quedan.splice(k, 1)[0]; cercano.push(pos);
+    }
+    const porHora = paradas.slice().sort((a, b) => (a.meta == null ? 9999 : a.meta) - (b.meta == null ? 9999 : b.meta));
+    let orden = costo(cercano) <= costo(porHora) ? cercano : porHora;
+    let actual = costo(orden);
+    for (let vuelta = 0, mejoro = true; mejoro && vuelta < 60; vuelta++) {
+      mejoro = false;
+      for (let i = 0; i < n - 1; i++) {
+        for (let j = i + 1; j < n; j++) {
+          const prueba = orden.slice(0, i).concat(orden.slice(i, j + 1).reverse(), orden.slice(j + 1));
+          const c = costo(prueba);
+          if (c + 0.001 < actual) { orden = prueba; actual = c; mejoro = true; }
+        }
+      }
+    }
+    return orden;
+  }
+
+  const coord = (p) => p.lat + "," + p.lng;
+  const enlaceGoogleIr = (p) => "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=" + coord(p);
+  const enlaceAppleIr = (p) => "https://maps.apple.com/?daddr=" + coord(p) + "&dirflg=d";
+  // Google Maps acepta hasta 9 paradas intermedias por enlace: si hay más, se divide en tramos.
+  function tramosGoogle(inicio, orden, volver) {
+    const pts = orden.map(coord);
+    if (volver && inicio) pts.push(coord(inicio));
+    const tramos = [];
+    let origen = inicio ? coord(inicio) : "";
+    for (let i = 0; i < pts.length; i += 10) {
+      const g = pts.slice(i, i + 10);
+      tramos.push({
+        desde: i + 1, hasta: Math.min(i + g.length, orden.length),
+        url: "https://www.google.com/maps/dir/?api=1&travelmode=driving" + (origen ? "&origin=" + origen : "") +
+          "&destination=" + g[g.length - 1] + (g.length > 1 ? "&waypoints=" + encodeURIComponent(g.slice(0, -1).join("|")) : ""),
+      });
+      origen = g[g.length - 1];
+    }
+    return tramos;
+  }
+
+  async function vistaRuta(main, vigente) {
+    if (!ER.fecha) ER.fecha = hoyIso();
+    const pedidos = await api.listar("pedidos", { filtros: [["fecha_entrega", "eq", ER.fecha], ["entrega", "eq", "delivery"]], orden: ["hora_entrega"] });
+    if (!vigente()) return;
+    const vivos = pedidos.filter((p) => p.estado !== "cancelado");
+    const pendientes = vivos.filter((p) => p.estado !== "entregado" && p.lat != null && p.lng != null).map((p) => Object.assign({}, p, { meta: p.hora_entrega ? minDeHora(p.hora_entrega) : null }));
+    const sinUbicacion = vivos.filter((p) => p.estado !== "entregado" && (p.lat == null || p.lng == null));
+    const entregados = vivos.filter((p) => p.estado === "entregado");
+    const aj = S.ajustes || {};
+    const partida = aj.partida_lat != null ? { lat: aj.partida_lat, lng: aj.partida_lng } : null;
+    const esHoy = ER.fecha === hoyIso();
+    let mapa = null;
+    alSalirVista = () => { if (mapa) { mapa.remove(); mapa = null; } };
+
+    function salidaPorDefecto() {
+      if (esHoy) { const d = new Date(); return horaDeMin(Math.ceil((d.getHours() * 60 + d.getMinutes()) / 5) * 5); }
+      const metas = pendientes.map((p) => p.meta).filter((m) => m != null);
+      return metas.length ? horaDeMin(Math.max(6 * 60, Math.min.apply(null, metas) - 45)) : "10:00";
+    }
+    if (!ER.salida) ER.salida = salidaPorDefecto();
+
+    function pintar() {
+      const inicio = ER.desde === "aqui" && ER.aqui ? ER.aqui : partida;
+      const salida = minDeHora(ER.salida);
+      const orden = optimizar(inicio, pendientes, salida, ER.volver && !!partida, ER.horas);
+      const sim = simular(inicio, orden, salida, ER.volver && !!partida, ER.horas);
+      const tramos = orden.length ? tramosGoogle(inicio, orden, ER.volver && !!partida) : [];
+      const sig = orden[0];
+      const botonesIr = (p) =>
+        '<a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceWaze(p)) + '">Waze</a>' +
+        '<a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceGoogleIr(p)) + '">Google Maps</a>' +
+        '<a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceAppleIr(p)) + '">Mapas</a>';
+      const cobro = (p) => (pagado(p) ? '<span class="tl-pago tl-pago--si">Pagado</span>' : saldo(p) ? '<span class="tl-pago tl-pago--no">Cobrar ' + plata(saldo(p)) + "</span>" : '<span class="tl-pago tl-pago--no">Pago pendiente</span>');
+
+      main.innerHTML =
+        '<div class="tl-head"><div><h1>Ruta del día</h1><p class="tl-cap">' + esc(fechaLarga(ER.fecha)) + " · " + pendientes.length + (pendientes.length === 1 ? " despacho por entregar" : " despachos por entregar") + "</p></div>" +
+        '<a class="tl-btn tl-btn--sec" href="#/pedidos">' + IC.izq + "Pedidos</a></div>" +
+        '<section class="tl-card tl-ruta-ctrl"><div class="tl-form">' +
+        '<div class="tl-fila"><label class="tl-campo"><span>Día</span><input type="date" id="rt-fecha" value="' + esc(ER.fecha) + '"></label>' +
+        '<label class="tl-campo"><span>Hora de salida</span><input type="time" id="rt-salida" value="' + esc(ER.salida) + '"></label></div>' +
+        '<label class="tl-campo"><span>Partir desde</span><select id="rt-desde">' +
+        '<option value="partida"' + (ER.desde === "partida" ? " selected" : "") + ">" + (partida ? "La pastelería" + (aj.partida_direccion ? " (" + esc(aj.partida_direccion) + ")" : "") : "La pastelería (falta guardarla en Ajustes)") + "</option>" +
+        '<option value="aqui"' + (ER.desde === "aqui" ? " selected" : "") + ">Mi ubicación actual</option></select>" +
+        "<small>Durante el reparto, elige «Mi ubicación actual» para recalcular lo que queda.</small></label>" +
+        '<div class="tl-ruta-opciones"><label class="tl-switch"><input type="checkbox" id="rt-horas"' + (ER.horas ? " checked" : "") + "><span>Respetar las horas de entrega</span></label>" +
+        (partida ? '<label class="tl-switch"><input type="checkbox" id="rt-volver"' + (ER.volver ? " checked" : "") + "><span>Volver a la pastelería al final</span></label>" : "") + "</div>" +
+        (!partida ? '<div class="tl-aviso">Guarda la dirección de la pastelería en <a href="#/ajustes">Ajustes</a> para calcular la ruta desde ahí.</div>' : "") +
+        "</div></section>" +
+        (!orden.length
+          ? '<div class="tl-vacio">' + (vivos.length ? "No quedan despachos por entregar este día con ubicación en el mapa." : "No hay despachos para este día.") + "</div>"
+          : '<div class="tl-metricas">' +
+            '<div class="tl-metrica tl-metrica--oscura"><span>Paradas</span><strong>' + orden.length + "</strong></div>" +
+            '<div class="tl-metrica"><span>Distancia aprox.</span><strong>' + dec(Math.round(sim.km * 10) / 10) + " km</strong></div>" +
+            '<div class="tl-metrica"><span>Duración aprox.</span><strong>' + (sim.fin - salida >= 60 ? Math.floor((sim.fin - salida) / 60) + " h " : "") + Math.round((sim.fin - salida) % 60) + " min</strong></div>" +
+            '<div class="tl-metrica"><span>Terminas cerca de</span><strong>' + horaDeMin(sim.fin) + "</strong></div></div>" +
+            (sim.atraso > 0 ? '<div class="tl-aviso-error">Con esta salida no se alcanzan todas las horas comprometidas (marcadas en rojo). Prueba saliendo más temprano.</div>' : "") +
+            '<section class="tl-card tl-ruta-sig"><span class="tl-ruta-sig-et">Siguiente parada</span>' +
+            '<div class="tl-ruta-sig-tit"><b class="tl-num-parada">1</b><span><strong>' + esc(sig.cliente) + "</strong> · " + esc(sig.direccion || "") + "</span></div>" +
+            '<div class="tl-ruta-btns">' + botonesIr(sig) + (sig.telefono ? '<a class="tl-btn tl-btn--sec tl-btn--sm" href="tel:' + esc(sig.telefono.replace(/[^\d+]/g, "")) + '">' + IC.tel + "Llamar</a>" : "") + "</div></section>" +
+            '<section class="tl-card"><h2>Ruta completa</h2>' +
+            '<div class="tl-ruta-btns">' + tramos.map((t) => '<a class="tl-btn tl-btn--oro tl-btn--sm" target="_blank" rel="noopener" href="' + esc(t.url) + '">Abrir en Google Maps' + (tramos.length > 1 ? " · paradas " + t.desde + "–" + t.hasta : "") + "</a>").join("") +
+            '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="compartir">Compartir ruta</button></div>' +
+            '<small class="tl-ayuda-hoja" style="display:block;margin:8px 0 0">Google Maps abre todas las paradas en orden. Waze y Mapas de iPhone navegan a un destino a la vez: usa los botones de cada parada.</small>' +
+            '<div class="tl-mapa tl-mapa--ruta" id="rt-mapa"></div></section>' +
+            '<ol class="tl-lista tl-ruta-lista">' + orden.map((p, i) => {
+              const l = sim.llegadas[i];
+              return '<li class="tl-item tl-ruta-item" data-id="' + p.id + '"><b class="tl-num-parada">' + (i + 1) + "</b>" +
+                '<div class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.cliente) + " · " + esc(p.producto) + "</span>" +
+                '<span class="tl-item-sub">' + esc(p.direccion || "") + "</span>" +
+                '<span class="tl-ruta-hora' + (l.tarde > 0 ? " es-tarde" : "") + '">Llegas ~' + horaDeMin(l.llegada) + (p.meta != null ? " · comprometido " + hora(p.hora_entrega) : "") +
+                (l.tarde > 0 ? " · ~" + Math.round(l.tarde) + " min tarde" : "") + (l.espera > 1 ? " · esperas " + Math.round(l.espera) + " min" : "") + "</span>" +
+                cobro(p) +
+                '<div class="tl-ruta-btns">' + botonesIr(p) + (p.telefono ? '<a class="tl-btn tl-btn--sec tl-btn--sm" href="tel:' + esc(p.telefono.replace(/[^\d+]/g, "")) + '">Llamar</a>' : "") +
+                '<button type="button" class="tl-btn tl-btn--pri tl-btn--sm" data-acc="entregado">✓ Entregado</button></div></div></li>';
+            }).join("") + "</ol>") +
+        (sinUbicacion.length ? '<section class="tl-card"><h2>Sin ubicación en el mapa (' + sinUbicacion.length + ")</h2>" +
+          '<p class="tl-ayuda-hoja" style="margin:0 0 8px">Edita estos pedidos y pulsa «Ubicar» para sumarlos a la ruta.</p><ul class="tl-lista">' +
+          sinUbicacion.map((p) => '<li class="tl-item"><div class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.cliente) + " · " + esc(p.producto) + '</span><span class="tl-item-sub">' + esc(p.direccion || "Sin dirección") + "</span></div></li>").join("") + "</ul></section>" : "") +
+        (entregados.length ? '<p class="tl-ayuda-hoja" style="margin-top:16px">✓ Ya entregados hoy: ' + entregados.map((p) => esc(p.cliente)).join(", ") + ".</p>" : "");
+
+      // Mapa con las paradas numeradas
+      if (mapa) { mapa.remove(); mapa = null; }
+      const el = document.getElementById("rt-mapa");
+      if (el && window.L) {
+        mapa = window.L.map(el, { scrollWheelZoom: false });
+        window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap", referrerPolicy: "strict-origin-when-cross-origin" }).addTo(mapa);
+        const puntos = [];
+        if (inicio) {
+          puntos.push([inicio.lat, inicio.lng]);
+          window.L.marker([inicio.lat, inicio.lng], { icon: window.L.divIcon({ className: "tl-pin-casa", html: "<span>" + (ER.desde === "aqui" && ER.aqui ? "📍" : "🏠") + "</span>", iconSize: [34, 34], iconAnchor: [17, 17] }), keyboard: false }).addTo(mapa);
+        }
+        orden.forEach((p, i) => {
+          puntos.push([p.lat, p.lng]);
+          window.L.marker([p.lat, p.lng], { icon: window.L.divIcon({ className: "tl-pin-num" + (sim.llegadas[i].tarde > 0 ? " es-tarde" : ""), html: "<span>" + (i + 1) + "</span>", iconSize: [32, 32], iconAnchor: [16, 16] }), title: p.cliente })
+            .bindPopup("<b>" + (i + 1) + ". " + esc(p.cliente) + "</b><br>" + esc(p.direccion || "")).addTo(mapa);
+        });
+        const linea = puntos.slice();
+        if (ER.volver && partida && inicio) linea.push([inicio.lat, inicio.lng]);
+        if (linea.length > 1) window.L.polyline(linea, { color: "#B8862F", weight: 3, dashArray: "6 8", opacity: 0.9 }).addTo(mapa);
+        if (puntos.length > 1) mapa.fitBounds(puntos, { padding: [30, 30] }); else mapa.setView(puntos[0], 15);
+        setTimeout(() => { if (mapa) mapa.invalidateSize(); }, 300);
+      }
+      main.__ruta = { orden, sim, tramos };
+    }
+    pintar();
+
+    main.onchange = (e) => {
+      const id = e.target.id;
+      if (id === "rt-fecha") { if (e.target.value) { ER.fecha = e.target.value; ER.salida = ""; navegar(); } return; }
+      if (id === "rt-salida") { if (e.target.value) { ER.salida = e.target.value; pintar(); } return; }
+      if (id === "rt-horas") { ER.horas = e.target.checked; return pintar(); }
+      if (id === "rt-volver") { ER.volver = e.target.checked; return pintar(); }
+      if (id === "rt-desde") {
+        if (e.target.value === "partida") { ER.desde = "partida"; return pintar(); }
+        if (!navigator.geolocation) { toast("Este dispositivo no permite obtener la ubicación.", true); e.target.value = "partida"; return; }
+        toast("Buscando tu ubicación…");
+        navigator.geolocation.getCurrentPosition((pos) => {
+          ER.desde = "aqui"; ER.aqui = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+          if (esHoy) ER.salida = salidaPorDefecto();
+          pintar();
+        }, () => {
+          toast("No se pudo obtener tu ubicación. Revisa que el permiso de ubicación esté activado.", true);
+          ER.desde = "partida"; pintar();
+        }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
+      }
+    };
+    main.onclick = async (e) => {
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      if (b.dataset.acc === "entregado") {
+        const id = b.closest("[data-id]").dataset.id;
+        try {
+          await conBoton(b, () => api.actualizar("pedidos", Number(id), { estado: "entregado" }));
+          toast("Marcado como entregado");
+          navegar();
+        } catch (ex) { toast(errMsg(ex), true); }
+      }
+      if (b.dataset.acc === "compartir") {
+        const r = main.__ruta;
+        const texto = "Ruta GusCake · " + fechaLarga(ER.fecha) + "\n" +
+          r.orden.map((p, i) => (i + 1) + ". " + (p.hora_entrega ? hora(p.hora_entrega) + " " : "") + p.cliente + " — " + (p.direccion || "") +
+            (p.telefono ? " — " + p.telefono : "") + (pagado(p) ? "" : saldo(p) ? " — Cobrar " + plata(saldo(p)) : " — Pago pendiente")).join("\n") +
+          "\n\nGoogle Maps: " + r.tramos.map((t) => t.url).join("\n");
+        try {
+          if (navigator.share) await navigator.share({ title: "Ruta GusCake", text: texto });
+          else { await navigator.clipboard.writeText(texto); toast("Ruta copiada: pégala en WhatsApp"); }
+        } catch (ex) { if (ex && ex.name !== "AbortError") toast("No se pudo compartir la ruta.", true); }
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------------
      GASTOS
      ------------------------------------------------------------------ */
   const CATEGORIAS = ["Insumos", "Envases y cajas", "Gas, luz y agua", "Arriendo", "Transporte y delivery", "Publicidad", "Equipamiento", "Sueldos y ayudantes", "Impuestos y trámites", "Otros"];
@@ -1975,7 +2232,7 @@
       '<ul class="tl-lista tl-nav-solo-movil-bloque" style="margin-bottom:14px">' +
       '<li><a class="tl-item" href="#/web" style="text-decoration:none;color:inherit">' + IC.web.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Página web</span><span class="tl-item-sub">Avisos, Arma tu torta y banquetería</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
       '<li><a class="tl-item" href="#/gastos" style="text-decoration:none;color:inherit">' + IC.gastos.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Gastos</span><span class="tl-item-sub">Lo que sale de la caja, mes a mes</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
-      '<li><a class="tl-item" href="#/ajustes" style="text-decoration:none;color:inherit">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes del cálculo</span><span class="tl-item-sub">Valor hora, gastos operativos, ganancia</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
+      '<li><a class="tl-item" href="#/ajustes" style="text-decoration:none;color:inherit">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes</span><span class="tl-item-sub">Cálculo, avisos de entregas y partida de la ruta</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
       (esAdmin() ? '<li><a class="tl-item" href="#/control" style="text-decoration:none;color:inherit">' + IC.control.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Panel de control</span><span class="tl-item-sub">Quién está conectado y últimos accesos</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" : "") +
       (esAdmin() ? '<li><a class="tl-item" href="#/usuarios" style="text-decoration:none;color:inherit">' + IC.usuarios.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Usuarios</span><span class="tl-item-sub">Quién puede entrar a Administración</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" : "") +
       "</ul>" +
@@ -1991,6 +2248,12 @@
       '<div class="tl-error" hidden></div>' +
       '<button type="submit" class="tl-btn tl-btn--sec">Cambiar contraseña</button></form></section>' +
       "</div><div>" +
+      '<section class="tl-card" id="card-avisos"><h2>Avisos de entregas</h2>' +
+      '<p class="tl-ayuda-hoja" style="margin:0 0 12px">Te avisamos antes de cada entrega pendiente. Cuándo, se elige en <a href="#/ajustes">Ajustes</a>.</p>' +
+      '<label class="tl-opcion"><input type="checkbox" id="av-correo"' + (p.aviso_correo === false ? "" : " checked") + '><span><strong>Por correo</strong><small>' + esc(S.user.email) + "</small></span></label>" +
+      '<div id="av-push" class="tl-push"></div>' +
+      '<button type="button" class="tl-btn tl-btn--sec tl-btn--full tl-btn--sm" data-acc="probar-aviso" style="margin-top:10px">Enviar un aviso de prueba</button>' +
+      '<small id="av-resultado" class="tl-av-resultado" hidden></small></section>' +
       '<section class="tl-card"><h2>Sesión</h2><p style="margin:0 0 12px;color:var(--suave);font-size:0.9rem">Si usas un computador compartido, cierra sesión al terminar.</p>' +
       '<button type="button" class="tl-btn tl-btn--peligro tl-btn--full" data-acc="salir">' + IC.salir + "Cerrar sesión</button></section>" +
       "</div></div>";
@@ -2020,6 +2283,119 @@
     main.onclick = async (e) => {
       if (e.target.closest("[data-acc=salir]") && (await confirmar("Cerrar sesión", "¿Quieres cerrar sesión en este dispositivo?", "Cerrar sesión"))) salir();
     };
+    prepararAvisos(main);
+  }
+
+  /* ------------------------------------------------------------------
+     Notificaciones de entregas en este dispositivo (Web Push)
+     ------------------------------------------------------------------ */
+  const FN_AVISOS = "avisos-pedidos";
+  const esIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const esInstalada = () => (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  const pushCompatible = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  let swRegistro = null;
+  function registrarSW() {
+    if (!("serviceWorker" in navigator)) return Promise.resolve(null);
+    if (!swRegistro) swRegistro = navigator.serviceWorker.register("sw.js").catch(() => null);
+    return swRegistro;
+  }
+  const bytesB64u = (s) => {
+    const t = String(s).replace(/-/g, "+").replace(/_/g, "/");
+    const bin = atob(t + "===".slice((t.length + 3) % 4));
+    return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  };
+  function nombreDispositivo() {
+    const ua = navigator.userAgent;
+    return /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || esIOS() ? "iPad" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : "Navegador";
+  }
+  const mensajeFuncion = (ex) => (ex && ex.message === "FUNCION_NO_INSTALADA"
+    ? "Falta instalar la función «avisos-pedidos» en Supabase (guía, paso 13)."
+    : errMsg(ex));
+
+  function prepararAvisos(main) {
+    const $push = main.querySelector("#av-push");
+    const $res = main.querySelector("#av-resultado");
+    if (!$push) return;
+    let clave = null;
+    // Se pide la clave antes: en iPhone el permiso debe pedirse apenas se toca el botón.
+    if (pushCompatible() && api.funcion) api.funcion(FN_AVISOS, { accion: "clave" }).then((r) => { clave = r && r.clave; }).catch(() => {});
+
+    async function suscripcionActual() {
+      if (!pushCompatible()) return null;
+      const reg = await navigator.serviceWorker.getRegistration();
+      return reg ? reg.pushManager.getSubscription() : null;
+    }
+    async function pintar() {
+      let html;
+      if (!pushCompatible()) {
+        html = esIOS() && !esInstalada()
+          ? '<div class="tl-aviso"><strong>Notificaciones en iPhone:</strong> primero instala el panel. En Safari toca <strong>Compartir → Agregar a inicio</strong> y abre Administración desde ese ícono. Ahí aparecerá el botón para activarlas (iOS 16.4 o más nuevo).</div>'
+          : '<div class="tl-aviso">Este navegador no permite notificaciones. Usa Chrome, Edge o Safari actualizados.</div>';
+      } else if (Notification.permission === "denied") {
+        html = '<div class="tl-aviso">Las notificaciones están <strong>bloqueadas</strong> en este dispositivo. ' +
+          (esIOS() ? "Actívalas en Configuración → Notificaciones → GusCake." : "Actívalas en la configuración del sitio (candado junto a la dirección).") + "</div>";
+      } else {
+        const sub = await suscripcionActual().catch(() => null);
+        html = sub
+          ? '<div class="tl-push-ok"><span>✓ Notificaciones activadas en este ' + esc(nombreDispositivo()) + '</span><button type="button" class="tl-enlace" data-acc="push-off">Desactivar</button></div>'
+          : '<button type="button" class="tl-btn tl-btn--oro tl-btn--full" data-acc="push-on">Activar notificaciones en este ' + esc(nombreDispositivo()) + "</button>";
+      }
+      $push.innerHTML = html;
+    }
+    pintar();
+    registrarSW();
+
+    main.querySelector("#av-correo").addEventListener("change", async (e) => {
+      const valor = e.target.checked;
+      try {
+        await api.actualizar("perfiles", S.perfil.id, { aviso_correo: valor });
+        S.perfil.aviso_correo = valor;
+        toast(valor ? "Recibirás los avisos por correo" : "Ya no recibirás avisos por correo");
+      } catch (ex) { e.target.checked = !valor; toast(errMsg(ex), true); }
+    });
+
+    main.querySelector("#card-avisos").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      if (b.dataset.acc === "push-on") {
+        b.disabled = true;
+        try {
+          const permiso = await Notification.requestPermission();
+          if (permiso !== "granted") { toast("No se dio permiso para mostrar notificaciones.", true); return pintar(); }
+          await registrarSW();
+          const reg = await navigator.serviceWorker.ready;
+          if (!clave) clave = (await api.funcion(FN_AVISOS, { accion: "clave" })).clave;
+          const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytesB64u(clave) });
+          const j = sub.toJSON();
+          try { await api.crear("suscripciones_push", { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, dispositivo: nombreDispositivo() }); }
+          catch (ex) { if (ex.code !== "23505") throw ex; }
+          toast("Notificaciones activadas en este dispositivo");
+        } catch (ex) { toast(mensajeFuncion(ex), true); }
+        pintar();
+      }
+      if (b.dataset.acc === "push-off") {
+        try {
+          const sub = await suscripcionActual();
+          if (sub) { await api.borrarDonde("suscripciones_push", "endpoint", sub.endpoint).catch(() => {}); await sub.unsubscribe(); }
+          toast("Notificaciones desactivadas en este dispositivo");
+        } catch (ex) { toast(errMsg(ex), true); }
+        pintar();
+      }
+      if (b.dataset.acc === "probar-aviso") {
+        $res.hidden = true;
+        try {
+          const r = await conBoton(b, () => api.funcion(FN_AVISOS, { accion: "probar" }));
+          const partes = [];
+          if (r.correo === "ok") partes.push("✓ Correo enviado a " + S.user.email + " (revisa también Spam).");
+          else if (r.correo === "sin configurar") partes.push("✗ Correo: falta configurar el Gmail de la función (guía, paso 13).");
+          else partes.push("✗ Correo: " + r.correo);
+          if (r.push) partes.push("✓ Notificación enviada a " + r.push + (r.push === 1 ? " dispositivo." : " dispositivos."));
+          else partes.push((r.pushErrores && r.pushErrores.length) ? "✗ Notificación: " + r.pushErrores[0] : "Sin notificaciones: no las has activado en ningún dispositivo.");
+          $res.textContent = partes.join("\n");
+          $res.hidden = false;
+        } catch (ex) { toast(mensajeFuncion(ex), true); }
+      }
+    });
   }
 
   /* ------------------------------------------------------------------
@@ -2169,7 +2545,7 @@
       '<a class="tl-btn tl-btn--sec tl-btn--full" href="https://analytics.google.com/" target="_blank" rel="noopener">Abrir Google Analytics</a></section>' +
       '<section class="tl-card"><h2>Accesos rápidos</h2><ul class="tl-lista">' +
       '<li><a class="tl-item" href="#/usuarios" style="text-decoration:none;color:inherit">' + IC.usuarios.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Usuarios</span><span class="tl-item-sub">Autorizar, cambiar rol o quitar acceso</span></span></a></li>' +
-      '<li><a class="tl-item" href="#/ajustes" style="text-decoration:none;color:inherit">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes del cálculo</span><span class="tl-item-sub">Valor hora, gastos operativos, ganancia</span></span></a></li>' +
+      '<li><a class="tl-item" href="#/ajustes" style="text-decoration:none;color:inherit">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes</span><span class="tl-item-sub">Cálculo, avisos de entregas y partida de la ruta</span></span></a></li>' +
       "</ul></section></div></div>";
 
     let espera = 0;
@@ -2201,46 +2577,96 @@
   /* ------------------------------------------------------------------
      AJUSTES DEL CÁLCULO
      ------------------------------------------------------------------ */
+  const OPCIONES_AVISO = [[2880, "2 días antes"], [1440, "1 día antes"], [240, "4 horas antes"], [120, "2 horas antes"], [60, "1 hora antes"], [30, "30 minutos antes"]];
+
   async function vistaAjustes(main) {
     const a = S.ajustes;
-    const ro = false; // el propio pastelero define sus porcentajes
     const campo = (nombre, etiqueta, ayuda, step) =>
-      '<label class="tl-campo"><span>' + etiqueta + '</span><input name="' + nombre + '" type="number" inputmode="decimal" min="0" step="' + step + '" value="' + esc(a[nombre]) + '"' + (ro ? " disabled" : "") + "><small>" + ayuda + "</small></label>";
+      '<label class="tl-campo"><span>' + etiqueta + '</span><input name="' + nombre + '" type="number" inputmode="decimal" min="0" step="' + step + '" value="' + esc(a[nombre]) + '"><small>' + ayuda + "</small></label>";
+    const avisos = Array.isArray(a.avisos_minutos) ? a.avisos_minutos : [1440, 120];
     main.innerHTML =
-      '<div class="tl-head"><div><h1>Ajustes del cálculo</h1><p>Valores generales que usa el cálculo de cobro.</p></div></div>' +
-      '<div class="tl-dos"><section class="tl-card">' +
-      (ro ? '<div class="tl-aviso" style="margin-bottom:14px">Solo el administrador puede cambiar estos valores.</div>' : "") +
-      '<form class="tl-form" id="f-aj" novalidate>' +
+      '<div class="tl-head"><div><h1>Ajustes</h1><p>Cálculo de precios, avisos de entregas y punto de partida de la ruta.</p></div></div>' +
+      '<div class="tl-dos"><div>' +
+      '<section class="tl-card"><h2>Cálculo de precios</h2><form class="tl-form" id="f-aj" novalidate>' +
       campo("valor_hora", "Valor de tu hora de trabajo ($)", "Cuánto quieres ganar por cada hora que dedicas a un producto.", "100") +
       campo("gastos_fijos_pct", "Gastos operativos (%)", "Porcentaje que se suma al costo para cubrir gas, electricidad, agua, arriendo y desgaste de equipos. Cada receta puede tener el suyo.", "0.5") +
       campo("margen_pct", "Ganancia general (%)", "Se aplica sobre el costo total. Cada receta puede tener su propio porcentaje.", "1") +
       campo("redondeo", "Redondear el precio a múltiplos de ($)", "Ej: 500 → un precio de $17.230 se sugiere como $17.500. Usa 0 para no redondear.", "10") +
-      (ro ? "" : '<button type="submit" class="tl-btn tl-btn--pri">Guardar ajustes</button>') +
-      "</form></section>" +
+      '<button type="submit" class="tl-btn tl-btn--pri">Guardar cálculo</button></form></section>' +
       '<section class="tl-card"><h2>Cómo se calcula</h2><ol style="margin:0;padding-left:18px;font-size:0.9rem;display:grid;gap:8px">' +
       "<li><strong>Insumos:</strong> lo que cuesta la cantidad usada de cada ingrediente, según el precio al que lo compraste.</li>" +
       "<li><strong>+ Mano de obra:</strong> horas de trabajo × valor hora.</li>" +
       "<li><strong>+ Extras:</strong> caja, base, toppers, velas…</li>" +
       "<li><strong>+ Gastos operativos (gas, electricidad…):</strong> el porcentaje de arriba sobre todo lo anterior. Así se obtiene el <strong>costo total</strong>.</li>" +
       "<li><strong>+ Ganancia:</strong> el porcentaje sobre el costo total, y se redondea hacia arriba.</li></ol>" +
-      '<div class="tl-aviso" style="margin-top:14px">Si emites boletas con IVA, recuerda que el precio sugerido no incluye impuestos.</div></section></div>';
-    if (ro) return;
+      '<div class="tl-aviso" style="margin-top:14px">Si emites boletas con IVA, recuerda que el precio sugerido no incluye impuestos.</div></section>' +
+      "</div><div>" +
+      '<section class="tl-card"><h2>Avisos de entregas</h2><form class="tl-form" id="f-avisos" novalidate>' +
+      '<p class="tl-ayuda-hoja" style="margin:0">Cuándo avisar antes de cada entrega pendiente. Llegan por correo y como notificación a los celulares donde cada persona las activó (en <a href="#/perfil">Mi perfil</a>).</p>' +
+      '<div class="tl-chips tl-chips--envolver">' + OPCIONES_AVISO.map((o) =>
+        '<label class="tl-chip tl-chip-check"><input type="checkbox" name="av" value="' + o[0] + '"' + (avisos.indexOf(o[0]) !== -1 ? " checked" : "") + "><span>" + o[1] + "</span></label>").join("") + "</div>" +
+      "<small style=\"color:var(--suave)\">Si un pedido no tiene hora, se calcula como si fuera a las 10:00. No se avisa de pedidos entregados ni cancelados.</small>" +
+      '<button type="submit" class="tl-btn tl-btn--pri">Guardar avisos</button></form></section>' +
+      '<section class="tl-card"><h2>Partida de la ruta del día</h2><form class="tl-form" id="f-partida" novalidate>' +
+      '<label class="tl-campo"><span>Dirección de la pastelería</span><div class="tl-dir-fila"><input name="partida_direccion" placeholder="Calle 123, San Pedro de la Paz" autocomplete="off" value="' + esc(a.partida_direccion || "") + '">' +
+      '<button type="button" class="tl-btn tl-btn--sec" data-acc="ubicar-partida">Ubicar</button></div></label>' +
+      '<div class="tl-mapa" id="aj-mapa"></div><small id="aj-geo" style="color:var(--suave)">' + (a.partida_lat != null ? "📍 Ubicación guardada. Arrastra el pin si necesitas corregirla." : "Escribe la dirección y pulsa Ubicar, o toca el mapa.") + "</small>" +
+      '<button type="submit" class="tl-btn tl-btn--pri">Guardar partida</button></form></section>' +
+      "</div></div>";
+
+    const guardarAjustes = async (btn, fila, msg) => {
+      fila.actualizado = new Date().toISOString();
+      try {
+        const nuevo = await conBoton(btn, () => api.actualizar("ajustes", 1, fila));
+        S.ajustes = Object.assign({}, S.ajustes, fila, nuevo || {});
+        toast(msg);
+      } catch (ex) { toast(errMsg(ex), true); }
+    };
+
     const f = document.getElementById("f-aj");
-    f.addEventListener("submit", async (e) => {
+    f.addEventListener("submit", (e) => {
       e.preventDefault();
       const d = leerForm(f);
-      const fila = {
+      guardarAjustes(f.querySelector("[type=submit]"), {
         valor_hora: Math.max(0, Math.round(num(d.valor_hora))),
         gastos_fijos_pct: Math.max(0, num(d.gastos_fijos_pct)),
         margen_pct: Math.max(0, num(d.margen_pct)),
         redondeo: Math.max(0, Math.round(num(d.redondeo))),
-        actualizado: new Date().toISOString(),
-      };
+      }, "Cálculo guardado");
+    });
+
+    const fa = document.getElementById("f-avisos");
+    fa.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const elegidos = Array.prototype.map.call(fa.querySelectorAll("[name=av]:checked"), (x) => Number(x.value)).sort((x, y) => y - x);
+      guardarAjustes(fa.querySelector("[type=submit]"), { avisos_minutos: elegidos }, elegidos.length ? "Avisos guardados" : "Avisos desactivados");
+    });
+
+    // Punto de partida con mapa (mismo buscador que los pedidos).
+    const fp = document.getElementById("f-partida");
+    const geo = document.getElementById("aj-geo");
+    let lat = a.partida_lat, lng = a.partida_lng;
+    const mapa = crearMapa(document.getElementById("aj-mapa"), lat, lng, true, (ll) => {
+      lat = ll.lat; lng = ll.lng;
+      geo.textContent = "📍 Pin movido. Pulsa «Guardar partida».";
+    });
+    async function ubicar() {
+      const texto = fp.partida_direccion.value.trim();
+      if (texto.length < 5) { geo.textContent = "Escribe la dirección con su comuna."; return; }
+      geo.textContent = "Buscando…";
       try {
-        const nuevo = await conBoton(f.querySelector("[type=submit]"), () => api.actualizar("ajustes", 1, fila));
-        S.ajustes = Object.assign({}, S.ajustes, nuevo || fila);
-        toast("Ajustes guardados");
-      } catch (ex) { toast(errMsg(ex), true); }
+        const r = await api.geocodificar(texto);
+        if (!r) { geo.textContent = "No la encontré. Revisa la dirección o toca el punto en el mapa."; return; }
+        lat = r.lat; lng = r.lng;
+        if (mapa) mapa.mover(lat, lng);
+        geo.textContent = "📍 " + r.nombre + ". Si el pin no está exacto, arrástralo.";
+      } catch (ex) { geo.textContent = "No se pudo buscar la dirección ahora."; }
+    }
+    fp.querySelector("[data-acc=ubicar-partida]").addEventListener("click", ubicar);
+    fp.partida_direccion.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ubicar(); } });
+    fp.addEventListener("submit", (e) => {
+      e.preventDefault();
+      guardarAjustes(fp.querySelector("[type=submit]"), { partida_direccion: fp.partida_direccion.value.trim(), partida_lat: lat == null ? null : lat, partida_lng: lng == null ? null : lng }, "Punto de partida guardado");
     });
   }
 

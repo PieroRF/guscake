@@ -399,6 +399,38 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-form .tl-color input[type=color]{flex:none; width:64px; min-height:40px; height:40px; padding:2px; border:1px solid var(--linea); border-radius:10px; background:#fff;}
 .tl-form .tl-color input[type=color]:disabled{opacity:0.35;}
 
+/* ---------- Avisos de entregas ---------- */
+.tl-head-acc{display:flex; gap:10px; flex-wrap:wrap;}
+.tl-chips--envolver{flex-wrap:wrap; overflow:visible;}
+.tl-chip-check{display:inline-flex; align-items:center; gap:7px; cursor:pointer;}
+.tl-chip-check input{width:17px; height:17px; accent-color:var(--cafe); margin:0;}
+.tl-chip-check:has(input:checked){background:var(--cafe); border-color:var(--cafe); color:#fff;}
+.tl-chip-check:has(input:checked) input{accent-color:var(--oro);}
+.tl-push{margin-top:10px;}
+.tl-push-ok{display:flex; align-items:center; justify-content:space-between; gap:10px; background:#EAF5EE; border:1px solid #C5E3CF; color:var(--verde); padding:11px 14px; border-radius:12px; font-weight:600; font-size:0.9rem;}
+.tl-av-resultado{display:block; margin-top:10px; white-space:pre-line; font-size:0.85rem; color:var(--texto); background:var(--crema-2); border-radius:10px; padding:10px 12px;}
+
+/* ---------- Ruta del día ---------- */
+.tl-ruta-banner{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; background:var(--cafe); color:#F7EABD; text-decoration:none; padding:13px 16px; border-radius:14px; margin-bottom:14px; font-size:0.92rem;}
+.tl-ruta-banner span:last-child{color:var(--oro); font-weight:700;}
+.tl-ruta-opciones{display:flex; gap:10px 22px; flex-wrap:wrap;}
+.tl-ruta-btns{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;}
+.tl-ruta-btns .tl-btn svg{width:16px; height:16px;}
+.tl-ruta-sig{border:2px solid var(--oro); background:#FFFBF2;}
+.tl-ruta-sig-et{font-size:0.72rem; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:var(--oro-2);}
+.tl-ruta-sig-tit{display:flex; align-items:center; gap:10px; margin-top:6px; font-size:1rem;}
+.tl-num-parada{flex:none; width:30px; height:30px; border-radius:50%; background:var(--cafe); color:#F7EABD; display:grid; place-items:center; font-family:var(--f-num); font-size:0.9rem;}
+.tl-ruta-lista{list-style:none; padding:0;}
+.tl-ruta-item{align-items:flex-start; gap:12px;}
+.tl-ruta-item .tl-item-cuerpo{display:flex; flex-direction:column; gap:3px; min-width:0; flex:1;}
+.tl-ruta-item .tl-pago{align-self:flex-start;}
+.tl-ruta-hora{font-size:0.84rem; font-weight:600; color:var(--verde);}
+.tl-ruta-hora.es-tarde{color:var(--rojo);}
+.tl-mapa--ruta{height:340px; margin-top:12px;}
+.tl-pin-num span{display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--cafe); color:#F7EABD; border:2px solid #fff; box-shadow:0 2px 8px rgba(0,0,0,0.35); font:700 14px/1 var(--f-num);}
+.tl-pin-num.es-tarde span{background:var(--rojo); color:#fff;}
+.tl-pin-casa span{display:grid; place-items:center; width:34px; height:34px; border-radius:50%; background:#fff; border:2px solid var(--oro); box-shadow:0 2px 8px rgba(0,0,0,0.3); font-size:17px;}
+
 /* celular angosto: en la barra superior basta con el rol (el nombre está en Mi perfil) */
 @media (max-width:599px){
   .tl-top-user > span:first-child{display:none;}
