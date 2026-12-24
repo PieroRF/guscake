@@ -749,7 +749,7 @@ button.tl-item:hover{border-color:var(--oro);}
 
 @media (min-width:900px){
   .tl-solo-pc{display:inline-flex !important;}
-  .tl-agenda{grid-template-columns:minmax(0, 1.75fr) minmax(280px, 1fr);}
+  .tl-agenda{grid-template-columns:minmax(0, 1fr);}
   .tl-grupo-tit h1{font-size:2rem;}
   .tl-nav-sep{display:block; margin:14px 14px 2px; padding-top:12px; border-top:1px solid var(--linea); font-size:0.68rem; font-weight:700; letter-spacing:0.1em; text-transform:uppercase; color:var(--admin);}
   .tl-nav a.tl-nav-admin.is-activo{background:var(--admin-2); box-shadow:none;}
@@ -950,3 +950,96 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-rc-precios strong{font-family:var(--f-num); font-size:1rem;}
 .tl-rc-precios em{font-style:normal; font-family:var(--f-texto); font-size:0.8rem;}
 .tl-rc-tit-precio{margin:0 0 8px; font-family:var(--f-titulo); font-size:1.15rem; font-weight:700;}
+
+/* =====================================================================
+   Editor de recetas: bloques ordenados y columnas alineadas
+   ===================================================================== */
+.tl-rc-layout{display:grid; gap:14px;}
+.tl-modal--receta .tl-editor{display:grid; gap:12px; min-width:0;}
+.tl-rc-bloque{display:grid; gap:12px; min-width:0; padding:14px; background:#fff; border:1px solid var(--linea); border-radius:14px;}
+.tl-rc-bloque .tl-rc-paso{margin:0;}
+.tl-rc-bloque .tl-rc-ayuda, #rc-prods .tl-rc-ayuda{display:block; margin:0;}
+#rc-prods{display:grid; gap:8px; min-width:0;}
+.tl-rc-add{justify-self:start;}
+.tl-rc-campos{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px;}
+.tl-modal--receta .tl-campo{align-content:start; min-width:0;}
+.tl-modal--receta .tl-campo > span{white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.tl-modal--receta textarea{min-height:84px;}
+.tl-linea--cab{display:none;}
+.tl-linea-costo .tl-neg{font-style:normal; font-family:var(--f-texto); font-size:0.76rem;}
+#rc-calc{margin:0;}
+@media (min-width:600px){
+  .tl-rc-campos{grid-template-columns:repeat(3, minmax(0, 1fr));}
+  .tl-linea{grid-template-columns:minmax(0, 1fr) 90px 100px 84px 40px;}
+  .tl-linea .tl-linea-costo, .tl-linea > [data-acc=quitar]{order:0;}
+  .tl-linea > [data-acc=quitar]{justify-self:center;}
+  .tl-linea .tl-linea-costo{font-size:0.86rem; color:var(--texto);}
+  .tl-linea--cab{display:grid; margin-bottom:-4px; font-size:0.72rem; font-weight:700; color:var(--suave); text-transform:uppercase; letter-spacing:0.04em;}
+  .tl-linea--cab span{padding-left:2px;}
+  .tl-linea--cab span:nth-child(4){text-align:right;}
+}
+@media (min-width:900px){
+  .tl-modal--receta{max-width:1120px;}
+}
+/* entre 900 y 1023 px el cálculo va abajo y la barra resumen sigue a la vista */
+@media (min-width:900px) and (max-width:1023px){
+  .tl-modal--receta .tl-rc-mini{display:flex; bottom:-22px; margin:0 -24px -22px; padding:10px 24px;}
+}
+@media (min-width:1024px){
+  .tl-rc-layout{grid-template-columns:minmax(0, 1fr) 320px; align-items:start; gap:18px;}
+  .tl-rc-lado{position:sticky; top:0;}
+}
+
+/* =====================================================================
+   Inicio → Próximas entregas: tarjetas de la misma altura, con o sin pedidos
+   ===================================================================== */
+.tl-proximas{align-items:stretch;}
+.tl-proximas > .tl-card--mini{display:flex; flex-direction:column; min-height:168px;}
+.tl-proximas > .tl-card--mini > .tl-mini-lista{flex:1; align-content:start;}
+.tl-proximas > .tl-card--mini > .tl-mini-vacio{flex:1; display:grid; place-items:center; text-align:center; border:1px dashed var(--linea); border-radius:10px; background:var(--crema);}
+.tl-proximas > .tl-card--mini > .tl-mini-mas{margin-top:auto; padding-top:6px;}
+.tl-proximas{grid-template-columns:minmax(0, 1fr);}
+@media (min-width:600px){
+  .tl-proximas{grid-template-columns:repeat(2, minmax(0, 1fr));}
+  .tl-proximas > .tl-card--mini:last-child:nth-child(odd){grid-column:1 / -1;}
+}
+@media (min-width:1100px){
+  .tl-proximas{grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr);}
+  .tl-proximas > .tl-card--mini:last-child:nth-child(odd){grid-column:auto;}
+}
+@media (max-width:599px){
+  .tl-modal--receta .tl-rc-bloque > .tl-fila{grid-template-columns:minmax(0, 1fr);}
+}
+
+/* Inicio → agenda: el calendario y la columna del lado terminan a la misma altura */
+.tl-agenda{align-items:stretch;}
+.tl-agenda-lado{align-content:start;}
+@media (min-width:600px) and (max-width:1179px){
+  .tl-agenda-lado{grid-template-columns:repeat(2, minmax(0, 1fr)); align-items:stretch;}
+}
+@media (min-width:1180px){
+  .tl-agenda{grid-template-columns:minmax(0, 1.75fr) minmax(300px, 1fr);}
+  .tl-agenda-lado{display:flex; flex-direction:column; gap:14px;}
+  .tl-agenda-lado > #dia-card{flex:1;}
+}
+.tl-agenda-lado > .tl-card{display:flex; flex-direction:column;}
+.tl-agenda-lado > .tl-card .tl-botones-2{margin-top:auto; padding-top:14px;}
+.tl-agenda-lado > #dia-card > .tl-btn:last-child{margin-top:auto !important;}
+.tl-agenda-lado > #dia-card > .tl-lista, .tl-agenda-lado > #dia-card > .tl-vacio{margin-bottom:12px;}
+.tl-botones-2 .tl-btn{white-space:nowrap; padding-left:10px; padding-right:10px;}
+
+/* Páginas con dos columnas (Gastos, Ajustes, Mi perfil, Panel de control, Usuarios):
+   las dos columnas terminan a la misma altura */
+@media (min-width:900px){
+  .tl-main .tl-dos{align-items:stretch;}
+  .tl-main .tl-dos > div{display:flex; flex-direction:column; gap:14px;}
+  .tl-main .tl-dos > div > .tl-card + .tl-card{margin-top:0;}
+  .tl-main .tl-dos > div > .tl-card:last-child{flex:1;}
+}
+.tl-agenda-lado > .tl-card > h2 + .tl-desglose{margin-top:0;}
+/* Mi perfil y Ajustes: 2 tarjetas por columna, las filas comparten altura */
+@media (min-width:900px){
+  .tl-main .tl-dos--filas{grid-template-rows:auto 1fr; row-gap:14px;}
+  .tl-main .tl-dos--filas > div{display:grid; grid-row:span 2; grid-template-rows:subgrid; gap:14px;}
+}
+.tl-cat-txt{min-width:9.6em;} /* mismo ancho encendida/apagada: el interruptor no se corre */

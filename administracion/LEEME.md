@@ -200,9 +200,9 @@ En **Inicio → Ruta del día** (o desde el aviso en Inicio) se ordenan los desp
 ## Cómo se calcula el precio sugerido
 La **receta es la preparación completa** (toda la masa, todo el relleno). En la ventana de cada receta el pastelero define todo, en tres pasos:
 
-1. **Ingredientes** de la preparación completa, su **peso final** y las **horas de trabajo**.
-2. **Costos de este producto:** valor hora, empaque por unidad, gastos operativos (%), ganancia (%) y redondeo. Cada receta guarda los suyos; una receta nueva parte con los de **Ajustes**.
-3. **Gramaje de cada producto:** cuántos gramos pesa una unidad (o cada tamaño).
+1. **Ingredientes** de la preparación completa (insumo, cantidad, unidad; el costo de cada uno aparece al lado).
+2. **Mano de obra y costos:** horas de trabajo, valor hora, empaque por unidad, gastos operativos (%), ganancia (%) y redondeo. Cada receta guarda los suyos; una receta nueva parte con los de **Ajustes**.
+3. **Pesos y gramaje:** el **peso final** de la preparación y cuántos gramos pesa una unidad (o cada tamaño).
 
 El **precio sugerido** se muestra de dos formas: **1 kg** del producto (sin empaque) y **por unidad**, según el gramaje definido. Cada unidad se lleva la parte de la preparación que le toca según su **peso**:
 

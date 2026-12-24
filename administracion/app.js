@@ -264,7 +264,7 @@
     const fondo = document.createElement("div");
     fondo.className = "tl-modal-fondo";
     fondo.innerHTML =
-      '<div class="tl-modal' + (o.ancha ? " tl-modal--ancha" : "") + '" role="dialog" aria-modal="true" aria-label="' + esc(o.titulo) + '">' +
+      '<div class="tl-modal' + (o.ancha ? " tl-modal--ancha" : "") + (o.clase ? " " + o.clase : "") + '" role="dialog" aria-modal="true" aria-label="' + esc(o.titulo) + '">' +
       '<div class="tl-modal-head"><h2>' + esc(o.titulo) + '</h2><button type="button" class="tl-icono-btn" data-cerrar aria-label="Cerrar">' + IC.cerrar + "</button></div>" +
       o.html + "</div>";
     const previo = document.activeElement;
@@ -1336,8 +1336,8 @@
     return '<p class="tl-rc-tit-precio">Precio sugerido</p><div class="tl-precio-final tl-precio-doble">' +
       '<div><span>1 kg</span><strong>' + (prep.sugeridoKg ? plata(prep.sugeridoKg) : "—") + "</strong>" +
       "<small>" + (prep.sugeridoKg ? "Costo del kilo con gastos " + plata(prep.costoKg) : "Falta el peso de la preparación") + "</small></div>" +
-      (c ? "<div><span>" + esc(etiqueta || "Por unidad") + (c.porPeso ? " · " + gr(c.pesoProd) : "") + "</span><strong>" + plata(c.sugerido) + "</strong>" +
-        "<small>" + (c.porPeso ? "Salen " + dec(Math.floor(c.unidades * 10) / 10) + " por preparación" : "La preparación completa") + (c.extra ? " · incluye empaque" : "") + "</small></div>" : "") +
+      (c ? "<div><span>Por unidad" + (c.porPeso ? " · " + gr(c.pesoProd) : "") + "</span><strong>" + plata(c.sugerido) + "</strong>" +
+        "<small>" + (etiqueta && etiqueta !== "Por unidad" ? esc(etiqueta) + " · " : "") + (c.porPeso ? "Salen " + dec(Math.floor(c.unidades * 10) / 10) + " por preparación" : "La preparación completa") + (c.extra ? " · incluye empaque" : "") + "</small></div>" : "") +
       "</div>";
   }
 
@@ -1361,7 +1361,7 @@
       "<div><dt>Gastos operativos <small>(" + dec(c.gastosPct) + "%)</small></dt><dd>" + plata(c.fijos) + "</dd></div>" +
       '<div><dt><strong style="color:var(--texto)">Costo del producto</strong></dt><dd>' + plata(c.costoTotal) + "</dd></div>" +
       "<div><dt>Ganancia <small>(" + dec(c.margen) + "%)</small></dt><dd class=\"tl-pos\">" + plata(c.ganancia) + "</dd></div></dl>" +
-      (c.venta ? '<div class="' + (est[0] === "neg" ? "tl-error" : est[0] === "med" ? "tl-aviso" : "tl-ok") + '" style="margin-top:12px">Precio actual ' + plata(c.venta) + ": " +
+      (c.venta && est ? '<div class="' + (est[0] === "neg" ? "tl-error" : est[0] === "med" ? "tl-aviso" : "tl-ok") + '" style="margin-top:12px">Precio actual ' + plata(c.venta) + ": " +
         (est[0] === "neg" ? "<strong>no cubre el costo</strong> (pierdes " + plata(c.costoTotal - c.venta) + ")."
           : "ganancia de " + plata(c.venta - c.costoTotal) + " (" + dec(Math.round(c.margenReal)) + "% sobre el costo)" + (est[0] === "med" ? ", " + plata(c.sugerido - c.venta) + " bajo el sugerido." : ".")) + "</div>" : "");
   }
@@ -1585,26 +1585,30 @@
     const m = abrirModal({
       titulo: receta ? receta.nombre : entrada ? "Completar receta" : "Nueva receta",
       ancha: true,
+      clase: "tl-modal--receta",
       html:
-        '<form class="tl-form" novalidate><div class="tl-dos"><div class="tl-editor">' +
-        '<label class="tl-campo"><span>Producto de la vitrina</span><select name="vinculo">' + opcionesVinculo + "</select>" +
-        "<small>Unida a un producto, se calcula cada uno de sus tamaños y se compara con su precio en guscake.cl.</small></label>" +
-        '<label class="tl-campo"><span>Nombre de la receta *</span><input name="nombre" placeholder="Ej: Masa de muffins de vainilla" value="' + esc(v.nombre) + '" required></label>' +
-        '<h3 class="tl-rc-paso"><b>1</b>Ingredientes de la preparación completa</h3>' +
-        '<div class="tl-campo"><div class="tl-lineas" id="rc-lineas"></div>' +
-        '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="add" style="justify-self:start">' + IC.mas + "Agregar insumo</button></div>" +
-        '<div class="tl-fila"><label class="tl-campo"><span>Peso final (g)</span><input name="peso_total" type="number" inputmode="decimal" min="0" step="any" id="rc-peso-total" value="' + (num(v.peso_total) > 0 ? esc(v.peso_total) : "") + '"><small id="rc-peso-ayuda">Vacío = suma de los insumos. Si horneas, pesa el resultado.</small></label>' +
-        '<label class="tl-campo"><span>Horas de trabajo</span><input name="horas_trabajo" type="number" inputmode="decimal" min="0" step="0.25" value="' + esc(v.horas_trabajo) + '"><small>De toda la preparación.</small></label></div>' +
-        '<h3 class="tl-rc-paso"><b>2</b>Costos de este producto</h3>' +
-        '<div class="tl-fila"><label class="tl-campo"><span>Valor hora ($)</span><input name="valor_hora" type="number" inputmode="numeric" min="0" step="1" value="' + esc(vInicial.valorHora) + '"><small>En Ajustes: ' + plata(S.ajustes.valor_hora) + "</small></label>" +
-        '<label class="tl-campo"><span>Empaque por unidad ($)</span><input name="costo_extra" type="number" inputmode="numeric" min="0" step="1" value="' + esc(v.costo_extra) + '"><small>Caja, base, cinta… de cada unidad.</small></label></div>' +
-        '<div class="tl-fila"><label class="tl-campo"><span>Gastos operativos (%)</span><input name="gastos_pct" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(vInicial.gastosPct) + '"><small>Gas, luz, agua. En Ajustes: ' + dec(S.ajustes.gastos_fijos_pct) + "%</small></label>" +
-        '<label class="tl-campo"><span>Ganancia (%)</span><input name="margen_pct" type="number" inputmode="decimal" min="0" step="1" value="' + esc(vInicial.margen) + '"><small>Sobre el costo. En Ajustes: ' + dec(S.ajustes.margen_pct) + "%</small></label></div>" +
-        '<div class="tl-fila"><label class="tl-campo"><span>Redondear a ($)</span><input name="redondeo" type="number" inputmode="numeric" min="0" step="10" value="' + esc(vInicial.redondeo) + '"><small>0 = sin redondear. En Ajustes: ' + plata(S.ajustes.redondeo) + "</small></label><span></span></div>" +
-        '<h3 class="tl-rc-paso"><b>3</b>Gramaje de cada producto</h3>' +
-        '<div class="tl-campo"><div id="rc-prods"></div></div>' +
-        '<label class="tl-campo"><span>Notas</span><textarea name="notas" placeholder="Pasos, tamaño del molde, temperatura del horno…">' + esc(v.notas) + "</textarea></label>" +
-        '</div><div><div class="tl-card" id="rc-calc" style="position:sticky;top:0"></div></div></div>' +
+        '<form class="tl-form" novalidate><div class="tl-rc-layout"><div class="tl-editor">' +
+        '<section class="tl-rc-bloque"><div class="tl-fila">' +
+        '<label class="tl-campo"><span>Producto de la vitrina</span><select name="vinculo">' + opcionesVinculo + "</select></label>" +
+        '<label class="tl-campo"><span>Nombre de la receta *</span><input name="nombre" placeholder="Ej: Masa de muffins de vainilla" value="' + esc(v.nombre) + '" required></label></div>' +
+        '<small class="tl-rc-ayuda">Unida a un producto, se calcula cada uno de sus tamaños y se compara con su precio en guscake.cl.</small></section>' +
+        '<section class="tl-rc-bloque"><h3 class="tl-rc-paso"><b>1</b>Ingredientes de la preparación completa</h3>' +
+        '<div class="tl-linea tl-linea--cab" aria-hidden="true"><span>Insumo</span><span>Cantidad</span><span>Unidad</span><span>Costo</span><span></span></div>' +
+        '<div class="tl-lineas" id="rc-lineas"></div>' +
+        '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm tl-rc-add" data-acc="add">' + IC.mas + "Agregar insumo</button></section>" +
+        '<section class="tl-rc-bloque"><h3 class="tl-rc-paso"><b>2</b>Mano de obra y costos</h3><div class="tl-rc-campos">' +
+        '<label class="tl-campo"><span>Horas de trabajo</span><input name="horas_trabajo" type="number" inputmode="decimal" min="0" step="0.25" value="' + esc(v.horas_trabajo) + '"><small>De toda la preparación.</small></label>' +
+        '<label class="tl-campo"><span>Valor hora ($)</span><input name="valor_hora" type="number" inputmode="numeric" min="0" step="1" value="' + esc(vInicial.valorHora) + '"><small>En Ajustes: ' + plata(S.ajustes.valor_hora) + "</small></label>" +
+        '<label class="tl-campo"><span>Empaque c/u ($)</span><input name="costo_extra" type="number" inputmode="numeric" min="0" step="1" value="' + esc(v.costo_extra) + '"><small>Caja, base, cinta.</small></label>' +
+        '<label class="tl-campo"><span>Gastos op. (%)</span><input name="gastos_pct" type="number" inputmode="decimal" min="0" step="0.5" value="' + esc(vInicial.gastosPct) + '"><small>Gas, luz, agua. Ajustes: ' + dec(S.ajustes.gastos_fijos_pct) + "%</small></label>" +
+        '<label class="tl-campo"><span>Ganancia (%)</span><input name="margen_pct" type="number" inputmode="decimal" min="0" step="1" value="' + esc(vInicial.margen) + '"><small>Sobre el costo. Ajustes: ' + dec(S.ajustes.margen_pct) + "%</small></label>" +
+        '<label class="tl-campo"><span>Redondear a ($)</span><input name="redondeo" type="number" inputmode="numeric" min="0" step="10" value="' + esc(vInicial.redondeo) + '"><small>0 = sin redondear.</small></label>' +
+        "</div></section>" +
+        '<section class="tl-rc-bloque"><h3 class="tl-rc-paso"><b>3</b>Pesos y gramaje</h3>' +
+        '<label class="tl-campo"><span>Peso final de la preparación (g)</span><input name="peso_total" type="number" inputmode="decimal" min="0" step="any" id="rc-peso-total" value="' + (num(v.peso_total) > 0 ? esc(v.peso_total) : "") + '"><small id="rc-peso-ayuda">Vacío = suma de los insumos. Si horneas, pesa el resultado.</small></label>' +
+        '<div id="rc-prods"></div></section>' +
+        '<section class="tl-rc-bloque"><label class="tl-campo"><span>Notas</span><textarea name="notas" placeholder="Pasos, tamaño del molde, temperatura del horno…">' + esc(v.notas) + "</textarea></label></section>" +
+        '</div><aside class="tl-rc-lado"><div class="tl-card" id="rc-calc"></div></aside></div>' +
         '<div class="tl-error" hidden></div>' +
         '<div class="tl-modal-acciones">' + (receta ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
         '<button type="submit" class="tl-btn tl-btn--pri">Guardar receta</button></div>' +
@@ -1631,9 +1635,9 @@
           '<div class="tl-rc-prod tl-rc-prod--cab"><span>Producto</span><span>Gramos</span><span>Costo</span><span>Precio unidad</span><span>Vitrina</span></div>' +
           prod.ops.map((o, i) => '<div class="tl-rc-prod" data-p="' + i + '">' +
             '<span class="tl-rc-prod-nom">' + esc(opcionGenerica(o.label) ? prod.p.nombre : o.label) + "</span>" +
-            '<input type="number" inputmode="decimal" min="0" step="any" data-peso="' + i + '" placeholder="Ej.: 150" aria-label="Peso en gramos" value="' + esc(pesos[i]) + '">' +
+            '<input type="number" inputmode="decimal" min="0" step="any" data-peso="' + i + '" placeholder="150 g" aria-label="Peso en gramos" value="' + esc(pesos[i]) + '">' +
             '<span data-r="costo">—</span><span data-r="sug">—</span><span data-r="venta">' + (o.precio ? plata(o.precio) : "—") + "</span></div>").join("") +
-          "</div><small>" + (prod.ops.length > 1
+          "</div><small class=\"tl-rc-ayuda\">" + (prod.ops.length > 1
             ? "Escribe cuántos gramos lleva cada producto. El gramaje queda guardado en el producto."
             : "Escribe cuántos gramos pesa una unidad (por ejemplo, un muffin de 150 g). Vacío = el producto es la preparación completa.") + "</small>";
       } else {
@@ -1651,8 +1655,8 @@
           '<select data-k="insumo_id" aria-label="Insumo">' + opcionesInsumo(l.insumo_id) + "</select>" +
           '<input data-k="cantidad" type="number" inputmode="decimal" min="0" step="any" placeholder="Cant." aria-label="Cantidad" value="' + esc(l.cantidad) + '">' +
           '<select data-k="unidad" aria-label="Unidad">' + unidades.map((u) => '<option value="' + u + '"' + (u === l.unidad ? " selected" : "") + ">" + u + "</option>").join("") + "</select>" +
-          '<button type="button" class="tl-icono-btn" data-acc="quitar" aria-label="Quitar">' + IC.cerrar + "</button>" +
-          '<span class="tl-linea-costo">&nbsp;</span></div>';
+          '<span class="tl-linea-costo">—</span>' +
+          '<button type="button" class="tl-icono-btn" data-acc="quitar" aria-label="Quitar">' + IC.cerrar + "</button></div>";
       }).join("");
     }
 
@@ -1666,7 +1670,7 @@
         const l = lineas[+el.dataset.i];
         const ins = insumos[l.insumo_id];
         const c = costoLinea(l, insumos);
-        el.querySelector(".tl-linea-costo").innerHTML = ins && num(l.cantidad) ? (c.ok ? plata(c.costo) : "Unidad no compatible") : "&nbsp;";
+        el.querySelector(".tl-linea-costo").innerHTML = ins && num(l.cantidad) ? (c.ok ? plata(c.costo) : '<em class="tl-neg">No compatible</em>') : "—";
       });
       // tabla de tamaños
       calc.forEach((x, i) => {
@@ -2924,7 +2928,7 @@
       '<li><a class="tl-item tl-mas-item tl-mas-item--admin" href="#/control">' + IC.control.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Panel de control</span><span class="tl-item-sub">Actividad del equipo y quién está conectado</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
       '<li><a class="tl-item tl-mas-item tl-mas-item--admin" href="#/control/usuarios">' + IC.usuarios.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Usuarios</span><span class="tl-item-sub">Quién puede entrar a Administración</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" : "") +
       "</ul>" +
-      '<div class="tl-dos"><div>' +
+      '<div class="tl-dos tl-dos--filas"><div>' +
       '<section class="tl-card"><h2>Datos</h2><form class="tl-form" id="f-perfil" novalidate>' +
       '<label class="tl-campo"><span>Nombre</span><input name="nombre" autocomplete="name" value="' + esc(p.nombre) + '"></label>' +
       '<label class="tl-campo"><span>Teléfono</span><input name="telefono" type="tel" inputmode="tel" autocomplete="tel" value="' + esc(p.telefono) + '"></label>' +
@@ -3331,7 +3335,7 @@
     const avisos = Array.isArray(a.avisos_minutos) ? a.avisos_minutos : [1440, 120];
     main.innerHTML =
       '<div class="tl-head"><div><h1>Ajustes</h1><p>Cálculo de precios, avisos de entregas y punto de partida de la ruta.</p></div></div>' +
-      '<div class="tl-dos"><div>' +
+      '<div class="tl-dos tl-dos--filas"><div>' +
       '<section class="tl-card"><h2>Cálculo de precios</h2><form class="tl-form" id="f-aj" novalidate>' +
       campo("valor_hora", "Valor de tu hora de trabajo ($)", "Cuánto quieres ganar por cada hora que dedicas a un producto.", "100") +
       campo("gastos_fijos_pct", "Gastos operativos (%)", "Porcentaje que se suma al costo para cubrir gas, electricidad, agua, arriendo y desgaste de equipos. Cada receta puede tener el suyo.", "0.5") +
