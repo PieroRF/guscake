@@ -139,6 +139,7 @@
         let q = sb.from(tabla).select("*");
         (o.filtros || []).forEach((f) => { q = q[f[1]](f[0], f[2]); });
         (o.orden || []).forEach((c) => { q = q.order(c.replace(/^-/, ""), { ascending: c[0] !== "-" }); });
+        if (o.limite) q = q.limit(o.limite);
         return ok(await q);
       },
       async crear(tabla, fila) { return ok(await sb.from(tabla).insert(fila).select().single()); },
@@ -176,6 +177,14 @@
         ok(await sb.from("contenido").upsert({ clave, filas, actualizado: new Date().toISOString() }));
       },
       geocodificar: geocodificarOSM,
+      // Deja constancia de un cambio hecho en el panel (lo ve el administrador).
+      async anotar(nombre, texto) { ok(await sb.from("actividad").insert({ nombre, texto })); },
+      escucharActividad(alNuevo) {
+        const ch = sb.channel("actividad-equipo")
+          .on("postgres_changes", { event: "INSERT", schema: "public", table: "actividad" }, (m) => alNuevo(m.new))
+          .subscribe();
+        return { salir: () => sb.removeChannel(ch) };
+      },
       // Pedidos que llegan desde la página web, al instante.
       escucharPedidos(alNuevo) {
         const ch = sb.channel("pedidos-web")
@@ -450,6 +459,7 @@
     api.actualizar("perfiles", user.id, { ultimo_acceso: new Date().toISOString() }).catch(() => {});
     entrarPresencia();
     escucharPedidosWeb();
+    escucharEquipo();
   }
 
   /* ------------------------------------------------------------------
@@ -471,8 +481,17 @@
   async function entrarPresencia() {
     if (canal || !api.presencia) return;
     try {
+      const avisarDesde = Date.now() + 5000; // al entrar no se anuncia a quienes ya estaban
       canal = await api.presencia(S.user.id, estadoPresencia(), (estado) => {
+        const antes = S.conectados || {};
         S.conectados = estado;
+        if (esAdmin() && Date.now() > avisarDesde) {
+          Object.keys(estado).forEach((k) => {
+            if (antes[k] || k === S.user.id) return;
+            const m = (estado[k] || [])[0] || {};
+            nuevoEvento({ nombre: m.nombre || m.email || "Alguien", texto: "se ha conectado", tipo: "conexion", creado: new Date().toISOString() });
+          });
+        }
         document.dispatchEvent(new CustomEvent("gc:presencia"));
       });
     } catch (e) { canal = null; }
@@ -482,6 +501,109 @@
     canal = null; S.conectados = null;
     if (canalPedidos) { try { canalPedidos.salir(); } catch (e) { /* ya cerrado */ } }
     canalPedidos = null;
+    if (canalActividad) { try { canalActividad.salir(); } catch (e) { /* ya cerrado */ } }
+    canalActividad = null;
+    S.eventos = [];
+  }
+
+  /* ------------------------------------------------------------------
+     Actividad del equipo: cada cambio queda anotado y el administrador
+     lo ve al instante en una ventana flotante (3 segundos).
+     ------------------------------------------------------------------ */
+  const HOJAS_NOMBRE = { avisos: "Avisos", arma_torta: "Arma tu torta", banqueteria: "Banquetería" };
+  const ACT_TABLAS = {
+    pedidos: ["agregó un pedido", "modificó un pedido", "eliminó un pedido"],
+    insumos: ["agregó un producto a insumos", "modificó un insumo", "eliminó un insumo"],
+    recetas: ["agregó una receta", "modificó una receta", "eliminó una receta"],
+    gastos: ["registró un gasto", "modificó un gasto", "eliminó un gasto"],
+    productos: ["agregó un producto al inventario", "modificó un producto del inventario", "eliminó un producto del inventario"],
+    ajustes: [null, "cambió los ajustes", null],
+  };
+  function textoActividad(accion, tabla, datos, id) {
+    const d = datos || {};
+    const claves = Object.keys(d).filter((k) => k !== "actualizado" && k !== "ultimo_acceso");
+    const solo = (k) => claves.length === 1 && claves[0] === k;
+    if (tabla === "perfiles") {
+      if (accion !== "actualizar" || !claves.length) return null;
+      if (String(id) !== String(S.user && S.user.id)) return "cambió el acceso de un usuario";
+      return solo("aviso_correo") ? "cambió sus avisos por correo" : "actualizó su perfil";
+    }
+    if (tabla === "categorias_ocultas") {
+      const c = CATEGORIAS_VITRINA[d.categoria] || d.categoria || "";
+      return accion === "crear" ? "apagó la categoría " + c + " en la página" : "encendió la categoría " + c + " en la página";
+    }
+    if (accion === "actualizar" && tabla === "pedidos") {
+      if (solo("pago")) return d.pago === "pagado" ? "marcó un pedido como pagado" : "marcó un pedido como no pagado";
+      if (solo("estado")) return "marcó un pedido como «" + (ESTADOS[d.estado] || d.estado) + "»";
+      if (solo("web_revisado")) return "revisó un pedido de la página web";
+    }
+    if (accion === "actualizar" && tabla === "productos") {
+      if (solo("visible")) return d.visible ? "publicó un producto en la vitrina" : "ocultó un producto de la vitrina";
+      if (claves.indexOf("agotado") > -1 && claves.every((k) => k === "agotado" || k === "etiqueta")) {
+        return d.agotado ? "marcó un producto como agotado" : "marcó un producto como disponible";
+      }
+    }
+    const t = ACT_TABLAS[tabla];
+    if (!t) return null;
+    return t[accion === "crear" ? 0 : accion === "actualizar" ? 1 : 2];
+  }
+  function envolverActividad(base) {
+    const a = Object.assign({}, base);
+    const anotar = (texto) => {
+      if (!texto || !base.anotar || !S.user) return;
+      const nombre = String((S.perfil && S.perfil.nombre) || S.user.email || "").slice(0, 80);
+      Promise.resolve().then(() => base.anotar(nombre, texto)).catch(() => { /* sin tabla aún: no molesta */ });
+    };
+    a.crear = async (tabla, fila) => { const r = await base.crear(tabla, fila); anotar(textoActividad("crear", tabla, fila)); return r; };
+    a.crearVarios = async (tabla, filas) => { const r = await base.crearVarios(tabla, filas); if (filas && filas.length) anotar(textoActividad("crear", tabla, filas[0])); return r; };
+    a.actualizar = async (tabla, id, cambios) => { const r = await base.actualizar(tabla, id, cambios); anotar(textoActividad("actualizar", tabla, cambios, id)); return r; };
+    a.borrar = async (tabla, id) => { const r = await base.borrar(tabla, id); anotar(textoActividad("borrar", tabla, null, id)); return r; };
+    a.borrarDonde = async (tabla, col, val) => { const r = await base.borrarDonde(tabla, col, val); anotar(textoActividad("borrar", tabla, { [col]: val })); return r; };
+    if (base.guardarContenido) a.guardarContenido = async (clave, filas) => { const r = await base.guardarContenido(clave, filas); anotar("actualizó la página web (" + (HOJAS_NOMBRE[clave] || clave) + ")"); return r; };
+    if (base.cambiarClave) a.cambiarClave = async (clave) => { const r = await base.cambiarClave(clave); anotar("cambió su contraseña"); return r; };
+    return a;
+  }
+
+  S.eventos = [];
+  let canalActividad = null;
+  function escucharEquipo() {
+    if (!esAdmin() || canalActividad || !api.escucharActividad) return;
+    try {
+      canalActividad = api.escucharActividad((fila) => {
+        if (!fila || fila.usuario === S.user.id) return;
+        nuevoEvento({ id: fila.id, nombre: fila.nombre, texto: fila.texto, creado: fila.creado });
+      });
+    } catch (e) { canalActividad = null; }
+  }
+  // Un evento nuevo: ventana flotante y aviso al panel de control (si está abierto).
+  function nuevoEvento(ev) {
+    S.eventos.unshift(ev);
+    S.eventos.length = Math.min(S.eventos.length, 50);
+    avisoFlotante(ev);
+    document.dispatchEvent(new CustomEvent("gc:actividad", { detail: ev }));
+  }
+  const inicialDe = (n) => String(n || "?").trim().charAt(0).toUpperCase() || "?";
+  let $flotantes = null;
+  function avisoFlotante(ev) {
+    if (!$flotantes) {
+      $flotantes = document.createElement("div");
+      $flotantes.className = "tl-flotantes";
+      $flotantes.setAttribute("role", "status");
+      $flotantes.setAttribute("aria-live", "polite");
+      document.body.appendChild($flotantes);
+    }
+    const el = document.createElement("div");
+    el.className = "tl-flotante" + (ev.tipo === "conexion" ? " tl-flotante--conexion" : "");
+    el.innerHTML = '<span class="tl-avatar">' + esc(inicialDe(ev.nombre)) + (ev.tipo === "conexion" ? '<i class="tl-punto"></i>' : "") + "</span>" +
+      '<span class="tl-flotante-txt"><span><strong>' + esc(ev.nombre) + "</strong> " + esc(ev.texto) + "</span>" +
+      "<small>" + (ev.tipo === "conexion" ? "Conexión" : "Actividad") + " · " + esc(horaCorta(ev.creado || new Date())) + "</small></span>";
+    $flotantes.prepend(el);
+    while ($flotantes.children.length > 4) $flotantes.lastElementChild.remove();
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("is-visible")));
+    setTimeout(() => {
+      el.classList.remove("is-visible");
+      setTimeout(() => el.remove(), 400);
+    }, 3000);
   }
   // Aviso inmediato cuando entra un pedido desde la página web.
   let canalPedidos = null;
@@ -588,6 +710,13 @@
   const chipEstado = (e) => '<span class="tl-estado tl-estado--' + esc(e) + '">' + esc(ESTADOS[e] || e) + "</span>";
   const chipPago = (p) => '<span class="tl-pago tl-pago--' + (pagado(p) ? "si" : "no") + '">' + (pagado(p) ? "Pagado" : "Pago pendiente") + "</span>";
   const modalidad = (p) => (p.entrega === "delivery" ? "Despacho" : "Retiro");
+  // Estado del pago para el ícono: pagado, abonado (pagó una parte) o no pagado.
+  const estadoPago = (p) => (pagado(p) ? "pagado" : (p.abono || 0) > 0 ? "abonado" : "nopagado");
+  const PAGO_TXT = { pagado: "Pagado", abonado: "Abonado", nopagado: "No pagado" };
+  const iconoPago = (p) => {
+    const e = estadoPago(p);
+    return '<i class="tl-pi tl-pi--' + e + '" title="' + PAGO_TXT[e] + '" aria-label="' + PAGO_TXT[e] + '"></i>';
+  };
 
   function itemPedido(p, conFecha) {
     const d = desdeIso(p.fecha_entrega);
@@ -598,7 +727,7 @@
       (p.origen === "web" ? ' <span class="tl-web' + (p.web_revisado === false ? " tl-web--nuevo" : "") + '">' + (p.web_revisado === false ? "Nuevo · web" : "Web") + "</span>" : "") +
       '</span><span class="tl-item-sub">' + esc(sub) + "</span></span>" +
       '<span class="tl-item-der">' + chipEstado(p.estado) +
-      (p.estado !== "cancelado" ? '<small class="tl-item-sub">' + (pagado(p) ? '<span class="tl-pos">Pagado</span>' : saldo(p) ? "Debe " + plata(saldo(p)) : "Pago pendiente") + "</small>" : "") +
+      (p.estado !== "cancelado" ? '<small class="tl-item-sub tl-item-pago">' + iconoPago(p) + (pagado(p) ? '<span class="tl-pos">Pagado</span>' : saldo(p) ? "Debe " + plata(saldo(p)) : "Pago pendiente") + "</small>" : "") +
       "</span></button></li>";
   }
 
@@ -918,11 +1047,16 @@
       for (let d = 1; d <= dias; d++) {
         const f = iso(new Date(EP.y, EP.m, d));
         const lista = (porDia[f] || []).filter((p) => p.estado !== "cancelado");
-        const cls = ["tl-dia", f === hIso ? "is-hoy" : "", f === EP.sel ? "is-sel" : ""].join(" ");
-        celdas += '<button type="button" class="' + cls + '" data-dia="' + f + '" aria-label="' + esc(fechaLarga(f)) + (lista.length ? ", " + lista.length + " pedido(s)" : "") + '">' +
+        const nivel = Math.min(lista.length, 5); // 0 = sin pedidos … 5 = 5 o más (color más intenso)
+        const cls = ["tl-dia", nivel ? "tl-dia--n" + nivel : "", f === hIso ? "is-hoy" : "", f === EP.sel ? "is-sel" : ""].join(" ");
+        const cuenta = { pagado: 0, abonado: 0, nopagado: 0 };
+        lista.forEach((p) => { cuenta[estadoPago(p)]++; });
+        const resumenPago = Object.keys(cuenta).filter((k) => cuenta[k]).map((k) => cuenta[k] + " " + PAGO_TXT[k].toLowerCase()).join(", ");
+        celdas += '<button type="button" class="' + cls + '" data-dia="' + f + '" aria-label="' + esc(fechaLarga(f)) + (lista.length ? ", " + lista.length + " pedido(s): " + resumenPago : "") + '">' +
           "<b>" + d + "</b>" +
           (lista.length ? '<span class="tl-dia-n">' + lista.length + "</span>" : "") +
-          '<span class="tl-dia-chips">' + lista.slice(0, 3).map((p) => "<span>" + esc((hora(p.hora_entrega) ? hora(p.hora_entrega) + " " : "") + p.cliente) + "</span>").join("") +
+          (lista.length ? '<span class="tl-dia-pagos" aria-hidden="true">' + lista.slice(0, 4).map(iconoPago).join("") + "</span>" : "") +
+          '<span class="tl-dia-chips">' + lista.slice(0, 3).map((p) => "<span title=\"" + esc((hora(p.hora_entrega) ? hora(p.hora_entrega) + " · " : "") + p.cliente) + "\">" + iconoPago(p) + esc(p.cliente) + "</span>").join("") +
           (lista.length > 3 ? "<span>+" + (lista.length - 3) + " más</span>" : "") + "</span></button>";
       }
       const resto = (7 - ((offset + dias) % 7)) % 7;
@@ -935,6 +1069,9 @@
         "<h2>" + esc(mesNombre(EP.y, EP.m)) + "</h2>" +
         '<button type="button" class="tl-icono-btn" data-acc="mes-sig" aria-label="Mes siguiente">' + IC.der + "</button></div>" +
         '<div class="tl-cal">' + celdas + "</div>" +
+        '<div class="tl-cal-leyenda">' +
+        '<span class="tl-cal-escala" title="Cantidad de pedidos del día"><small>Menos</small><i class="tl-dia--n1"></i><i class="tl-dia--n2"></i><i class="tl-dia--n3"></i><i class="tl-dia--n4"></i><i class="tl-dia--n5"></i><small>Más pedidos</small></span>' +
+        '<span class="tl-cal-pagos"><span><i class="tl-pi tl-pi--pagado"></i>Pagado</span><span><i class="tl-pi tl-pi--abonado"></i>Abonado</span><span><i class="tl-pi tl-pi--nopagado"></i>No pagado</span></span></div>' +
         '<p style="margin:12px 0 0;font-size:0.84rem;color:var(--suave);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>' + pedidos.filter((p) => p.estado !== "cancelado").length + " pedidos este mes · " + plata(mesTotal) + "</span>" +
         '<button type="button" class="tl-link" data-acc="hoy">Ir a hoy</button></p>' +
         "</section>" +
@@ -1346,12 +1483,20 @@
   }
 
   async function vistaInventario(main, vigente) {
-    const productos = await api.listar("productos", { orden: ["orden", "id"] });
+    const [productos, ocultasFilas] = await Promise.all([
+      api.listar("productos", { orden: ["orden", "id"] }),
+      // null = falta ejecutar supabase.sql (tabla nueva): el resto sigue funcionando
+      api.listar("categorias_ocultas").catch(() => null),
+    ]);
     if (!vigente()) return;
-    const visibles = productos.filter((p) => p.visible).length;
-    const agotados = productos.filter((p) => p.visible && /^agotado$/i.test(p.etiqueta)).length;
+    const conCategorias = ocultasFilas !== null;
+    const apagadas = new Set((ocultasFilas || []).map((c) => c.categoria));
+    const estaAgotado = (p) => !!p.agotado || /^agotado$/i.test(p.etiqueta || "");
+    const enVitrina = (p) => p.visible && !apagadas.has(p.categoria);
 
     function pintar() {
+      const visibles = productos.filter(enVitrina).length;
+      const agotados = productos.filter((p) => enVitrina(p) && estaAgotado(p)).length;
       const q = EI.buscar.toLowerCase();
       const lista = productos.filter((p) => (EI.cat === "todas" || p.categoria === EI.cat) && (!q || p.nombre.toLowerCase().includes(q)));
       const grupos = Object.keys(CATEGORIAS_VITRINA).map((c) => ({ c, items: lista.filter((p) => p.categoria === c) })).filter((g) => g.items.length);
@@ -1360,7 +1505,7 @@
         '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo producto</button></div>" +
         '<div class="tl-metricas">' +
         '<div class="tl-metrica tl-metrica--oscura"><span>En la vitrina</span><strong>' + visibles + "</strong></div>" +
-        '<div class="tl-metrica"><span>Ocultos</span><strong>' + (productos.length - visibles) + "</strong></div>" +
+        '<div class="tl-metrica"><span>Ocultos o apagados</span><strong>' + (productos.length - visibles) + "</strong></div>" +
         '<div class="tl-metrica"><span>Agotados</span><strong class="' + (agotados ? "tl-neg" : "") + '">' + agotados + "</strong></div>" +
         '<div class="tl-metrica"><span>Total</span><strong>' + productos.length + "</strong></div></div>" +
         '<div class="tl-chips">' + [["todas", "Todas"]].concat(Object.keys(CATEGORIAS_VITRINA).map((c) => [c, CATEGORIAS_VITRINA[c]]))
@@ -1369,28 +1514,60 @@
         (!productos.length
           ? '<div class="tl-vacio">El inventario está vacío. Mientras lo esté, la vitrina sigue usando la planilla de Google.<br>Carga los productos actuales con <strong>productos-iniciales.sql</strong> (guía, paso 11) o crea el primero con «Nuevo producto».</div>'
           : grupos.length
-            ? grupos.map((g) => '<h3 class="tl-grupo">' + esc(CATEGORIAS_VITRINA[g.c]) + ' <span>(' + g.items.length + ")</span></h3>" +
+            ? grupos.map((g) => {
+              const off = apagadas.has(g.c);
+              return '<div class="tl-cat' + (off ? " is-apagada" : "") + '">' +
+              '<div class="tl-cat-cab"><h3 class="tl-grupo">' + esc(CATEGORIAS_VITRINA[g.c]) + ' <span>(' + g.items.length + ")</span></h3>" +
+              (conCategorias
+                ? '<label class="tl-cat-switch" title="Encender o apagar toda la categoría en la página"><input type="checkbox" role="switch" data-cat-vis="' + esc(g.c) + '"' + (off ? "" : " checked") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (off ? "Categoría apagada" : "Categoría encendida") + "</span></label>"
+                : "") + "</div>" +
+              (off ? '<p class="tl-cat-aviso">Apagada: ninguno de estos productos se muestra en la página. Enciéndela para volver a mostrarlos.</p>' : "") +
               '<ul class="tl-lista">' + g.items.map((p) => {
                 const foto = fotoProducto(p);
-                return '<li class="tl-item tl-prod' + (p.visible ? "" : " is-oculto") + '" data-id="' + p.id + '">' +
+                const ago = estaAgotado(p);
+                return '<li class="tl-item tl-prod' + (p.visible ? "" : " is-oculto") + (ago ? " is-agotado" : "") + '" data-id="' + p.id + '">' +
                   '<button type="button" class="tl-prod-abrir" data-acc="editar" aria-label="Editar ' + esc(p.nombre) + '">' +
                   '<span class="tl-prod-foto">' + (foto ? '<img src="' + esc(foto) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + "</span>" +
                   '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.nombre) + "</span>" +
                   '<span class="tl-item-sub">' + esc(precioDesde(p)) + ((p.opciones || []).length > 1 ? " · " + p.opciones.length + " tamaños" : "") + "</span>" +
-                  (p.etiqueta ? '<span class="tl-etq' + (/^agotado$/i.test(p.etiqueta) ? " tl-etq--agotado" : "") + '">' + esc(p.etiqueta) + "</span>" : "") +
+                  (p.etiqueta && !/^agotado$/i.test(p.etiqueta) ? '<span class="tl-etq">' + esc(p.etiqueta) + "</span>" : "") +
                   "</span></button>" +
+                  '<div class="tl-prod-ctrl">' +
+                  '<div class="tl-disp" role="radiogroup" aria-label="Disponibilidad de ' + esc(p.nombre) + '">' +
+                  '<button type="button" role="radio" class="tl-disp-si" data-disp="si" aria-checked="' + !ago + '">Disponible</button>' +
+                  '<button type="button" role="radio" class="tl-disp-no" data-disp="no" aria-checked="' + ago + '">Agotado</button></div>' +
                   '<label class="tl-switch tl-prod-vis" title="Mostrar u ocultar en la vitrina"><input type="checkbox" data-k="visible"' + (p.visible ? " checked" : "") + "><span>" + (p.visible ? "En vitrina" : "Oculto") + "</span></label>" +
-                  "</li>";
-              }).join("") + "</ul>").join("")
+                  "</div></li>";
+              }).join("") + "</ul></div>";
+            }).join("")
             : '<div class="tl-vacio">Ningún producto coincide.</div>');
       const b = document.getElementById("inv-buscar");
       b.oninput = () => { EI.buscar = b.value; const pos = b.selectionStart; pintar(); const b2 = document.getElementById("inv-buscar"); b2.focus(); try { b2.setSelectionRange(pos, pos); } catch (e) { /* search */ } };
     }
     pintar();
 
-    main.onclick = (e) => {
+    main.onclick = async (e) => {
       const chip = e.target.closest("[data-cat]");
       if (chip) { EI.cat = chip.dataset.cat; return pintar(); }
+      // Disponible / Agotado: solo uno de los dos a la vez
+      const disp = e.target.closest("[data-disp]");
+      if (disp) {
+        const p = productos.find((x) => String(x.id) === disp.closest("[data-id]").dataset.id);
+        const agotar = disp.dataset.disp === "no";
+        if (!p || estaAgotado(p) === agotar) return;
+        const cambios = { agotado: agotar };
+        // Si antes se marcaba con la etiqueta «Agotado», se limpia al volver a estar disponible.
+        if (!agotar && /^agotado$/i.test(p.etiqueta || "")) cambios.etiqueta = "";
+        disp.parentNode.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+        try {
+          await api.actualizar("productos", p.id, Object.assign({}, cambios, { actualizado: new Date().toISOString() }));
+          Object.assign(p, cambios);
+          toast(agotar ? "«" + p.nombre + "» marcado como agotado" : "«" + p.nombre + "» disponible otra vez");
+        } catch (ex) {
+          toast(/agotado/i.test((ex && ex.message) || "") ? "Falta ejecutar supabase.sql (columna «agotado»)." : errMsg(ex), true);
+        }
+        return pintar();
+      }
       const b = e.target.closest("[data-acc]");
       if (!b) return;
       if (b.dataset.acc === "nuevo") return formProducto(null, productos, navegar);
@@ -1400,6 +1577,19 @@
       }
     };
     main.onchange = async (e) => {
+      // Encender o apagar una categoría completa en la página
+      const cat = e.target.dataset.catVis;
+      if (cat) {
+        const encender = e.target.checked;
+        e.target.disabled = true;
+        try {
+          if (encender) await api.borrarDonde("categorias_ocultas", "categoria", cat);
+          else await api.crear("categorias_ocultas", { categoria: cat }).catch((ex) => { if (!ex || ex.code !== "23505") throw ex; });
+          if (encender) apagadas.delete(cat); else apagadas.add(cat);
+          toast(encender ? CATEGORIAS_VITRINA[cat] + " encendida: se muestra en la página" : CATEGORIAS_VITRINA[cat] + " apagada: no se muestra en la página");
+        } catch (ex) { toast(errMsg(ex), true); }
+        return pintar();
+      }
       if (e.target.dataset.k !== "visible") return;
       const li = e.target.closest("[data-id]");
       const p = productos.find((x) => String(x.id) === li.dataset.id);
@@ -2558,66 +2748,118 @@
      PANEL DE CONTROL (solo admin): quién está conectado y actividad
      ------------------------------------------------------------------ */
   async function vistaControl(main, vigente) {
-    const [perfiles, abiertos] = await Promise.all([
+    const [perfiles, abiertos, historial] = await Promise.all([
       api.listar("perfiles", { orden: ["nombre"] }),
       api.listar("pedidos", { filtros: [["estado", "in", ["pendiente", "preparacion", "listo"]]] }),
+      // null = falta ejecutar supabase.sql (tabla «actividad»)
+      api.listar("actividad", { orden: ["-creado"], limite: 40 }).catch(() => null),
     ]);
     if (!vigente()) return;
+    const hIso = hoyIso();
     const activos = perfiles.filter((p) => p.activo).length;
     const pend = perfiles.length - activos;
-    const recientes = perfiles.slice().sort((a, b) => String(b.ultimo_acceso || "").localeCompare(String(a.ultimo_acceso || "")));
+    const paraHoy = abiertos.filter((p) => p.fecha_entrega === hIso).length;
+    const porCobrar = abiertos.reduce((s, p) => s + saldo(p), 0);
     const rutaTxt = (r) => (RUTAS[r] ? RUTAS[r].titulo : "Inicio");
-    const inicial = (n) => esc(String(n || "?").trim().charAt(0).toUpperCase());
+    const ico = (n) => IC[n].replace("<svg", '<svg width="22" height="22"');
+
+    // Actividad: lo guardado en la base + las conexiones vistas en esta sesión.
+    const idsGuardados = new Set((historial || []).map((h) => h.id));
+    let eventos = (historial || []).map((h) => ({ id: h.id, nombre: h.nombre, texto: h.texto, creado: h.creado, usuario: h.usuario }))
+      .concat(S.eventos.filter((e) => !e.id || !idsGuardados.has(e.id)))
+      .sort((a, b) => String(b.creado).localeCompare(String(a.creado)))
+      .slice(0, 40);
 
     main.innerHTML =
-      '<div class="tl-head"><div><h1>Panel de control</h1><p>Actividad del equipo en Administración.</p></div>' +
+      '<div class="tl-head"><div><h1>Panel de control</h1><p>Quién está conectado y qué ha cambiado el equipo.</p></div>' +
       '<a class="tl-btn tl-btn--oro" href="#/usuarios">' + IC.usuarios + "Autorizar usuarios</a></div>" +
-      '<div class="tl-metricas">' +
-      '<div class="tl-metrica tl-metrica--oscura"><span>Conectados ahora</span><strong id="ctl-n">–</strong></div>' +
-      '<div class="tl-metrica"><span>Usuarios con acceso</span><strong>' + activos + "</strong></div>" +
-      '<div class="tl-metrica"><span>Sin acceso</span><strong class="' + (pend ? "tl-neg" : "") + '">' + pend + "</strong></div>" +
-      '<div class="tl-metrica"><span>Pedidos abiertos</span><strong>' + abiertos.length + "</strong></div></div>" +
-      '<div class="tl-dos"><div>' +
-      '<section class="tl-card tl-ctl"><h2>Conectados ahora <span class="tl-envivo">en vivo</span></h2><div id="ctl-conectados"></div></section>' +
-      '<section class="tl-card tl-ctl"><h2>Últimos accesos</h2><ul class="tl-lista">' +
-      recientes.map((p) =>
-        '<li class="tl-item"><span class="tl-avatar">' + inicial(p.nombre || p.email) + "</span>" +
-        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.nombre || p.email) + '</span><span class="tl-item-sub">' + esc(p.email) + "</span></span>" +
-        '<span class="tl-item-der">' + (p.activo ? chipRol(p.rol) : '<span class="tl-estado tl-estado--cancelado">Sin acceso</span>') +
-        '<small class="tl-item-sub">' + esc(haceCuanto(p.ultimo_acceso)) + "</small></span></li>").join("") +
-      "</ul></section></div><div>" +
-      '<section class="tl-card"><h2>Visitas a la página pública</h2>' +
-      '<p style="margin:0 0 12px;font-size:0.9rem;color:var(--suave)">Los clientes que navegan guscake.cl son anónimos. Cuántos hay en este momento, desde dónde y qué páginas ven se revisa en <strong>Google Analytics → Informes → Tiempo real</strong> (solo cuenta a quienes aceptan las cookies).</p>' +
-      '<a class="tl-btn tl-btn--sec tl-btn--full" href="https://analytics.google.com/" target="_blank" rel="noopener">Abrir Google Analytics</a></section>' +
-      '<section class="tl-card"><h2>Accesos rápidos</h2><ul class="tl-lista">' +
-      '<li><a class="tl-item" href="#/usuarios" style="text-decoration:none;color:inherit">' + IC.usuarios.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Usuarios</span><span class="tl-item-sub">Autorizar, cambiar rol o quitar acceso</span></span></a></li>' +
-      '<li><a class="tl-item" href="#/ajustes" style="text-decoration:none;color:inherit">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes</span><span class="tl-item-sub">Cálculo, avisos de entregas y partida de la ruta</span></span></a></li>' +
-      "</ul></section></div></div>";
+
+      '<section class="tl-ctl-hero">' +
+      '<div class="tl-ctl-hero-num"><span class="tl-envivo">En vivo</span><strong id="ctl-n">–</strong><span id="ctl-n-txt">conectados ahora</span></div>' +
+      '<div class="tl-ctl-hero-gente" id="ctl-conectados"></div></section>' +
+
+      '<div class="tl-ctl-stats">' +
+      '<a class="tl-ctl-stat" href="#/pedidos"><span class="tl-ctl-stat-ico">' + ico("pedidos") + "</span>" +
+      '<span><small>Pedidos abiertos</small><strong>' + abiertos.length + "</strong><em>" + (paraHoy ? paraHoy + " para entregar hoy" : "Nada para hoy") + "</em></span></a>" +
+      '<a class="tl-ctl-stat" href="#/pedidos"><span class="tl-ctl-stat-ico">' + ico("cobro") + "</span>" +
+      '<span><small>Por cobrar</small><strong class="' + (porCobrar ? "tl-neg" : "") + '">' + plata(porCobrar) + "</strong><em>En pedidos abiertos</em></span></a>" +
+      '<a class="tl-ctl-stat' + (pend ? " tl-ctl-stat--alerta" : "") + '" href="#/usuarios"><span class="tl-ctl-stat-ico">' + ico("usuarios") + "</span>" +
+      '<span><small>Equipo con acceso</small><strong>' + activos + "</strong><em>" + (pend ? pend + (pend === 1 ? " persona espera" : " personas esperan") + " acceso →" : "Nadie esperando acceso") + "</em></span></a></div>" +
+
+      '<div class="tl-dos">' +
+      '<section class="tl-card"><h2>Actividad reciente</h2>' +
+      '<p class="tl-ayuda-hoja" style="margin:-4px 0 12px">Cada vez que alguien agrega, cambia o elimina algo, aparece aquí y te llega un aviso flotante.</p>' +
+      (historial === null ? '<div class="tl-aviso" style="margin-bottom:10px">Para guardar el historial, vuelve a ejecutar <strong>supabase.sql</strong> en Supabase (guía, paso 2). Mientras tanto solo se ven las conexiones de ahora.</div>' : "") +
+      '<ul class="tl-feed" id="ctl-feed"></ul></section>' +
+      "<div>" +
+      '<section class="tl-card"><h2>Equipo</h2><ul class="tl-lista tl-equipo" id="ctl-equipo"></ul></section>' +
+      '<section class="tl-card"><h2>Accesos rápidos</h2><div class="tl-atajos">' +
+      '<a href="#/usuarios">' + ico("usuarios") + "<strong>Usuarios</strong><small>Autorizar y cambiar roles</small></a>" +
+      '<a href="#/ajustes">' + ico("ajustes") + "<strong>Ajustes</strong><small>Precios, avisos y ruta</small></a>" +
+      '<a href="#/web">' + ico("web") + "<strong>Página web</strong><small>Avisos, arma tu torta…</small></a>" +
+      '<a href="https://analytics.google.com/" target="_blank" rel="noopener">' + ico("control") + "<strong>Visitas</strong><small>Google Analytics</small></a>" +
+      "</div></section></div></div>";
+
+    const $feed = document.getElementById("ctl-feed");
+    function pintarFeed() {
+      $feed.innerHTML = eventos.length
+        ? eventos.map((e) =>
+          '<li class="tl-feed-item' + (e.tipo === "conexion" ? " is-conexion" : "") + '"><span class="tl-avatar">' + esc(inicialDe(e.nombre)) + "</span>" +
+          '<span class="tl-feed-txt"><span><strong>' + esc(e.nombre) + "</strong> " + esc(e.texto) + "</span>" +
+          "<small>" + esc(haceCuanto(e.creado)) + " · " + esc(horaCorta(e.creado)) + "</small></span></li>").join("")
+        : '<li class="tl-vacio">Todavía no hay actividad. Aquí verás lo que el equipo agregue o cambie.</li>';
+    }
 
     let espera = 0;
     function pintarConectados() {
       const el = document.getElementById("ctl-conectados");
       if (!el) return;
       const lista = listaConectados();
+      const enLinea = {};
+      lista.forEach((c) => { enLinea[c.id] = c; });
+      // Equipo: conectados primero, luego por último acceso
+      const equipo = perfiles.slice().sort((a, b) =>
+        (enLinea[b.id] ? 1 : 0) - (enLinea[a.id] ? 1 : 0) || String(b.ultimo_acceso || "").localeCompare(String(a.ultimo_acceso || "")));
+      document.getElementById("ctl-equipo").innerHTML = equipo.map((p) => {
+        const c = enLinea[p.id];
+        return '<li class="tl-item"><span class="tl-avatar">' + esc(inicialDe(p.nombre || p.email)) + (c ? '<i class="tl-punto"></i>' : "") + "</span>" +
+          '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.nombre || p.email) + (p.id === S.user.id ? ' <small style="color:var(--suave)">(tú)</small>' : "") + "</span>" +
+          '<span class="tl-item-sub">' + (c
+            ? '<span class="tl-pos">Conectado ahora</span> · en ' + esc(rutaTxt(c.ruta)) + " · " + esc((c.dispositivos || []).join(" y ") || "—")
+            : p.ultimo_acceso ? "Última vez " + esc(haceCuanto(p.ultimo_acceso)) : "Todavía no ha entrado") + "</span></span>" +
+          '<span class="tl-item-der">' + (p.activo ? chipRol(p.rol) : '<span class="tl-estado tl-estado--cancelado">Sin acceso</span>') + "</span></li>";
+      }).join("");
+
       if (!S.conectados) {
         el.innerHTML = espera < 6
-          ? '<div class="tl-cargando" style="min-height:80px"><span class="tl-spinner"></span>Conectando…</div>'
-          : '<div class="tl-error">No se pudo activar la vista en vivo. Revisa que hayas vuelto a ejecutar <strong>supabase.sql</strong> (guía, paso 2) y recarga la página.</div>';
+          ? '<span class="tl-ctl-hero-nota"><span class="tl-spinner"></span> Conectando…</span>'
+          : '<span class="tl-ctl-hero-nota">No se pudo activar la vista en vivo. Vuelve a ejecutar <strong>supabase.sql</strong> (guía, paso 2) y recarga.</span>';
         return;
       }
       document.getElementById("ctl-n").textContent = lista.length;
-      el.innerHTML = lista.length ? '<ul class="tl-lista">' + lista.map((c) =>
-        '<li class="tl-item"><span class="tl-avatar">' + inicial(c.nombre) + '<i class="tl-punto"></i></span>' +
-        '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(c.nombre) + (c.id === S.user.id ? ' <small style="color:var(--suave)">(tú)</small>' : "") + "</span>" +
-        '<span class="tl-item-sub">En ' + esc(rutaTxt(c.ruta)) + " · " + esc((c.dispositivos || []).join(" y ") || "—") + (c.sesiones > 1 ? " · " + c.sesiones + " pestañas" : "") + "</span></span>" +
-        '<span class="tl-item-der">' + chipRol(c.rol) + '<small class="tl-item-sub">desde las ' + esc(horaCorta(c.desde)) + "</small></span></li>").join("") + "</ul>"
-        : '<div class="tl-vacio">No hay nadie conectado.</div>';
+      document.getElementById("ctl-n-txt").textContent = lista.length === 1 ? "conectado ahora" : "conectados ahora";
+      el.innerHTML = lista.map((c) =>
+        '<span class="tl-ctl-persona"><span class="tl-avatar">' + esc(inicialDe(c.nombre)) + '<i class="tl-punto"></i></span>' +
+        "<span><strong>" + esc(c.nombre) + (c.id === S.user.id ? " (tú)" : "") + "</strong>" +
+        "<small>En " + esc(rutaTxt(c.ruta)) + " · " + esc((c.dispositivos || []).join(" y ") || "—") + "</small></span></span>").join("");
     }
+    pintarFeed();
     pintarConectados();
     const alCambiar = () => pintarConectados();
+    const alActividad = (ev) => {
+      eventos.unshift(ev.detail);
+      eventos = eventos.slice(0, 40);
+      pintarFeed();
+    };
     const reloj = setInterval(() => { espera++; if (!S.conectados) pintarConectados(); }, 1000);
+    const relojFeed = setInterval(pintarFeed, 60000); // refresca «hace X min»
     document.addEventListener("gc:presencia", alCambiar);
-    alSalirVista = () => { document.removeEventListener("gc:presencia", alCambiar); clearInterval(reloj); };
+    document.addEventListener("gc:actividad", alActividad);
+    alSalirVista = () => {
+      document.removeEventListener("gc:presencia", alCambiar);
+      document.removeEventListener("gc:actividad", alActividad);
+      clearInterval(reloj); clearInterval(relojFeed);
+    };
   }
 
   /* ------------------------------------------------------------------
@@ -2758,6 +3000,7 @@
     if (window.GC_ADMIN_API) api = window.GC_ADMIN_API;
     else if (!configurado || !window.supabase) return pantallaConfig();
     else api = crearApiSupabase();
+    api = envolverActividad(api);
 
     api.onAuth((evento) => {
       if (evento === "PASSWORD_RECOVERY") { modoClave = true; pantallaNuevaClave(); }

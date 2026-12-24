@@ -105,9 +105,12 @@ Mientras no hagas este paso, usa **Crear la cuenta yo**.
 
 ### 10. Panel de control (administrador)
 En **Panel de control** (en el celular: **Más → Panel de control**) ves:
-- **Conectados ahora**, en vivo: quién tiene abierto el panel, en qué sección está, desde qué dispositivo y desde qué hora.
-- **Últimos accesos** de cada persona del equipo.
-- Cuántos usuarios tienen acceso, cuántos esperan autorización y cuántos pedidos hay abiertos.
+- **Conectados ahora**, en vivo: quién tiene abierto el panel, en qué sección está y desde qué dispositivo.
+- Pedidos abiertos (y cuántos son para hoy), saldo por cobrar y personas que esperan acceso.
+- **Actividad reciente:** cada cosa que el equipo agrega, cambia o elimina (pedidos, insumos, recetas, gastos, productos, ajustes, su perfil). Se guarda 60 días.
+- **Equipo:** quién está conectado ahora y cuándo entró por última vez cada persona.
+
+**Avisos flotantes:** mientras tienes Administración abierta, cada vez que alguien del equipo se conecta o cambia algo aparece arriba una ventana del tipo «Gustavo Riquelme se ha conectado» o «Gustavo Riquelme agregó un pedido». Desaparece sola a los 3 segundos. Solo los ve el administrador, y no aparecen por tus propios cambios.
 
 Los clientes que visitan la página pública son anónimos. Cuántos hay en este momento se ve en **Google Analytics → Informes → Tiempo real**.
 
@@ -163,6 +166,10 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 2. **Pedidos:** producto, fecha, hora, **retiro o despacho**, dirección y **estado de pago** (pagado o pendiente). En el detalle hay un botón para marcarlo como pagado.
 3. **Mapa:** al escribir la dirección de despacho (con la comuna) aparece sola en el mapa con un pin. Si el pin no está exacto, arrástralo o toca el punto correcto del mapa. En el detalle del pedido hay botones para abrir la ruta en Google Maps o Waze. Usa OpenStreetMap, que es gratis y no necesita clave.
 4. **Inventario:** agrega, edita, oculta o elimina productos de la vitrina. El interruptor **En vitrina / Oculto** publica o retira un producto al instante, sin borrarlo. Las fotos se pueden subir o tomar con el celular: se achican solas y se guardan en Supabase. Los cambios se ven en la página al recargarla.
+   - **Disponible / Agotado:** al lado de cada producto. Solo uno de los dos queda marcado. Agotado se ve en la página con la etiqueta roja «Agotado» y sin botón para agregar.
+   - **Apagar una categoría completa:** junto al título de cada categoría (por ejemplo, Navidad) hay un interruptor. Apagada, ninguno de sus productos se muestra en la página, aunque cada uno siga marcado «En vitrina». Al encenderla vuelven todos como estaban.
+
+**Calendario de pedidos:** el color de cada día es más intenso mientras más pedidos tiene. Cada pedido lleva un ícono de pago: ✓ verde = pagado, círculo a medias naranjo = abonado (pagó una parte), círculo rojo vacío = no pagado. La leyenda está debajo del calendario.
 
 ## Ruta del día
 En **Pedidos → Ruta del día** (o desde el aviso en Inicio) se ordenan los despachos del día para hacer el menor recorrido posible, respetando las horas comprometidas.

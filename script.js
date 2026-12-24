@@ -383,7 +383,7 @@ async function loadProductsFromInventario() {
     const list = productsFromRecords(filas.map(p => {
       const rec = {
         id: p.slug, nombre: p.nombre, descripcion: p.descripcion, categoria: p.categoria,
-        imagen: p.imagen, etiqueta: p.etiqueta, visible: p.visible ? "si" : "no",
+        imagen: p.imagen, etiqueta: p.agotado ? "Agotado" : p.etiqueta, visible: p.visible ? "si" : "no",
         hasta: p.hasta || "", foto_drive: p.foto,
       };
       (Array.isArray(p.opciones) ? p.opciones : []).slice(0, OPTION_NUMBERS.length).forEach((o, i) => {

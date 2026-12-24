@@ -171,6 +171,30 @@ create table if not exists public.productos (
   orden        int     not null default 0,
   actualizado  timestamptz not null default now()
 );
+-- Disponible / agotado (botón rápido del inventario). Si es true, la vitrina
+-- lo muestra con la etiqueta «Agotado» y sin botón para agregar.
+alter table public.productos add column if not exists agotado boolean not null default false;
+
+-- Categorías apagadas: sus productos no se muestran en la página
+-- (por ejemplo, apagar toda la categoría Navidad fuera de temporada).
+create table if not exists public.categorias_ocultas (
+  categoria    text primary key,
+  creado       timestamptz not null default now()
+);
+alter table public.categorias_ocultas enable row level security;
+drop policy if exists categorias_ver on public.categorias_ocultas;
+create policy categorias_ver on public.categorias_ocultas for select to anon, authenticated using (true);
+drop policy if exists categorias_editar on public.categorias_ocultas;
+create policy categorias_editar on public.categorias_ocultas for all to authenticated
+  using (public.es_activo()) with check (public.es_activo());
+grant select on public.categorias_ocultas to anon;
+grant select, insert, update, delete on public.categorias_ocultas to authenticated;
+
+create or replace function public.categoria_visible(c text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select not exists (select 1 from public.categorias_ocultas where categoria = c)
+$$;
+grant execute on function public.categoria_visible(text) to anon, authenticated;
 
 -- ---------- Gastos ----------
 create table if not exists public.gastos (
@@ -214,7 +238,7 @@ create policy ajustes_editar on public.ajustes for update to authenticated
 alter table public.productos enable row level security;
 drop policy if exists productos_publico on public.productos;
 create policy productos_publico on public.productos for select to anon, authenticated
-  using (visible or public.es_activo());
+  using ((visible and public.categoria_visible(categoria)) or public.es_activo());
 drop policy if exists productos_editar on public.productos;
 create policy productos_editar on public.productos for all to authenticated
   using (public.es_activo()) with check (public.es_activo());
@@ -286,6 +310,44 @@ create policy presencia_ver on realtime.messages for select to authenticated
 drop policy if exists presencia_anunciar on realtime.messages;
 create policy presencia_anunciar on realtime.messages for insert to authenticated
   with check (realtime.topic() = 'presencia' and public.es_activo());
+
+-- ---------- Actividad del equipo ----------
+-- Cada cambio que alguien hace en el panel (agregar un pedido, editar un
+-- insumo, etc.) deja una línea aquí. Solo el administrador la puede leer, y
+-- le llega al instante como aviso flotante. Se borra sola después de 60 días.
+create table if not exists public.actividad (
+  id           bigint generated always as identity primary key,
+  usuario      uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  nombre       text not null default '' check (char_length(nombre) <= 80),
+  texto        text not null check (char_length(texto) <= 200),
+  creado       timestamptz not null default now()
+);
+create index if not exists actividad_creado_idx on public.actividad (creado desc);
+alter table public.actividad enable row level security;
+drop policy if exists actividad_anotar on public.actividad;
+create policy actividad_anotar on public.actividad for insert to authenticated
+  with check (usuario = auth.uid() and public.es_activo());
+drop policy if exists actividad_ver on public.actividad;
+create policy actividad_ver on public.actividad for select to authenticated using (public.es_admin());
+grant select, insert on public.actividad to authenticated;
+
+create or replace function public.limpiar_actividad() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.actividad where creado < now() - interval '60 days';
+  return null;
+end $$;
+drop trigger if exists actividad_limpiar on public.actividad;
+create trigger actividad_limpiar after insert on public.actividad
+  for each statement execute function public.limpiar_actividad();
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'actividad') then
+    alter publication supabase_realtime add table public.actividad;
+  end if;
+end $$;
 
 -- ---------- Permisos de las funciones del servidor ----------
 -- Las Edge Functions (gestionar-usuarios, avisos-pedidos) usan el rol
