@@ -51,6 +51,7 @@
   const primerDia = (y, m) => iso(new Date(y, m, 1));
   const ultimoDia = (y, m) => iso(new Date(y, m + 1, 0));
   const esAdmin = () => S.perfil && S.perfil.rol === "admin";
+  const iconoRol = (r) => '<span class="tl-rol-ico" aria-hidden="true">' + (r === "admin" ? IC.corona : IC.gorro) + "</span>";
 
   function errMsg(e) {
     const m = (e && (e.message || e.error_description || e.msg)) || String(e || "");
@@ -103,6 +104,9 @@
     ajustes: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>'),
     inventario: svg('<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>'),
     camara: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+    // Íconos de rol: corona = administrador, gorro de chef = pastelero
+    corona: svg('<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/><path d="M5 19h14"/>'),
+    gorro: svg('<path d="M7 14.5V20h10v-5.5"/><path d="M7 14.5a4 4 0 01-1.2-7.8A4.5 4.5 0 0112 4a4.5 4.5 0 016.2 2.7A4 4 0 0117 14.5z"/><path d="M7 17h10"/>'),
     control: svg('<rect x="3" y="3" width="7.5" height="9" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="1.8"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.8"/><rect x="3" y="15" width="7.5" height="6" rx="1.8"/>'),
     web: svg('<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M2.5 8.5h19"/><circle cx="5.5" cy="6.3" r=".4"/><circle cx="7.6" cy="6.3" r=".4"/><path d="M7 13h6M7 16h10"/>'),
     arriba: svg('<path d="M6 15l6-6 6 6"/>'),
@@ -423,18 +427,56 @@
   /* ------------------------------------------------------------------
      Estructura principal y rutas
      ------------------------------------------------------------------ */
+  // Secciones agrupadas: cada una tiene pestañas internas (#/web/avisos, #/control/usuarios…).
+  const vistaHoja = (clave) => (main, vigente) => { EW.hoja = clave; return vistaWeb(main, vigente); };
+  const GRUPOS = {
+    web: {
+      titulo: "Página web",
+      texto: "Todo lo que se ve en guscake.cl: los productos de la vitrina y las demás secciones.",
+      tabs: [
+        ["productos", "Productos", vistaInventario],
+        ["avisos", "Avisos", vistaHoja("avisos")],
+        ["arma_torta", "Arma tu torta", vistaHoja("arma_torta")],
+        ["banqueteria", "Banquetería", vistaHoja("banqueteria")],
+      ],
+    },
+    control: {
+      titulo: "Panel de control",
+      texto: "Solo para administradores: actividad del equipo y quién puede entrar.",
+      admin: true,
+      tabs: [
+        ["actividad", "Actividad", vistaControl],
+        ["usuarios", "Usuarios", vistaUsuarios],
+      ],
+    },
+  };
+  function vistaGrupo(clave) {
+    return async (main, vigente) => {
+      const g = GRUPOS[clave];
+      const sub = g.tabs.find((x) => x[0] === subRuta()) || g.tabs[0];
+      main.innerHTML =
+        '<div class="tl-grupo-cab' + (g.admin ? " tl-grupo-cab--admin" : "") + '">' +
+        '<div class="tl-grupo-tit"><h1>' + (g.admin ? iconoRol("admin") : "") + esc(g.titulo) + "</h1><p>" + esc(g.texto) + "</p></div>" +
+        '<nav class="tl-subtabs" aria-label="' + esc(g.titulo) + '">' + g.tabs.map((x) =>
+          '<a href="#/' + clave + "/" + x[0] + '"' + (x === sub ? ' class="is-activo" aria-current="page"' : "") + ">" + esc(x[1]) + "</a>").join("") +
+        "</nav></div>" +
+        '<div class="tl-sub"></div>';
+      document.title = sub[1] + " · " + g.titulo + " · Administración GusCake";
+      await sub[2](main.querySelector(".tl-sub"), vigente);
+    };
+  }
+  // Direcciones antiguas que ahora viven dentro de un grupo.
+  const ALIAS = { pedidos: "inicio", inventario: "web/productos", usuarios: "control/usuarios" };
+
   const RUTAS = {
     inicio: { titulo: "Inicio", icono: "inicio", vista: vistaInicio },
-    pedidos: { titulo: "Pedidos", icono: "pedidos", vista: vistaPedidos },
     cobro: { titulo: "Costos", icono: "cobro", vista: vistaCobro },
-    inventario: { titulo: "Inventario", icono: "inventario", vista: vistaInventario },
+    web: { titulo: "Página web", icono: "web", vista: vistaGrupo("web") },
     ruta: { titulo: "Ruta del día", icono: "pedidos", vista: vistaRuta, oculta: true },
-    web: { titulo: "Página web", icono: "web", vista: vistaWeb, pc: true },
     gastos: { titulo: "Gastos", icono: "gastos", vista: vistaGastos, pc: true },
     ajustes: { titulo: "Ajustes", icono: "ajustes", vista: vistaAjustes, pc: true },
-    control: { titulo: "Panel de control", icono: "control", vista: vistaControl, pc: true, admin: true },
-    usuarios: { titulo: "Usuarios", icono: "usuarios", vista: vistaUsuarios, pc: true, admin: true },
     perfil: { titulo: "Mi perfil", icono: "perfil", vista: vistaPerfil },
+    control: { titulo: "Panel de control", icono: "control", vista: vistaGrupo("control"), pc: true, admin: true },
   };
 
   async function entrarApp(user) {
@@ -456,7 +498,7 @@
       return;
     }
     pintarShell();
-    if (!RUTAS[rutaActual()]) history.replaceState(null, "", location.pathname + "#/inicio");
+    if (!RUTAS[rutaActual()] && !ALIAS[rutaActual()]) history.replaceState(null, "", location.pathname + "#/inicio");
     navegar();
     // Registro del último acceso y aviso de presencia (no bloquean la pantalla).
     api.actualizar("perfiles", user.id, { ultimo_acceso: new Date().toISOString() }).catch(() => {});
@@ -634,6 +676,10 @@
     const m = location.hash.match(/^#\/([a-z]+)/);
     return m ? m[1] : "inicio";
   }
+  function subRuta() {
+    const m = location.hash.match(/^#\/[a-z]+\/([a-z_]+)/);
+    return m ? m[1] : "";
+  }
 
   function pintarShell() {
     const nombre = S.perfil.nombre || S.user.email;
@@ -641,15 +687,16 @@
       .filter((k) => (!RUTAS[k].admin || esAdmin()) && !RUTAS[k].oculta)
       .map((k) => {
         const r = RUTAS[k];
-        const cls = r.pc ? "tl-nav-solo-pc" : "";
+        const cls = (r.pc ? "tl-nav-solo-pc" : "") + (r.admin ? " tl-nav-admin" : "");
         const txt = k === "perfil" ? '<span class="tl-nav-solo-pc" style="display:contents">Mi perfil</span>' : esc(r.titulo);
-        return '<a href="#/' + k + '" data-ruta="' + k + '" class="' + cls + '">' + IC[r.icono] +
+        return (r.admin ? '<span class="tl-nav-sep tl-nav-solo-pc">Administrador</span>' : "") +
+          '<a href="#/' + k + '" data-ruta="' + k + '" class="' + cls + '">' + IC[r.icono] +
           (k === "perfil" ? '<span class="tl-nav-txt-perfil">Más</span>' : "<span>" + txt + "</span>") + "</a>";
       }).join("");
     $app.innerHTML =
       '<div class="tl-shell">' +
       '<header class="tl-top"><div class="tl-top-marca"><img src="../img/logo-icon.png" alt=""><strong>Administración</strong></div>' +
-      '<div class="tl-top-user"><span>' + esc(nombre) + '</span><span class="tl-rol">' + (esAdmin() ? "Admin" : "Pastelero") + "</span>" +
+      '<div class="tl-top-user"><span class="tl-top-nombre">' + esc(nombre) + '</span><span class="tl-rol tl-rol--' + (esAdmin() ? "admin" : "pastelero") + '" title="' + rolTxt(S.perfil.rol) + '">' + iconoRol(S.perfil.rol) + "<span>" + (esAdmin() ? "Admin" : "Pastelero") + "</span></span>" +
       '<button type="button" class="tl-icono-btn" id="btn-salir" aria-label="Cerrar sesión" title="Cerrar sesión">' + IC.salir + "</button></div></header>" +
       '<nav class="tl-nav" aria-label="Secciones">' + enlaces + "</nav>" +
       '<main class="tl-main" id="main" tabindex="-1"></main></div>';
@@ -672,9 +719,16 @@
   async function navegar() {
     if (!shellPintado || !S.perfil) return;
     let ruta = rutaActual();
-    if (!RUTAS[ruta] || (RUTAS[ruta].admin && !esAdmin())) ruta = "inicio";
+    if (ALIAS[ruta]) {
+      history.replaceState(null, "", location.pathname + "#/" + ALIAS[ruta]);
+      ruta = rutaActual();
+    }
+    if (!RUTAS[ruta] || (RUTAS[ruta].admin && !esAdmin())) {
+      ruta = "inicio";
+      history.replaceState(null, "", location.pathname + "#/inicio");
+    }
     document.querySelectorAll(".tl-nav a").forEach((a) => {
-      const activo = a.dataset.ruta === ruta || (ruta === "ruta" && a.dataset.ruta === "pedidos") || (ruta === "usuarios" || ruta === "ajustes" || ruta === "control" || ruta === "gastos") && a.dataset.ruta === "perfil" && !window.matchMedia("(min-width: 900px)").matches;
+      const activo = a.dataset.ruta === ruta || (ruta === "ruta" && a.dataset.ruta === "inicio") || (ruta === "ajustes" || ruta === "control" || ruta === "gastos") && a.dataset.ruta === "perfil" && !window.matchMedia("(min-width: 900px)").matches;
       a.classList.toggle("is-activo", activo);
       if (activo) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
@@ -922,127 +976,77 @@
   /* ------------------------------------------------------------------
      INICIO
      ------------------------------------------------------------------ */
+  /* ------------------------------------------------------------------
+     INICIO: resumen + calendario de pedidos + próximas entregas
+     ------------------------------------------------------------------ */
+  const EP = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: hoyIso(), tab: "cal" };
+  const ABIERTOS = ["pendiente", "preparacion", "listo"];
+
+  // Fila compacta para los cuadros de próximas entregas.
+  function itemCompacto(p, conFecha) {
+    const d = desdeIso(p.fecha_entrega);
+    const cuando = conFecha
+      ? d.toLocaleDateString("es-CL", { weekday: "short", day: "numeric" }).replace(".", "")
+      : (hora(p.hora_entrega) || "Sin hora");
+    return '<li><button type="button" class="tl-mini" data-acc="ver-pedido" data-id="' + p.id + '">' +
+      '<span class="tl-mini-cuando">' + esc(cuando) + "</span>" +
+      '<span class="tl-mini-txt"><strong>' + esc(p.cliente) + "</strong><small>" + esc([p.producto, modalidad(p)].filter(Boolean).join(" · ")) + "</small></span>" +
+      iconoPago(p) + "</button></li>";
+  }
+
   async function vistaInicio(main, vigente) {
     const hoy = new Date();
     const y = hoy.getFullYear(), mm = hoy.getMonth();
     const hIso = iso(hoy), mIso = iso(sumarDias(hoy, 1)), semana = iso(sumarDias(hoy, 7));
-    const desde = primerDia(y, mm) < hIso ? primerDia(y, mm) : hIso;
-    const hasta = ultimoDia(y, mm) > semana ? ultimoDia(y, mm) : semana;
-    const [pedidos, abiertosAntes, gastos] = await Promise.all([
+    const calDesde = primerDia(EP.y, EP.m), calHasta = ultimoDia(EP.y, EP.m);
+    const desde = [calDesde, primerDia(y, mm), hIso].sort()[0];
+    const hasta = [calHasta, ultimoDia(y, mm), semana].sort()[2];
+    const [pedidos, abiertos, gastos, nuevosWeb] = await Promise.all([
       api.listar("pedidos", { filtros: [["fecha_entrega", "gte", desde], ["fecha_entrega", "lte", hasta]], orden: ["fecha_entrega", "hora_entrega"] }),
-      api.listar("pedidos", { filtros: [["fecha_entrega", "lt", desde], ["estado", "in", ["pendiente", "preparacion", "listo"]]] }),
+      api.listar("pedidos", { filtros: [["estado", "in", ABIERTOS]], orden: ["fecha_entrega", "hora_entrega"] }),
       api.listar("gastos", { filtros: [["fecha", "gte", primerDia(y, mm)], ["fecha", "lte", ultimoDia(y, mm)]] }),
+      api.listar("pedidos", { filtros: [["origen", "eq", "web"], ["web_revisado", "eq", false]], orden: ["-creado"] })
+        .then((l) => l.filter((p) => p.origen === "web" && p.web_revisado === false)).catch(() => []),
     ]);
     if (!vigente()) return;
+
     const activos = pedidos.filter((p) => p.estado !== "cancelado");
     const deHoy = activos.filter((p) => p.fecha_entrega === hIso);
     const deManana = activos.filter((p) => p.fecha_entrega === mIso);
     const proximos = activos.filter((p) => p.fecha_entrega > mIso && p.fecha_entrega <= semana && abierto(p));
-    const atrasados = abiertosAntes.concat(activos.filter((p) => p.fecha_entrega < hIso && abierto(p)));
-    const porCobrar = pedidos.concat(abiertosAntes).filter(abierto).reduce((s, p) => s + saldo(p), 0);
+    const atrasados = abiertos.filter((p) => p.fecha_entrega < hIso);
+    const porCobrar = abiertos.reduce((s, p) => s + saldo(p), 0);
     const delMes = activos.filter((p) => p.fecha_entrega >= primerDia(y, mm) && p.fecha_entrega <= ultimoDia(y, mm));
     const ventasMes = delMes.reduce((s, p) => s + (p.total || 0), 0);
     const gastosMes = gastos.reduce((s, g) => s + (g.monto || 0), 0);
     const resultado = ventasMes - gastosMes;
+    const despachosHoy = deHoy.filter((p) => p.entrega === "delivery" && abierto(p)).length;
     const nombre = (S.perfil.nombre || "").split(" ")[0];
-    let nuevosWeb = [];
-    try { nuevosWeb = (await api.listar("pedidos", { filtros: [["origen", "eq", "web"], ["web_revisado", "eq", false]], orden: ["-creado"] })).filter((p) => p.origen === "web" && p.web_revisado === false); }
-    catch (e) { nuevosWeb = []; }
-    if (!vigente()) return;
-    const bloque = (titulo, lista, vacio, conFecha) =>
-      '<section class="tl-card"><h2>' + titulo + ' <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + lista.length + ")</span></h2>" +
-      (lista.length ? '<ul class="tl-lista">' + lista.map((p) => itemPedido(p, conFecha)).join("") + "</ul>" : '<div class="tl-vacio">' + vacio + "</div>") +
-      "</section>";
-    main.innerHTML =
-      '<div class="tl-head"><div><h1>Hola' + (nombre ? ", " + esc(nombre) : "") + '</h1><p class="tl-cap">' + esc(fechaLarga(hIso)) + "</p></div>" +
-      '<div style="display:flex;gap:10px;flex-wrap:wrap">' +
-      (esAdmin() ? '<a class="tl-btn tl-btn--sec" href="#/control" id="chip-conectados" title="Panel de control"><i class="tl-punto"></i><span>Conectados</span></a>' : "") +
-      '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo pedido</button></div></div>" +
-      '<div class="tl-metricas">' +
-      '<div class="tl-metrica tl-metrica--oscura"><span>Entregas hoy</span><strong>' + deHoy.length + "</strong></div>" +
-      '<div class="tl-metrica"><span>Próximos 7 días</span><strong>' + activos.filter((p) => p.fecha_entrega > hIso && p.fecha_entrega <= semana).length + "</strong></div>" +
-      '<div class="tl-metrica"><span>Por cobrar</span><strong class="' + (porCobrar ? "tl-neg" : "") + '">' + plata(porCobrar) + "</strong></div>" +
-      '<div class="tl-metrica"><span>Resultado del mes</span><strong class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</strong></div>" +
-      "</div>" +
-      (deHoy.some((p) => p.entrega === "delivery" && abierto(p)) ? '<a class="tl-ruta-banner" href="#/ruta"><span>🚚 Hoy hay <strong>' + deHoy.filter((p) => p.entrega === "delivery" && abierto(p)).length + "</strong> despacho(s) por entregar</span><span>Ver la ruta del día →</span></a>" : "") +
-      (atrasados.length ? '<div class="tl-error" style="margin-bottom:14px">Hay <strong>' + atrasados.length + "</strong> pedido(s) con fecha pasada que no están marcados como entregados.</div>" : "") +
-      (nuevosWeb.length ? '<section class="tl-card tl-card--web"><h2>🛒 Nuevos desde la página web <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + nuevosWeb.length + ")</span></h2>" +
-        '<p class="tl-ayuda-hoja" style="margin:0 0 10px">Ya están en la agenda. Ábrelos para confirmarlos y marcarlos como revisados.</p>' +
-        '<ul class="tl-lista">' + nuevosWeb.map((p) => itemPedido(p, true)).join("") + "</ul></section>" : "") +
-      '<div class="tl-dos"><div>' +
-      bloque("Hoy", deHoy, "No hay entregas para hoy.") +
-      bloque("Mañana", deManana, "No hay entregas para mañana.") +
-      bloque("Resto de la semana", proximos, "Nada más agendado esta semana.", true) +
-      (atrasados.length ? bloque("Atrasados", atrasados, "", true) : "") +
-      "</div><div>" +
-      '<section class="tl-card"><h2 class="tl-cap">' + esc(mesNombre(y, mm)) + '</h2><dl class="tl-desglose">' +
-      "<div><dt>Pedidos del mes</dt><dd>" + delMes.length + "</dd></div>" +
-      "<div><dt>Ventas (pedidos del mes)</dt><dd>" + plata(ventasMes) + "</dd></div>" +
-      "<div><dt>Gastos registrados</dt><dd>" + plata(gastosMes) + "</dd></div>" +
-      '<div><dt>Resultado</dt><dd class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</dd></div>" +
-      "</dl>" +
-      '<div class="tl-modal-acciones" style="margin-top:14px"><a class="tl-btn tl-btn--sec" href="#/gastos">Ver gastos</a><a class="tl-btn tl-btn--sec" href="#/cobro">Calcular un precio</a></div>' +
-      "</section></div></div>";
-    if (esAdmin()) {
-      const pintarChip = () => {
-        const c = document.querySelector("#chip-conectados span");
-        if (c && S.conectados) { const n = listaConectados().length; c.textContent = n + (n === 1 ? " conectado" : " conectados"); }
-      };
-      pintarChip();
-      document.addEventListener("gc:presencia", pintarChip);
-      alSalirVista = () => document.removeEventListener("gc:presencia", pintarChip);
-    }
-    const todos = pedidos.concat(abiertosAntes);
-    main.onclick = (e) => {
-      const b = e.target.closest("[data-acc]");
-      if (!b) return;
-      if (b.dataset.acc === "nuevo") formPedido(null, hIso, navegar);
-      if (b.dataset.acc === "ver-pedido") {
-        const p = todos.concat(nuevosWeb).find((x) => String(x.id) === b.dataset.id);
-        if (p) verPedido(p, navegar);
+    const todos = pedidos.concat(abiertos, nuevosWeb);
+
+    // ----- Calendario (o lista de pendientes) -----
+    function htmlCalendario() {
+      const delCal = pedidos.filter((p) => p.fecha_entrega >= calDesde && p.fecha_entrega <= calHasta);
+      const top =
+        '<div class="tl-cal-top">' +
+        '<div class="tl-cal-head"><button type="button" class="tl-icono-btn" data-acc="mes-ant" aria-label="Mes anterior">' + IC.izq + "</button>" +
+        "<h2>" + esc(EP.tab === "cal" ? mesNombre(EP.y, EP.m) : "Pedidos pendientes") + "</h2>" +
+        '<button type="button" class="tl-icono-btn" data-acc="mes-sig" aria-label="Mes siguiente">' + IC.der + "</button></div>" +
+        '<div class="tl-tabs tl-tabs--mini" role="tablist"><button type="button" role="tab" data-tab="cal" class="' + (EP.tab === "cal" ? "is-activo" : "") + '">Calendario</button>' +
+        '<button type="button" role="tab" data-tab="lista" class="' + (EP.tab === "lista" ? "is-activo" : "") + '">Pendientes</button></div></div>';
+      if (EP.tab === "lista") {
+        const grupos = {};
+        abiertos.forEach((p) => { (grupos[p.fecha_entrega] = grupos[p.fecha_entrega] || []).push(p); });
+        return top.replace(/<button type="button" class="tl-icono-btn" data-acc="mes-(ant|sig)"[^]*?<\/button>/g, "") +
+          (abiertos.length
+            ? Object.keys(grupos).map((f) =>
+              '<h3 class="tl-dia-titulo' + (f < hIso ? " is-atrasado" : "") + '">' + esc(fechaLarga(f)) + (f < hIso ? " · atrasado" : f === hIso ? " · hoy" : "") + "</h3>" +
+              '<ul class="tl-lista">' + grupos[f].map((p) => itemPedido(p)).join("") + "</ul>").join("")
+            : '<div class="tl-vacio">No hay pedidos pendientes. 🎉</div>');
       }
-    };
-  }
-
-  /* ------------------------------------------------------------------
-     PEDIDOS: calendario + lista
-     ------------------------------------------------------------------ */
-  const EP = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: hoyIso(), tab: "cal" };
-
-  async function vistaPedidos(main, vigente) {
-    const hIso = hoyIso();
-    let pedidos;
-    if (EP.tab === "cal") {
-      pedidos = await api.listar("pedidos", { filtros: [["fecha_entrega", "gte", primerDia(EP.y, EP.m)], ["fecha_entrega", "lte", ultimoDia(EP.y, EP.m)]], orden: ["fecha_entrega", "hora_entrega"] });
-    } else {
-      pedidos = await api.listar("pedidos", { filtros: [["estado", "in", ["pendiente", "preparacion", "listo"]]], orden: ["fecha_entrega", "hora_entrega"] });
-    }
-    if (!vigente()) return;
-
-    const head =
-      '<div class="tl-head"><div><h1>Pedidos</h1><p>Agenda de entregas y saldos por cobrar.</p></div>' +
-      '<div class="tl-head-acc"><a class="tl-btn tl-btn--sec" href="#/ruta">🚚 Ruta del día</a>' +
-      '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo pedido</button></div></div>" +
-      '<div class="tl-tabs" role="tablist"><button type="button" role="tab" data-tab="cal" class="' + (EP.tab === "cal" ? "is-activo" : "") + '">Calendario</button>' +
-      '<button type="button" role="tab" data-tab="lista" class="' + (EP.tab === "lista" ? "is-activo" : "") + '">Pendientes</button></div>';
-
-    if (EP.tab === "lista") {
-      const total = pedidos.reduce((s, p) => s + saldo(p), 0);
-      const grupos = {};
-      pedidos.forEach((p) => { (grupos[p.fecha_entrega] = grupos[p.fecha_entrega] || []).push(p); });
-      main.innerHTML = head +
-        '<div class="tl-metricas"><div class="tl-metrica tl-metrica--oscura"><span>Pedidos abiertos</span><strong>' + pedidos.length + "</strong></div>" +
-        '<div class="tl-metrica"><span>Saldo por cobrar</span><strong class="' + (total ? "tl-neg" : "") + '">' + plata(total) + "</strong></div></div>" +
-        (pedidos.length
-          ? Object.keys(grupos).map((f) =>
-            '<h3 class="tl-cap" style="font-size:0.85rem;margin:16px 0 8px;color:' + (f < hIso ? "var(--rojo)" : "var(--suave)") + '">' + esc(fechaLarga(f)) + (f < hIso ? " · atrasado" : f === hIso ? " · hoy" : "") + "</h3>" +
-            '<ul class="tl-lista">' + grupos[f].map((p) => itemPedido(p)).join("") + "</ul>").join("")
-          : '<div class="tl-vacio">No hay pedidos pendientes. 🎉</div>');
-    } else {
       const porDia = {};
-      pedidos.forEach((p) => { (porDia[p.fecha_entrega] = porDia[p.fecha_entrega] || []).push(p); });
-      const primero = new Date(EP.y, EP.m, 1);
-      const offset = (primero.getDay() + 6) % 7;
+      delCal.forEach((p) => { (porDia[p.fecha_entrega] = porDia[p.fecha_entrega] || []).push(p); });
+      const offset = (new Date(EP.y, EP.m, 1).getDay() + 6) % 7;
       const dias = new Date(EP.y, EP.m + 1, 0).getDate();
       let celdas = "";
       ["L", "M", "M", "J", "V", "S", "D"].forEach((d) => { celdas += '<div class="tl-cal-dow">' + d + "</div>"; });
@@ -1059,44 +1063,100 @@
           "<b>" + d + "</b>" +
           (lista.length ? '<span class="tl-dia-n">' + lista.length + "</span>" : "") +
           (lista.length ? '<span class="tl-dia-pagos" aria-hidden="true">' + lista.slice(0, 4).map(iconoPago).join("") + "</span>" : "") +
-          '<span class="tl-dia-chips">' + lista.slice(0, 3).map((p) => "<span title=\"" + esc((hora(p.hora_entrega) ? hora(p.hora_entrega) + " · " : "") + p.cliente) + "\">" + iconoPago(p) + esc(p.cliente) + "</span>").join("") +
+          '<span class="tl-dia-chips">' + lista.slice(0, 3).map((p) => '<span title="' + esc((hora(p.hora_entrega) ? hora(p.hora_entrega) + " · " : "") + p.cliente) + '">' + iconoPago(p) + esc(p.cliente) + "</span>").join("") +
           (lista.length > 3 ? "<span>+" + (lista.length - 3) + " más</span>" : "") + "</span></button>";
       }
       const resto = (7 - ((offset + dias) % 7)) % 7;
       for (let i = 0; i < resto; i++) celdas += '<div class="tl-dia is-fuera"></div>';
-      const delDia = (porDia[EP.sel] || []);
-      const mesTotal = pedidos.filter((p) => p.estado !== "cancelado").reduce((s, p) => s + (p.total || 0), 0);
-      main.innerHTML = head +
-        '<div class="tl-dos"><section class="tl-card">' +
-        '<div class="tl-cal-head"><button type="button" class="tl-icono-btn" data-acc="mes-ant" aria-label="Mes anterior">' + IC.izq + "</button>" +
-        "<h2>" + esc(mesNombre(EP.y, EP.m)) + "</h2>" +
-        '<button type="button" class="tl-icono-btn" data-acc="mes-sig" aria-label="Mes siguiente">' + IC.der + "</button></div>" +
+      const vivos = delCal.filter((p) => p.estado !== "cancelado");
+      return top +
         '<div class="tl-cal">' + celdas + "</div>" +
         '<div class="tl-cal-leyenda">' +
         '<span class="tl-cal-escala" title="Cantidad de pedidos del día"><small>Menos</small><i class="tl-dia--n1"></i><i class="tl-dia--n2"></i><i class="tl-dia--n3"></i><i class="tl-dia--n4"></i><i class="tl-dia--n5"></i><small>Más pedidos</small></span>' +
         '<span class="tl-cal-pagos"><span><i class="tl-pi tl-pi--pagado"></i>Pagado</span><span><i class="tl-pi tl-pi--abonado"></i>Abonado</span><span><i class="tl-pi tl-pi--nopagado"></i>No pagado</span></span></div>' +
-        '<p style="margin:12px 0 0;font-size:0.84rem;color:var(--suave);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>' + pedidos.filter((p) => p.estado !== "cancelado").length + " pedidos este mes · " + plata(mesTotal) + "</span>" +
-        '<button type="button" class="tl-link" data-acc="hoy">Ir a hoy</button></p>' +
-        "</section>" +
-        '<section class="tl-card"><h2 class="tl-cap">' + esc(fechaLarga(EP.sel)) + "</h2>" +
-        (delDia.length ? '<ul class="tl-lista">' + delDia.map((p) => itemPedido(p)).join("") + "</ul>" : '<div class="tl-vacio">Sin pedidos este día.</div>') +
-        '<button type="button" class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:12px" data-acc="nuevo-dia">' + IC.mas + "Agregar pedido este día</button>" +
-        "</section></div>";
+        '<div class="tl-cal-pie"><span>' + vivos.length + " pedidos en el mes · " + plata(vivos.reduce((s, p) => s + (p.total || 0), 0)) + "</span>" +
+        '<button type="button" class="tl-link" data-acc="hoy">Ir a hoy</button></div>';
+    }
+
+    // ----- Detalle del día elegido -----
+    function htmlDia() {
+      const lista = pedidos.filter((p) => p.fecha_entrega === EP.sel);
+      return '<h2 class="tl-cap">' + esc(fechaLarga(EP.sel)) + ' <span class="tl-num">(' + lista.length + ")</span></h2>" +
+        (lista.length ? '<ul class="tl-lista">' + lista.map((p) => itemPedido(p)).join("") + "</ul>" : '<div class="tl-vacio">Sin pedidos este día.</div>') +
+        '<button type="button" class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:12px" data-acc="nuevo-dia">' + IC.mas + "Agregar pedido este día</button>";
+    }
+
+    // ----- Cuadros pequeños de próximas entregas -----
+    const MAX_MINI = 5;
+    const mini = (titulo, lista, vacio, conFecha, extra) =>
+      '<section class="tl-card tl-card--mini' + (extra || "") + '"><h3>' + titulo + ' <span class="tl-num">' + lista.length + "</span></h3>" +
+      (lista.length
+        ? '<ul class="tl-mini-lista">' + lista.slice(0, MAX_MINI).map((p) => itemCompacto(p, conFecha)).join("") + "</ul>" +
+          (lista.length > MAX_MINI ? '<p class="tl-mini-mas">y ' + (lista.length - MAX_MINI) + " más en el calendario</p>" : "")
+        : '<p class="tl-mini-vacio">' + vacio + "</p>") +
+      "</section>";
+
+    main.innerHTML =
+      '<div class="tl-head"><div><h1>Hola' + (nombre ? ", " + esc(nombre) : "") + '</h1><p class="tl-cap">' + esc(fechaLarga(hIso)) + "</p></div>" +
+      '<div class="tl-head-acc">' +
+      (esAdmin() ? '<a class="tl-btn tl-btn--sec tl-solo-pc" href="#/control" id="chip-conectados" title="Panel de control"><i class="tl-punto"></i><span>Conectados</span></a>' : "") +
+      '<a class="tl-btn tl-btn--sec" href="#/ruta">🚚 Ruta del día</a>' +
+      '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo pedido</button></div></div>" +
+      '<div class="tl-metricas">' +
+      '<div class="tl-metrica tl-metrica--oscura"><span>Entregas hoy</span><strong>' + deHoy.length + "</strong></div>" +
+      '<div class="tl-metrica"><span>Próximos 7 días</span><strong>' + activos.filter((p) => p.fecha_entrega > hIso && p.fecha_entrega <= semana).length + "</strong></div>" +
+      '<div class="tl-metrica"><span>Por cobrar</span><strong class="' + (porCobrar ? "tl-neg" : "") + '">' + plata(porCobrar) + "</strong></div>" +
+      '<div class="tl-metrica"><span>Resultado del mes</span><strong class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</strong></div></div>" +
+      (despachosHoy ? '<a class="tl-ruta-banner" href="#/ruta"><span>🚚 Hoy hay <strong>' + despachosHoy + "</strong> despacho(s) por entregar</span><span>Ver la ruta del día →</span></a>" : "") +
+      (atrasados.length ? '<div class="tl-error tl-bloque">Hay <strong>' + atrasados.length + "</strong> pedido(s) con fecha pasada que no están marcados como entregados.</div>" : "") +
+      (nuevosWeb.length ? '<section class="tl-card tl-card--web tl-bloque"><h2>🛒 Nuevos desde la página web <span class="tl-num">(' + nuevosWeb.length + ")</span></h2>" +
+        '<p class="tl-ayuda-hoja" style="margin:0 0 10px">Ya están en la agenda. Ábrelos para confirmarlos y marcarlos como revisados.</p>' +
+        '<ul class="tl-lista">' + nuevosWeb.map((p) => itemPedido(p, true)).join("") + "</ul></section>" : "") +
+      '<div class="tl-agenda">' +
+      '<section class="tl-card tl-cal-card" id="cal-card">' + htmlCalendario() + "</section>" +
+      '<div class="tl-agenda-lado">' +
+      '<section class="tl-card" id="dia-card">' + htmlDia() + "</section>" +
+      '<section class="tl-card"><h2 class="tl-cap">' + esc(mesNombre(y, mm)) + '</h2><dl class="tl-desglose">' +
+      "<div><dt>Pedidos del mes</dt><dd>" + delMes.length + "</dd></div>" +
+      "<div><dt>Ventas (pedidos del mes)</dt><dd>" + plata(ventasMes) + "</dd></div>" +
+      "<div><dt>Gastos registrados</dt><dd>" + plata(gastosMes) + "</dd></div>" +
+      '<div><dt>Resultado</dt><dd class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</dd></div></dl>" +
+      '<div class="tl-botones-2"><a class="tl-btn tl-btn--sec" href="#/gastos">Ver gastos</a><a class="tl-btn tl-btn--sec" href="#/cobro">Calcular un precio</a></div>' +
+      "</section></div></div>" +
+      '<h2 class="tl-seccion">Próximas entregas</h2>' +
+      '<div class="tl-proximas">' +
+      mini("Hoy", deHoy, "No hay entregas hoy.") +
+      mini("Mañana", deManana, "No hay entregas mañana.") +
+      mini("Resto de la semana", proximos, "Nada más esta semana.", true) +
+      (atrasados.length ? mini("Atrasados", atrasados, "", true, " tl-card--atrasado") : "") +
+      "</div>";
+
+    if (esAdmin()) {
+      const pintarChip = () => {
+        const c = document.querySelector("#chip-conectados span");
+        if (c && S.conectados) { const n = listaConectados().length; c.textContent = n + (n === 1 ? " conectado" : " conectados"); }
+      };
+      pintarChip();
+      document.addEventListener("gc:presencia", pintarChip);
+      alSalirVista = () => document.removeEventListener("gc:presencia", pintarChip);
     }
 
     const recargar = (fecha) => {
-      if (fecha && EP.tab === "cal") { const d = desdeIso(fecha); EP.y = d.getFullYear(); EP.m = d.getMonth(); EP.sel = fecha; }
+      if (fecha) { const d = desdeIso(fecha); EP.y = d.getFullYear(); EP.m = d.getMonth(); EP.sel = fecha; EP.tab = "cal"; }
       navegar();
     };
     main.onclick = (e) => {
-      const t = e.target.closest("[data-tab]");
-      if (t) { EP.tab = t.dataset.tab; return navegar(); }
+      const tab = e.target.closest("[data-tab]");
+      if (tab) { EP.tab = tab.dataset.tab; return navegar(); }
       const dia = e.target.closest("[data-dia]");
       if (dia) {
         EP.sel = dia.dataset.dia;
         main.querySelectorAll(".tl-dia.is-sel").forEach((x) => x.classList.remove("is-sel"));
-        // repinta solo la lista del día sin volver a pedir datos
-        return vistaPedidosRepintarDia(main, pedidos, dia);
+        dia.classList.add("is-sel");
+        const card = document.getElementById("dia-card");
+        card.innerHTML = htmlDia();
+        if (!window.matchMedia("(min-width: 900px)").matches) card.scrollIntoView({ behavior: "smooth", block: "start" });
+        return;
       }
       const b = e.target.closest("[data-acc]");
       if (!b) return;
@@ -1106,24 +1166,14 @@
         EP.y = d.getFullYear(); EP.m = d.getMonth(); EP.sel = iso(d);
         return navegar();
       }
-      if (a === "hoy") { const d = new Date(); EP.y = d.getFullYear(); EP.m = d.getMonth(); EP.sel = iso(d); return navegar(); }
-      if (a === "nuevo") return formPedido(null, EP.tab === "cal" ? EP.sel : hIso, recargar);
+      if (a === "hoy") { EP.y = y; EP.m = mm; EP.sel = hIso; EP.tab = "cal"; return navegar(); }
+      if (a === "nuevo") return formPedido(null, EP.sel >= hIso ? EP.sel : hIso, recargar);
       if (a === "nuevo-dia") return formPedido(null, EP.sel, recargar);
       if (a === "ver-pedido") {
-        const p = pedidos.find((x) => String(x.id) === b.dataset.id);
-        if (p) verPedido(p, () => recargar());
+        const p = todos.find((x) => String(x.id) === b.dataset.id);
+        if (p) verPedido(p, () => navegar());
       }
     };
-  }
-
-  function vistaPedidosRepintarDia(main, pedidos, celda) {
-    celda.classList.add("is-sel");
-    const lista = pedidos.filter((p) => p.fecha_entrega === EP.sel);
-    const card = main.querySelectorAll(".tl-dos > .tl-card")[1];
-    card.innerHTML = '<h2 class="tl-cap">' + esc(fechaLarga(EP.sel)) + "</h2>" +
-      (lista.length ? '<ul class="tl-lista">' + lista.map((p) => itemPedido(p)).join("") + "</ul>" : '<div class="tl-vacio">Sin pedidos este día.</div>') +
-      '<button type="button" class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:12px" data-acc="nuevo-dia">' + IC.mas + "Agregar pedido este día</button>";
-    if (!window.matchMedia("(min-width: 900px)").matches) card.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   /* ------------------------------------------------------------------
@@ -1504,7 +1554,7 @@
       const lista = productos.filter((p) => (EI.cat === "todas" || p.categoria === EI.cat) && (!q || p.nombre.toLowerCase().includes(q)));
       const grupos = Object.keys(CATEGORIAS_VITRINA).map((c) => ({ c, items: lista.filter((p) => p.categoria === c) })).filter((g) => g.items.length);
       main.innerHTML =
-        '<div class="tl-head"><div><h1>Inventario</h1><p>Productos de la vitrina de guscake.cl. Lo que cambies aquí se ve en la página al recargarla.</p></div>' +
+        '<div class="tl-head"><div><h1>Productos de la vitrina</h1><p>Lo que cambies aquí se ve en guscake.cl al recargar la página.</p></div>' +
         '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo producto</button></div>" +
         '<div class="tl-metricas">' +
         '<div class="tl-metrica tl-metrica--oscura"><span>En la vitrina</span><strong>' + visibles + "</strong></div>" +
@@ -1528,7 +1578,7 @@
               '<ul class="tl-lista">' + g.items.map((p) => {
                 const foto = fotoProducto(p);
                 const ago = estaAgotado(p);
-                return '<li class="tl-item tl-prod' + (p.visible ? "" : " is-oculto") + (ago ? " is-agotado" : "") + '" data-id="' + p.id + '">' +
+                return '<li class="tl-item tl-prod tl-prod--inv' + (p.visible ? "" : " is-oculto") + (ago ? " is-agotado" : "") + '" data-id="' + p.id + '">' +
                   '<button type="button" class="tl-prod-abrir" data-acc="editar" aria-label="Editar ' + esc(p.nombre) + '">' +
                   '<span class="tl-prod-foto">' + (foto ? '<img src="' + esc(foto) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + "</span>" +
                   '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.nombre) + "</span>" +
@@ -1930,17 +1980,14 @@
         cuerpo = '<ul class="tl-lista">' + filas.map((r, i) => itemHtml(r, i)).join("") + "</ul>";
       }
       main.innerHTML =
-        '<div class="tl-head"><div><h1>Página web</h1><p>Lo que antes se cambiaba en la planilla de Google. Los productos de la vitrina están en <a href="#/inventario">Inventario</a>.</p></div>' +
+        '<div class="tl-head"><div><h1>' + esc(hoja.pestana) + "</h1><p>" + esc(hoja.ayuda) + "</p></div>" +
         (filas.length || existe ? '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + esc(hoja.nuevo) + "</button>" : "") + "</div>" +
-        '<div class="tl-chips">' + Object.keys(HOJAS).map((k) => '<button type="button" class="tl-chip' + (k === clave ? " is-activo" : "") + '" data-hoja="' + k + '">' + esc(HOJAS[k].pestana) + "</button>").join("") + "</div>" +
-        '<p class="tl-ayuda-hoja">' + esc(hoja.ayuda) + "</p>" + cuerpo +
+        cuerpo +
         (existe ? '<p class="tl-ayuda-hoja" style="margin-top:22px">Los cambios se ven en guscake.cl al recargar la página. <button type="button" class="tl-enlace" data-acc="importar">Volver a copiar desde la planilla</button></p>' : "");
     }
     pintar();
 
     main.onclick = async (e) => {
-      const chip = e.target.closest("[data-hoja]");
-      if (chip) { EW.hoja = chip.dataset.hoja; return navegar(); }
       const b = e.target.closest("[data-acc]");
       if (!b) return;
       const a = b.dataset.acc;
@@ -2253,7 +2300,7 @@
 
       main.innerHTML =
         '<div class="tl-head"><div><h1>Ruta del día</h1><p class="tl-cap">' + esc(fechaLarga(ER.fecha)) + " · " + pendientes.length + (pendientes.length === 1 ? " despacho por entregar" : " despachos por entregar") + "</p></div>" +
-        '<a class="tl-btn tl-btn--sec" href="#/pedidos">' + IC.izq + "Pedidos</a></div>" +
+        '<a class="tl-btn tl-btn--sec" href="#/inicio">' + IC.izq + "Inicio</a></div>" +
         '<section class="tl-card tl-ruta-ctrl"><div class="tl-form">' +
         '<div class="tl-fila"><label class="tl-campo"><span>Día</span><input type="date" id="rt-fecha" value="' + esc(ER.fecha) + '"></label>' +
         '<label class="tl-campo"><span>Hora de salida</span><input type="time" id="rt-salida" value="' + esc(ER.salida) + '"></label></div>' +
@@ -2464,13 +2511,13 @@
   async function vistaPerfil(main) {
     const p = S.perfil;
     main.innerHTML =
-      '<div class="tl-head"><div><h1>Mi perfil</h1><p>' + esc(S.user.email) + ' · <span class="tl-estado tl-estado--' + (esAdmin() ? "listo" : "preparacion") + '">' + (esAdmin() ? "Administrador" : "Pastelero") + "</span></p></div></div>" +
+      '<div class="tl-head"><div><h1>Mi perfil</h1><p class="tl-perfil-sub">' + esc(S.user.email) + " " + chipRol(S.perfil.rol) + "</p></div></div>" +
       '<ul class="tl-lista tl-nav-solo-movil-bloque" style="margin-bottom:14px">' +
-      '<li><a class="tl-item" href="#/web" style="text-decoration:none;color:inherit">' + IC.web.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Página web</span><span class="tl-item-sub">Avisos, Arma tu torta y banquetería</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
-      '<li><a class="tl-item" href="#/gastos" style="text-decoration:none;color:inherit">' + IC.gastos.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Gastos</span><span class="tl-item-sub">Lo que sale de la caja, mes a mes</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
-      '<li><a class="tl-item" href="#/ajustes" style="text-decoration:none;color:inherit">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes</span><span class="tl-item-sub">Cálculo, avisos de entregas y partida de la ruta</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
-      (esAdmin() ? '<li><a class="tl-item" href="#/control" style="text-decoration:none;color:inherit">' + IC.control.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Panel de control</span><span class="tl-item-sub">Quién está conectado y últimos accesos</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" : "") +
-      (esAdmin() ? '<li><a class="tl-item" href="#/usuarios" style="text-decoration:none;color:inherit">' + IC.usuarios.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Usuarios</span><span class="tl-item-sub">Quién puede entrar a Administración</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" : "") +
+      '<li><a class="tl-item tl-mas-item" href="#/gastos">' + IC.gastos.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Gastos</span><span class="tl-item-sub">Lo que sale de la caja, mes a mes</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
+      '<li><a class="tl-item tl-mas-item" href="#/ajustes">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes</span><span class="tl-item-sub">Cálculo, avisos de entregas y partida de la ruta</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
+      (esAdmin() ? '<li class="tl-mas-sep">' + iconoRol("admin") + "Administrador</li>" +
+      '<li><a class="tl-item tl-mas-item tl-mas-item--admin" href="#/control">' + IC.control.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Panel de control</span><span class="tl-item-sub">Actividad del equipo y quién está conectado</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
+      '<li><a class="tl-item tl-mas-item tl-mas-item--admin" href="#/control/usuarios">' + IC.usuarios.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Usuarios</span><span class="tl-item-sub">Quién puede entrar a Administración</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" : "") +
       "</ul>" +
       '<div class="tl-dos"><div>' +
       '<section class="tl-card"><h2>Datos</h2><form class="tl-form" id="f-perfil" novalidate>' +
@@ -2655,7 +2702,7 @@
     ? "Falta instalar la función «gestionar-usuarios» en Supabase (guía, paso 8)."
     : errMsg(ex);
   const rolTxt = (r) => (r === "admin" ? "Administrador" : "Pastelero");
-  const chipRol = (r) => '<span class="tl-estado tl-estado--' + (r === "admin" ? "listo" : "preparacion") + '">' + rolTxt(r) + "</span>";
+  const chipRol = (r) => '<span class="tl-rolchip tl-rolchip--' + (r === "admin" ? "admin" : "pastelero") + '">' + iconoRol(r) + rolTxt(r) + "</span>";
 
   async function vistaUsuarios(main, vigente) {
     const perfiles = await api.listar("perfiles", { orden: ["-activo", "nombre"] });
@@ -2665,7 +2712,7 @@
       const yo = p.id === S.user.id;
       return '<li class="tl-item tl-usuario" data-id="' + esc(p.id) + '" data-nombre="' + esc(p.nombre || p.email) + '">' +
         '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + (enLinea.has(p.id) ? '<i class="tl-punto" title="Conectado ahora"></i>' : "") +
-        esc(p.nombre || "(sin nombre)") + (yo ? ' <small style="color:var(--suave)">(tú)</small>' : "") + "</span>" +
+        esc(p.nombre || "(sin nombre)") + (yo ? ' <small style="color:var(--suave)">(tú)</small>' : "") + " " + chipRol(p.rol) + "</span>" +
         '<span class="tl-item-sub">' + esc(p.email) + "</span>" +
         '<span class="tl-item-sub">Último acceso: ' + esc(haceCuanto(p.ultimo_acceso)) + "</span></span>" +
         '<span class="tl-usuario-acc">' +
@@ -2774,19 +2821,19 @@
       .slice(0, 40);
 
     main.innerHTML =
-      '<div class="tl-head"><div><h1>Panel de control</h1><p>Quién está conectado y qué ha cambiado el equipo.</p></div>' +
-      '<a class="tl-btn tl-btn--oro" href="#/usuarios">' + IC.usuarios + "Autorizar usuarios</a></div>" +
+      '<div class="tl-head"><div><h1>Actividad del equipo</h1><p>Quién está conectado y qué ha cambiado cada persona.</p></div>' +
+      '<a class="tl-btn tl-btn--admin" href="#/control/usuarios">' + IC.usuarios + "Autorizar usuarios</a></div>" +
 
       '<section class="tl-ctl-hero">' +
       '<div class="tl-ctl-hero-num"><span class="tl-envivo">En vivo</span><strong id="ctl-n">–</strong><span id="ctl-n-txt">conectados ahora</span></div>' +
       '<div class="tl-ctl-hero-gente" id="ctl-conectados"></div></section>' +
 
       '<div class="tl-ctl-stats">' +
-      '<a class="tl-ctl-stat" href="#/pedidos"><span class="tl-ctl-stat-ico">' + ico("pedidos") + "</span>" +
+      '<a class="tl-ctl-stat" href="#/inicio"><span class="tl-ctl-stat-ico">' + ico("pedidos") + "</span>" +
       '<span><small>Pedidos abiertos</small><strong>' + abiertos.length + "</strong><em>" + (paraHoy ? paraHoy + " para entregar hoy" : "Nada para hoy") + "</em></span></a>" +
-      '<a class="tl-ctl-stat" href="#/pedidos"><span class="tl-ctl-stat-ico">' + ico("cobro") + "</span>" +
+      '<a class="tl-ctl-stat" href="#/inicio"><span class="tl-ctl-stat-ico">' + ico("cobro") + "</span>" +
       '<span><small>Por cobrar</small><strong class="' + (porCobrar ? "tl-neg" : "") + '">' + plata(porCobrar) + "</strong><em>En pedidos abiertos</em></span></a>" +
-      '<a class="tl-ctl-stat' + (pend ? " tl-ctl-stat--alerta" : "") + '" href="#/usuarios"><span class="tl-ctl-stat-ico">' + ico("usuarios") + "</span>" +
+      '<a class="tl-ctl-stat' + (pend ? " tl-ctl-stat--alerta" : "") + '" href="#/control/usuarios"><span class="tl-ctl-stat-ico">' + ico("usuarios") + "</span>" +
       '<span><small>Equipo con acceso</small><strong>' + activos + "</strong><em>" + (pend ? pend + (pend === 1 ? " persona espera" : " personas esperan") + " acceso →" : "Nadie esperando acceso") + "</em></span></a></div>" +
 
       '<div class="tl-dos">' +
@@ -2797,7 +2844,7 @@
       "<div>" +
       '<section class="tl-card"><h2>Equipo</h2><ul class="tl-lista tl-equipo" id="ctl-equipo"></ul></section>' +
       '<section class="tl-card"><h2>Accesos rápidos</h2><div class="tl-atajos">' +
-      '<a href="#/usuarios">' + ico("usuarios") + "<strong>Usuarios</strong><small>Autorizar y cambiar roles</small></a>" +
+      '<a href="#/control/usuarios">' + ico("usuarios") + "<strong>Usuarios</strong><small>Autorizar y cambiar roles</small></a>" +
       '<a href="#/ajustes">' + ico("ajustes") + "<strong>Ajustes</strong><small>Precios, avisos y ruta</small></a>" +
       '<a href="#/web">' + ico("web") + "<strong>Página web</strong><small>Avisos, arma tu torta…</small></a>" +
       '<a href="https://analytics.google.com/" target="_blank" rel="noopener">' + ico("control") + "<strong>Visitas</strong><small>Google Analytics</small></a>" +

@@ -554,8 +554,8 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-disp button:disabled{opacity:0.6; cursor:wait;}
 .tl-prod.is-agotado .tl-prod-foto img{filter:grayscale(0.85);}
 @media (max-width:599px){
-  .tl-prod{flex-wrap:wrap;}
-  .tl-prod-abrir{flex-basis:100%;}
+  .tl-prod--inv{flex-wrap:wrap;}
+  .tl-prod--inv .tl-prod-abrir{flex-basis:100%;}
   .tl-prod-ctrl{width:100%; justify-content:space-between; padding-left:70px;}
   .tl-prod-vis{flex-direction:row; gap:6px;}
 }
@@ -651,4 +651,120 @@ button.tl-item:hover{border-color:var(--oro);}
 @media (min-width:600px){
   .tl-ctl-stats{grid-template-columns:repeat(3, 1fr);}
   .tl-ctl-hero{grid-template-columns:auto 1fr; gap:28px; padding:24px 28px;}
+}
+
+/* =====================================================================
+   Secciones agrupadas, color de administrador e íconos de rol
+   ===================================================================== */
+:root{ --admin:#6A3FA0; --admin-2:#EDE6F7; --admin-3:#D9CBEF; }
+
+/* Íconos de rol: corona (administrador) y gorro de chef (pastelero) */
+.tl-rol-ico{display:inline-flex; flex:none; vertical-align:-2px; margin-right:5px;}
+.tl-rol-ico svg{width:14px; height:14px;}
+.tl-rol{display:inline-flex; align-items:center;}
+.tl-rol .tl-rol-ico{margin-right:4px;}
+.tl-rol .tl-rol-ico svg{width:13px; height:13px;}
+.tl-rol--admin{background:rgba(160,120,230,0.22); color:#E6D8FF; border-color:rgba(190,160,240,0.45);}
+.tl-rolchip{display:inline-flex; align-items:center; font-size:0.74rem; font-weight:700; padding:3px 10px; border-radius:999px; white-space:nowrap;}
+.tl-rolchip--admin{background:var(--admin-2); color:var(--admin);}
+.tl-rolchip--pastelero{background:#FFF1DC; color:var(--naranjo);}
+.tl-perfil-sub{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+.tl-head p .tl-rol-ico{margin-left:2px;}
+
+/* Botón y menú del administrador */
+.tl-btn--admin{background:var(--admin); color:#fff; border-color:var(--admin);}
+.tl-btn--admin:hover{background:#5A3390;}
+.tl-nav a.tl-nav-admin{color:var(--admin);}
+.tl-nav a.tl-nav-admin.is-activo{color:var(--admin);}
+.tl-nav a.tl-nav-admin.is-activo svg, .tl-nav a.tl-nav-admin svg{color:var(--admin);}
+.tl-nav-sep{display:none;}
+
+/* Encabezado de una sección agrupada + pestañas internas */
+.tl-grupo-cab{margin:4px 0 18px;}
+.tl-grupo-tit h1{display:flex; align-items:center; gap:10px; font-family:var(--f-titulo); font-size:1.6rem; line-height:1.15; margin:0;}
+.tl-grupo-tit p{margin:4px 0 0; color:var(--suave); font-size:0.9rem;}
+.tl-grupo-tit h1 .tl-rol-ico{margin:0;}
+.tl-grupo-tit h1 .tl-rol-ico svg{width:26px; height:26px;}
+.tl-subtabs{display:flex; gap:2px; margin-top:14px; border-bottom:1px solid var(--linea); overflow-x:auto; scrollbar-width:none;}
+.tl-subtabs::-webkit-scrollbar{display:none;}
+.tl-subtabs a{flex:none; padding:10px 14px; font-weight:600; font-size:0.92rem; color:var(--suave); text-decoration:none; border-bottom:3px solid transparent; margin-bottom:-1px; white-space:nowrap; border-radius:8px 8px 0 0; transition:color 0.15s, background 0.15s;}
+.tl-subtabs a:hover{color:var(--texto); background:rgba(255,255,255,0.6);}
+.tl-subtabs a.is-activo{color:var(--cafe); border-bottom-color:var(--oro);}
+.tl-grupo-cab--admin{padding:16px 18px 0; border-radius:var(--radio); background:linear-gradient(135deg, var(--admin-2), #F7F2FD); border:1px solid var(--admin-3);}
+.tl-grupo-cab--admin .tl-grupo-tit h1{color:var(--admin);}
+.tl-grupo-cab--admin .tl-subtabs{border-bottom-color:var(--admin-3);}
+.tl-grupo-cab--admin .tl-subtabs a.is-activo{color:var(--admin); border-bottom-color:var(--admin);}
+.tl-grupo-cab--admin .tl-subtabs a:hover{background:rgba(255,255,255,0.7);}
+/* El título de cada pestaña es más chico que el de la sección */
+.tl-sub > .tl-head{margin-top:0;}
+.tl-sub > .tl-head h1{font-size:1.25rem;}
+.tl-sub > .tl-head p{font-size:0.86rem; max-width:70ch;}
+
+/* Menú «Más» del celular */
+.tl-mas-item{text-decoration:none; color:inherit;}
+.tl-mas-sep{list-style:none; display:flex; align-items:center; margin:8px 2px 0; font-size:0.72rem; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:var(--admin);}
+.tl-mas-item--admin{border-color:var(--admin-3); background:#FBF8FE;}
+.tl-mas-item--admin > svg:first-child{color:var(--admin);}
+
+/* =====================================================================
+   Inicio: calendario grande, día elegido y próximas entregas en chico
+   ===================================================================== */
+.tl-bloque{margin-bottom:14px;}
+.tl-solo-pc{display:none !important;}
+.tl-agenda{display:grid; gap:14px; align-items:start;}
+.tl-agenda-lado{display:grid; gap:14px;}
+.tl-agenda-lado > .tl-card + .tl-card{margin-top:0;}
+.tl-cal-card{padding:16px;}
+.tl-cal-top{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px;}
+.tl-cal-top .tl-cal-head{margin:0; flex:1 1 240px; justify-content:space-between;}
+.tl-cal-top .tl-cal-head h2{flex:1; text-align:center;}
+.tl-tabs--mini{margin:0; flex:0 0 auto;}
+.tl-tabs--mini button{flex:none; padding:7px 14px; font-size:0.85rem;}
+.tl-cal-pie{display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; padding-top:10px; border-top:1px dashed var(--linea); font-size:0.84rem; color:var(--suave);}
+.tl-dia-titulo{font-size:0.85rem; margin:16px 0 8px; color:var(--suave);}
+.tl-dia-titulo:first-of-type{margin-top:4px;}
+.tl-dia-titulo.is-atrasado{color:var(--rojo);}
+.tl-dia-titulo::first-letter{text-transform:uppercase;}
+#dia-card h2 .tl-num, .tl-card h2 .tl-num{font-size:0.85rem; color:var(--suave); font-weight:400;}
+.tl-botones-2{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:14px;}
+
+.tl-seccion{font-family:var(--f-titulo); font-size:1.15rem; margin:22px 0 10px;}
+.tl-proximas{display:grid; gap:12px; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr));}
+.tl-card--mini{padding:12px 14px;}
+.tl-proximas .tl-card + .tl-card{margin-top:0;}
+.tl-card--mini h3{display:flex; align-items:center; justify-content:space-between; margin:0 0 8px; font-size:0.92rem; font-weight:700;}
+.tl-card--mini h3 .tl-num{min-width:24px; padding:1px 8px; border-radius:999px; background:var(--crema-2); font-size:0.76rem; text-align:center; color:var(--cafe-3);}
+.tl-card--atrasado{border-color:#F2C6CD;}
+.tl-card--atrasado h3{color:var(--rojo);}
+.tl-card--atrasado h3 .tl-num{background:#FCECEE; color:var(--rojo);}
+.tl-mini-lista{list-style:none; margin:0; padding:0; display:grid; gap:2px;}
+.tl-mini{display:grid; grid-template-columns:62px minmax(0, 1fr) auto; align-items:center; gap:8px; width:100%; padding:7px 6px; border:0; border-radius:9px; background:transparent; text-align:left; font:inherit; color:inherit; cursor:pointer;}
+.tl-mini:hover{background:var(--crema);}
+.tl-mini-cuando{font-family:var(--f-num); font-size:0.74rem; color:var(--suave); white-space:nowrap;}
+.tl-mini-txt{display:grid; min-width:0;}
+.tl-mini-txt strong{font-size:0.86rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.tl-mini-txt small{font-size:0.74rem; color:var(--suave); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.tl-mini .tl-pi{margin:0;}
+.tl-mini-vacio{margin:0; padding:10px 6px; font-size:0.82rem; color:var(--suave);}
+.tl-mini-mas{margin:6px 6px 0; font-size:0.76rem; color:var(--suave);}
+
+@media (min-width:900px){
+  .tl-solo-pc{display:inline-flex !important;}
+  .tl-agenda{grid-template-columns:minmax(0, 1.75fr) minmax(280px, 1fr);}
+  .tl-grupo-tit h1{font-size:2rem;}
+  .tl-nav-sep{display:block; margin:14px 14px 2px; padding-top:12px; border-top:1px solid var(--linea); font-size:0.68rem; font-weight:700; letter-spacing:0.1em; text-transform:uppercase; color:var(--admin);}
+  .tl-nav a.tl-nav-admin.is-activo{background:var(--admin-2); box-shadow:none;}
+  .tl-nav a.tl-nav-admin:hover{background:rgba(237,230,247,0.8);}
+}
+
+/* Ajustes de alineación */
+.tl-proximas{align-items:start;}
+.tl-item-cuerpo{min-width:0;}
+.tl-item-der{display:flex; flex-direction:column; align-items:flex-end; gap:5px;}
+.tl-item-der .tl-item-sub{margin:0;}
+.tl-usuario .tl-item-titulo{display:flex; align-items:center; gap:6px; flex-wrap:wrap;}
+.tl-usuario .tl-rolchip{font-size:0.68rem; padding:2px 8px;}
+@media (max-width:599px){
+  .tl-subtabs a{padding:9px 9px; font-size:0.85rem;}
+  .tl-grupo-cab--admin{padding:14px 12px 0;}
 }

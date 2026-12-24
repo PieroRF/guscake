@@ -2,14 +2,15 @@
 
 Es la zona de gestión interna de la pastelería. Tiene:
 
-- **Inicio:** las entregas de hoy y de mañana, lo que queda por cobrar y el resultado del mes.
-- **Pedidos:** calendario de entregas, pedidos pendientes, cambios de estado y aviso al cliente por WhatsApp.
-- **Cobro:** insumos con su precio de compra y recetas. Calcula el precio sugerido de cada producto.
+- **Inicio** (incluye los pedidos): resumen del día, el **calendario de pedidos** en grande, el detalle del día elegido, la pestaña **Pendientes** y, abajo, cuadros pequeños con las **próximas entregas** (hoy, mañana, resto de la semana y atrasados). Desde aquí se crean y editan los pedidos.
+- **Costos:** insumos con su precio de compra y recetas. Calcula el precio sugerido de cada producto.
+- **Página web:** todo lo que se ve en guscake.cl, en pestañas: **Productos** (la vitrina: precios, fotos, disponible/agotado, categorías), **Avisos**, **Arma tu torta** y **Banquetería**.
 - **Gastos:** gastos por mes y por categoría.
-- **Mi perfil:** nombre, teléfono y cambio de contraseña.
-- **Panel de control** (solo el administrador): quién está conectado ahora y los últimos accesos.
-- **Usuarios** (solo el administrador): autorizar personas por correo, cambiar su rol o quitarles el acceso.
-- **Ajustes:** valor hora, gastos fijos, ganancia y redondeo. Solo el administrador puede cambiarlos.
+- **Ajustes:** valor hora, gastos fijos, ganancia, redondeo, avisos y partida de la ruta.
+- **Mi perfil:** nombre, teléfono, notificaciones y cambio de contraseña.
+- **Panel de control** (solo el administrador, en color morado): pestañas **Actividad** (quién está conectado y qué cambió el equipo) y **Usuarios** (autorizar personas, cambiar su rol o quitarles el acceso).
+
+Cada persona tiene un ícono según su rol: **corona** 👑 = administrador, **gorro de chef** = pastelero. Se ve arriba a la derecha, en Mi perfil y en la lista de usuarios.
 
 **Cómo se entra:** en la página principal, pulsa el **candado tenue** arriba a la derecha, junto al carrito. También puedes ir directo a `https://www.guscake.cl/administracion/` y guardarlo en favoritos o en la pantalla de inicio del celular. Al cerrar sesión, la página vuelve sola a la portada de guscake.cl.
 
@@ -73,7 +74,7 @@ Sin usuario y contraseña no se ve ningún dato. La base de datos misma bloquea 
 Sube los cambios a Vercel como siempre. Después entra a `https://www.guscake.cl/administracion/` e ingresa con tu correo y contraseña.
 
 ### 7. Agregar al pastelero u otras personas (desde el panel)
-1. Entra a Administración → **Usuarios**. En el celular: **Más → Usuarios**.
+1. Entra a Administración → **Panel de control → Usuarios**. En el celular: **Más → Usuarios**.
 2. En **Autorizar a una persona**, escribe su correo, su nombre y su rol, y elige cómo entrará:
    - **Enviarle un correo:** le llega un enlace para crear su contraseña. Necesita los pasos 8 y 9.
    - **Crear la cuenta yo:** escribes una contraseña temporal y se la entregas. Necesita el paso 8.
@@ -117,10 +118,10 @@ Los clientes que visitan la página pública son anónimos. Cuántos hay en este
 ### 11. Cargar los productos de la vitrina (una sola vez)
 1. Vuelve a ejecutar **todo** `supabase.sql` en el SQL Editor. Se puede repetir sin perder datos, y agrega lo nuevo: inventario, estado de pago, mapa y fotos.
 2. Abre `productos-iniciales.sql`, copia todo, pégalo en una consulta nueva y pulsa **Run**. Así se copian al inventario los 31 productos que hoy están en la planilla de Google.
-3. Desde ese momento la vitrina de guscake.cl se maneja desde **Inventario**. La pestaña de productos de la planilla de Google queda solo como respaldo: se usa únicamente si el inventario está vacío o Supabase no responde.
+3. Desde ese momento la vitrina de guscake.cl se maneja desde **Página web → Productos**. La pestaña de productos de la planilla de Google queda solo como respaldo: se usa únicamente si el inventario está vacío o Supabase no responde.
 
 ### 12. Pasar el resto de la planilla al panel (una sola vez)
-En **Página web** (en el celular: **Más → Página web**) hay tres secciones: **Avisos** (la ventana emergente), **Arma tu torta** (opciones y precios) y **Banquetería** (productos, precios por unidad y fotos de la galería).
+En **Página web** (en el celular está en la barra de abajo) están las pestañas **Productos** y estas tres: **Avisos** (la ventana emergente), **Arma tu torta** (opciones y precios) y **Banquetería** (productos, precios por unidad y fotos de la galería).
 1. Abre cada sección y pulsa **Copiar desde la planilla de Google**. Se copia lo que la planilla tiene en ese momento.
 2. Desde ese momento esa parte de la página se maneja desde el panel, y la planilla deja de usarse para ella. Si Supabase no respondiera, la página vuelve a leer la planilla como respaldo.
 3. Si alguna vez editas la planilla y quieres traer esos cambios, abajo de cada sección está **Volver a copiar desde la planilla**. Esto reemplaza lo que haya en el panel.
@@ -165,7 +166,7 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 1. **Costos:** registra los insumos con su precio. En cada receta indica qué insumos usa, las horas de trabajo, el % de gastos operativos (gas, luz) y el % de ganancia. El sistema calcula el precio de venta sugerido. Si no pones un % en la receta, se usa el de **Ajustes**.
 2. **Pedidos:** producto, fecha, hora, **retiro o despacho**, dirección y **estado de pago** (pagado o pendiente). En el detalle hay un botón para marcarlo como pagado.
 3. **Mapa:** al escribir la dirección de despacho (con la comuna) aparece sola en el mapa con un pin. Si el pin no está exacto, arrástralo o toca el punto correcto del mapa. En el detalle del pedido hay botones para abrir la ruta en Google Maps o Waze. Usa OpenStreetMap, que es gratis y no necesita clave.
-4. **Inventario:** agrega, edita, oculta o elimina productos de la vitrina. El interruptor **En vitrina / Oculto** publica o retira un producto al instante, sin borrarlo. Las fotos se pueden subir o tomar con el celular: se achican solas y se guardan en Supabase. Los cambios se ven en la página al recargarla.
+4. **Productos de la vitrina** (Página web → Productos): agrega, edita, oculta o elimina productos de la vitrina. El interruptor **En vitrina / Oculto** publica o retira un producto al instante, sin borrarlo. Las fotos se pueden subir o tomar con el celular: se achican solas y se guardan en Supabase. Los cambios se ven en la página al recargarla.
    - **Disponible / Agotado:** al lado de cada producto. Solo uno de los dos queda marcado. Agotado se ve en la página con la etiqueta roja «Agotado» y sin botón para agregar.
    - **Apagar una categoría completa:** junto al título de cada categoría (por ejemplo, Navidad) hay un interruptor. Apagada, ninguno de sus productos se muestra en la página, aunque cada uno siga marcado «En vitrina». Al encenderla vuelven todos como estaban.
 
