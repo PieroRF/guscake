@@ -378,6 +378,90 @@ $$;
 revoke execute on function public.avisos_por_enviar() from anon, authenticated, public;
 grant execute on function public.avisos_por_enviar() to service_role;
 
+-- Correos que reciben los avisos (los elige el administrador en Ajustes).
+-- Vacío = se envían al correo de cada persona del equipo que los tenga activados.
+alter table public.ajustes add column if not exists avisos_correos text[] not null default '{}';
+create or replace function public.proteger_ajustes() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and new.avisos_correos is distinct from old.avisos_correos and not public.es_admin() then
+    raise exception 'Solo el administrador puede cambiar los correos de aviso.' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists ajustes_proteger on public.ajustes;
+create trigger ajustes_proteger before update on public.ajustes
+  for each row execute function public.proteger_ajustes();
+revoke execute on function public.proteger_ajustes() from anon, authenticated, public;
+
+-- ---------- Pedidos hechos en la página web ----------
+-- El carrito, «Arma tu torta» y el cotizador de banquetería registran el
+-- pedido aquí (además del WhatsApp). Llegan como «Pendiente» y marcados como
+-- nuevos hasta que alguien del equipo los revisa.
+alter table public.pedidos add column if not exists origen text not null default 'panel';
+alter table public.pedidos drop constraint if exists pedidos_origen_check;
+alter table public.pedidos add constraint pedidos_origen_check check (origen in ('panel', 'web'));
+alter table public.pedidos add column if not exists web_revisado  boolean not null default true;
+alter table public.pedidos add column if not exists web_notificado boolean not null default true;
+
+-- Única puerta de entrada para visitantes sin sesión: valida y limita los
+-- datos, y no deja leer ni cambiar nada más.
+create or replace function public.registrar_pedido_web(datos jsonb) returns bigint
+language plpgsql security definer set search_path = public as $$
+declare
+  v_cliente  text := left(btrim(coalesce(datos->>'cliente', '')), 80);
+  v_tel      text := left(btrim(regexp_replace(coalesce(datos->>'telefono', ''), '[^0-9+ ]', '', 'g')), 20);
+  v_producto text := left(btrim(coalesce(datos->>'producto', '')), 200);
+  v_detalle  text := left(coalesce(datos->>'detalle', ''), 2000);
+  v_entrega  text := case when datos->>'entrega' = 'delivery' then 'delivery' else 'retiro' end;
+  v_dir      text := left(btrim(coalesce(datos->>'direccion', '')), 200);
+  v_notas    text := left(coalesce(datos->>'notas', ''), 600);
+  v_total    int := 0;
+  v_fecha    date;
+  v_id       bigint;
+begin
+  begin v_fecha := (datos->>'fecha')::date; exception when others then v_fecha := null; end;
+  begin v_total := greatest(0, least(round(coalesce((datos->>'total')::numeric, 0)), 10000000))::int; exception when others then v_total := 0; end;
+  if v_cliente = '' or v_producto = '' or v_fecha is null then
+    raise exception 'Faltan datos del pedido.' using errcode = '22023';
+  end if;
+  if v_fecha < current_date - 1 or v_fecha > current_date + 400 then
+    raise exception 'La fecha no es válida.' using errcode = '22023';
+  end if;
+  if v_entrega = 'delivery' and v_dir = '' then v_entrega := 'retiro'; end if;
+  -- Límites contra el abuso
+  if (select count(*) from public.pedidos where origen = 'web' and creado > now() - interval '1 hour') >= 40 then
+    raise exception 'Demasiados pedidos en poco tiempo.' using errcode = '54000';
+  end if;
+  if v_tel <> '' and (select count(*) from public.pedidos where origen = 'web' and telefono = v_tel and creado > now() - interval '10 minutes') >= 3 then
+    raise exception 'Demasiados pedidos en poco tiempo.' using errcode = '54000';
+  end if;
+  -- Si la persona pulsa dos veces el botón, no se duplica.
+  select id into v_id from public.pedidos
+   where origen = 'web' and cliente = v_cliente and producto = v_producto and fecha_entrega = v_fecha
+     and creado > now() - interval '15 minutes'
+   limit 1;
+  if v_id is not null then return v_id; end if;
+
+  insert into public.pedidos (cliente, telefono, producto, detalle, fecha_entrega, entrega, direccion,
+                              total, abono, estado, pago, notas, origen, web_revisado, web_notificado, creado_por)
+  values (v_cliente, v_tel, v_producto, v_detalle, v_fecha, v_entrega, case when v_entrega = 'delivery' then v_dir else '' end,
+          v_total, 0, 'pendiente', 'pendiente', v_notas, 'web', false, false, null)
+  returning id into v_id;
+  return v_id;
+end $$;
+revoke all on function public.registrar_pedido_web(jsonb) from public;
+grant execute on function public.registrar_pedido_web(jsonb) to anon, authenticated;
+
+-- Aviso al instante en el panel cuando entra un pedido (tiempo real).
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'pedidos') then
+    alter publication supabase_realtime add table public.pedidos;
+  end if;
+end $$;
+
 -- Reloj automático: cada 10 minutos le pide a la función «avisos-pedidos»
 -- que revise si hay que avisar algo.
 create extension if not exists pg_cron;

@@ -460,10 +460,16 @@ async function cargarFotosGaleria(g) {
 
             <form class="cz-form" id="czForm" novalidate>
               <p class="cz-form-title">Datos del evento</p>
-              <label class="cz-field">
-                <span>Tu nombre <small class="cz-req">(obligatorio)</small></span>
-                <input type="text" id="czNombre" autocomplete="name" maxlength="60" required placeholder="Ej: Camila Soto">
-              </label>
+              <div class="cz-field-row">
+                <label class="cz-field">
+                  <span>Tu nombre <small class="cz-req">(obligatorio)</small></span>
+                  <input type="text" id="czNombre" autocomplete="name" maxlength="60" required placeholder="Ej: Camila Soto">
+                </label>
+                <label class="cz-field">
+                  <span>Teléfono</span>
+                  <input type="tel" id="czTelefono" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="+56 9 …">
+                </label>
+              </div>
               <div class="cz-field-row">
                 <label class="cz-field">
                   <span>Fecha del evento <small class="cz-req">(obligatorio)</small></span>
@@ -504,6 +510,28 @@ async function cargarFotosGaleria(g) {
     const clearBtn = $("#czClear"), sendBtn = $("#czSend"), hintEl = $("#czHint");
     const form = $("#czForm"), nombre = $("#czNombre"), fecha = $("#czFecha");
     const personas = $("#czPersonas"), lugar = $("#czLugar"), comentarios = $("#czComentarios");
+    const telefono = $("#czTelefono");
+    // Nombre y teléfono se recuerdan en este navegador (igual que en la boleta y en Arma tu torta).
+    const DATOS_CLIENTE = "gc_datos_cliente";
+    try {
+      const g = JSON.parse(localStorage.getItem(DATOS_CLIENTE) || "{}");
+      if (g.nombre && !nombre.value) nombre.value = String(g.nombre).slice(0, 60);
+      if (g.telefono && !telefono.value) telefono.value = String(g.telefono).slice(0, 20);
+    } catch (_) { /* datos dañados */ }
+
+    // Anota la cotización en la agenda del panel de GusCake (en segundo
+    // plano; si falla, igual llega por WhatsApp).
+    function registrarPedidoWeb(datos) {
+      if (!PANEL_CONTENIDO.url) return;
+      try {
+        fetch(`${PANEL_CONTENIDO.url}/rest/v1/rpc/registrar_pedido_web`, {
+          method: "POST",
+          keepalive: true,
+          headers: { apikey: PANEL_CONTENIDO.key, "Content-Type": "application/json" },
+          body: JSON.stringify({ datos }),
+        }).catch(() => {});
+      } catch (_) { /* sin conexión */ }
+    }
     const bar = $("#czBar"), barUnits = $("#czBarUnits"), barTotal = $("#czBarTotal");
     const summary = $("#czResumen");
 
@@ -679,6 +707,7 @@ async function cargarFotosGaleria(g) {
         "¡Hola GusCake! Quiero cotizar banquetería para un evento 🎉",
         "",
         `• Nombre: ${nombre.value.trim()}`,
+        telefono.value.trim() ? `• Teléfono: ${telefono.value.trim()}` : null,
         `• Fecha del evento: ${fechaTxt}`,
         personas.value ? `• Personas: ${personas.value}` : null,
         lugar.value.trim() ? `• Lugar: ${lugar.value.trim()}` : null,
@@ -695,6 +724,26 @@ async function cargarFotosGaleria(g) {
         "",
         "¿Me confirman disponibilidad y valor final?",
       ].filter(l => l !== null);
+      try {
+        const previo = JSON.parse(localStorage.getItem(DATOS_CLIENTE) || "{}");
+        localStorage.setItem(DATOS_CLIENTE, JSON.stringify(Object.assign(previo, { nombre: nombre.value.trim(), telefono: telefono.value.trim() })));
+      } catch (_) { /* sin almacenamiento */ }
+      registrarPedidoWeb({
+        cliente: nombre.value.trim(),
+        telefono: telefono.value.trim(),
+        producto: `Banquetería: ${units.toLocaleString("es-CL")} unidades (cotización)`,
+        detalle: sel.map(({ it, n }) => `${n} × ${it.label}${it.product.precio != null ? ` — ${money(n * it.product.precio)}` : " — precio por confirmar"}`).join("\n"),
+        fecha: fecha.value,
+        entrega: lugar.value.trim() ? "delivery" : "retiro",
+        direccion: lugar.value.trim(),
+        total,
+        notas: [
+          "Cotización de banquetería: confirmar valor final y despacho.",
+          personas.value ? `Personas: ${personas.value}` : "",
+          sinPrecio.length ? "Hay productos con precio por confirmar." : "",
+          comentarios.value.trim() ? `Comentarios: ${comentarios.value.trim()}` : "",
+        ].filter(Boolean).join("\n"),
+      });
       track("banqueteria_cotizar", { unidades: units, valor: total, productos: sel.length });
       window.open(`https://wa.me/${A.whatsapp}?text=${encodeURIComponent(lineas.join("\n"))}`, "_blank", "noopener");
     });

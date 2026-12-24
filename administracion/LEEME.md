@@ -138,7 +138,25 @@ Los avisos los manda una función de Supabase que un reloj automático despierta
 - **Android o computador:** **Mi perfil → Activar notificaciones** y acepta el permiso.
 - Cuándo se avisa (1 día antes, 2 horas antes, etc.) se elige en **Ajustes → Avisos de entregas**. Los correos se pueden apagar por persona en **Mi perfil**.
 
+### 15. Elegir a qué correos llegan los avisos (administrador)
+En **Ajustes → Avisos de entregas → Enviar los correos de aviso a**, escribe un correo y pulsa **Agregar** (puedes poner varios). Luego pulsa **Guardar avisos**.
+- Si la lista tiene correos, **todos** los avisos por correo (entregas y pedidos nuevos de la página) llegan solo a esos correos.
+- Si la lista está vacía, cada persona del equipo los recibe en su propio correo (salvo quien los apagó en Mi perfil).
+- Solo el administrador puede cambiar la lista. El pastelero la ve, pero no la puede modificar.
+- Las notificaciones en el celular no cambian: llegan a cada celular donde se activaron.
+- **Mi perfil → Enviar un aviso de prueba** manda la prueba a los correos de la lista.
+
 ---
+
+## Pedidos que llegan desde la página web
+Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en **Arma tu torta** o en el **cotizador de banquetería**, el pedido además se anota solo en la agenda. El mensaje de WhatsApp sigue llegando igual que siempre.
+- Para poder agendarlo, la página ahora pide **nombre** y **fecha de entrega** (obligatorios), **teléfono** (opcional) y **retiro o despacho** (con dirección si es despacho). Estos datos también van en el mensaje de WhatsApp.
+- En el panel aparece al instante un aviso «🛒 Nuevo pedido web», y en **Inicio** el bloque **Nuevos desde la página web**. En las listas lleva la etiqueta **Nuevo · web**.
+- A los pocos minutos (máximo 10) llega además un correo y una notificación al celular «🛒 Nuevo pedido web».
+- Ábrelo, confírmalo con el cliente por WhatsApp, completa lo que falte (hora, abono) y pulsa **Marcar como revisado**. Si lo editas y guardas, también queda como revisado.
+- El precio que llega es el estimado de la página. Las cotizaciones de banquetería llegan como «Banquetería: N unidades (cotización)», con el detalle de productos.
+- Si un cliente no termina de enviar el WhatsApp, el pedido igual queda anotado. Si no se concreta, márcalo como **Cancelado**.
+- Protección contra abusos: como máximo 40 pedidos web por hora y 3 por teléfono cada 10 minutos. Si alguien pulsa dos veces, no se duplica.
 
 ## Las cuatro funciones del pastelero
 1. **Costos:** registra los insumos con su precio. En cada receta indica qué insumos usa, las horas de trabajo, el % de gastos operativos (gas, luz) y el % de ganancia. El sistema calcula el precio de venta sugerido. Si no pones un % en la receta, se usa el de **Ajustes**.

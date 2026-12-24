@@ -813,6 +813,7 @@ function renderCart() {
 
   const keys = Object.keys(cart);
   cartCount.textContent = keys.reduce((sum, k) => sum + cart[k].qty, 0);
+  document.getElementById("cartPanel").classList.toggle("is-vacio", keys.length === 0);
 
   if (keys.length === 0) {
     cartItems.innerHTML = `<p class="cart-empty">Tu boleta está vacía. Agrega algo de la vitrina.</p>`;
@@ -946,9 +947,96 @@ document.getElementById("cartToggle").addEventListener("click", openCart);
 document.getElementById("cartClose").addEventListener("click", closeCart);
 cartOverlay.addEventListener("click", closeCart);
 
+// ---------- Datos del cliente en la boleta ----------
+// Se guardan en este navegador para no tener que escribirlos de nuevo.
+const cartDatos = document.getElementById("cartDatos");
+const cartDatosError = document.getElementById("cartDatosError");
+const DATOS_CLIENTE = "gc_datos_cliente";
+
+function fechaISO(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function fechaTexto(iso) {
+  const [a, m, d] = iso.split("-").map(Number);
+  const t = new Date(a, m - 1, d).toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+function campoCarrito(nombre) { return cartDatos.elements[nombre]; }
+function entregaCarrito() { return cartDatos.querySelector("[name=entrega]:checked").value; }
+function mostrarDireccion() {
+  cartDatos.querySelector(".cart-campo-dir").hidden = entregaCarrito() !== "delivery";
+}
+function guardarDatosCliente() {
+  try {
+    localStorage.setItem(DATOS_CLIENTE, JSON.stringify({
+      nombre: campoCarrito("nombre").value, telefono: campoCarrito("telefono").value,
+      entrega: entregaCarrito(), direccion: campoCarrito("direccion").value,
+    }));
+  } catch (e) { /* modo privado: no pasa nada */ }
+}
+(function iniciarDatosCliente() {
+  campoCarrito("fecha").min = fechaISO(new Date());
+  try {
+    const g = JSON.parse(localStorage.getItem(DATOS_CLIENTE) || "{}");
+    if (g.nombre) campoCarrito("nombre").value = g.nombre;
+    if (g.telefono) campoCarrito("telefono").value = g.telefono;
+    if (g.direccion) campoCarrito("direccion").value = g.direccion;
+    if (g.entrega === "delivery") cartDatos.querySelector("[name=entrega][value=delivery]").checked = true;
+  } catch (e) { /* datos viejos o dañados: se ignoran */ }
+  mostrarDireccion();
+})();
+cartDatos.addEventListener("change", (e) => {
+  if (e.target.name === "entrega") mostrarDireccion();
+  if (e.target.name === "fecha" && e.target.value) {
+    const [a, m, d] = e.target.value.split("-").map(Number);
+    if (new Date(a, m - 1, d).getDay() === 0) {
+      e.target.value = "";
+      return errorCarrito("Los domingos no hacemos entregas. Elige otro día.", e.target);
+    }
+  }
+  errorCarrito("");
+  guardarDatosCliente();
+});
+cartDatos.addEventListener("submit", (e) => e.preventDefault());
+
+function errorCarrito(texto, campo) {
+  cartDatosError.textContent = texto;
+  cartDatosError.hidden = !texto;
+  if (campo) campo.focus();
+  return false;
+}
+function validarDatosCarrito() {
+  const nombre = campoCarrito("nombre").value.trim();
+  const fecha = campoCarrito("fecha").value;
+  if (nombre.length < 2) return errorCarrito("Escribe tu nombre para agendar el pedido.", campoCarrito("nombre"));
+  if (!fecha) return errorCarrito("Elige la fecha de entrega.", campoCarrito("fecha"));
+  if (fecha < fechaISO(new Date())) return errorCarrito("La fecha de entrega ya pasó. Elige otra.", campoCarrito("fecha"));
+  if (entregaCarrito() === "delivery" && campoCarrito("direccion").value.trim().length < 5) {
+    return errorCarrito("Escribe la dirección de despacho.", campoCarrito("direccion"));
+  }
+  errorCarrito("");
+  return true;
+}
+
+// Anota el pedido en la agenda del panel de GusCake. Se envía en segundo
+// plano (keepalive) y, si falla, el pedido igual llega por WhatsApp.
+function registrarPedidoWeb(datos) {
+  if (!INVENTARIO.url) return;
+  try {
+    fetch(`${INVENTARIO.url}/rest/v1/rpc/registrar_pedido_web`, {
+      method: "POST",
+      keepalive: true,
+      headers: { apikey: INVENTARIO.key, "Content-Type": "application/json" },
+      body: JSON.stringify({ datos }),
+    }).catch(() => {});
+  } catch (e) { /* sin conexión: queda el WhatsApp */ }
+}
+
 document.getElementById("cartCheckout").addEventListener("click", () => {
   const keys = Object.keys(cart);
   if (keys.length === 0) return;
+  if (!validarDatosCarrito()) return;
+  guardarDatosCliente();
   const resumen = keys.map(key => {
     const item = cart[key];
     return `${item.qty}x ${item.name} (${item.label})`;
@@ -963,7 +1051,29 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
   const promoTxt = window.GC_PROMO && items.some(it => GC_PROMO.aplica(it.category))
     ? ` — Con el ${GC_PROMO.porcentaje}% de descuento en ${GC_PROMO.nombre} (${GC_PROMO.fechasCortas}). Total: ${clp(totalPedido)}`
     : "";
-  const mensaje = encodeURIComponent(`Hola! Quiero encargar: ${resumen}${promoTxt}`);
+  const nombre = campoCarrito("nombre").value.trim();
+  const telefono = campoCarrito("telefono").value.trim();
+  const fecha = campoCarrito("fecha").value;
+  const entrega = entregaCarrito();
+  const direccion = entrega === "delivery" ? campoCarrito("direccion").value.trim() : "";
+  const lineasDatos = [
+    `Nombre: ${nombre}`,
+    telefono ? `Teléfono: ${telefono}` : "",
+    `Entrega: ${fechaTexto(fecha)}`,
+    entrega === "delivery" ? `Despacho a: ${direccion}` : "Retiro en tienda",
+  ].filter(Boolean).join("\n");
+  registrarPedidoWeb({
+    cliente: nombre,
+    telefono,
+    producto: resumen,
+    detalle: items.map(it => `${it.qty} × ${it.name} (${it.label}) — ${clp(it.price * it.qty)}`).join("\n"),
+    fecha,
+    entrega,
+    direccion,
+    total: totalPedido,
+    notas: promoTxt ? promoTxt.replace(/^ — /, "") : "",
+  });
+  const mensaje = encodeURIComponent(`Hola! Quiero encargar: ${resumen}${promoTxt}\n\n${lineasDatos}`);
   window.open(`https://wa.me/56920679622?text=${mensaje}`, "_blank");
 });
 

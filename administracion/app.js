@@ -176,6 +176,13 @@
         ok(await sb.from("contenido").upsert({ clave, filas, actualizado: new Date().toISOString() }));
       },
       geocodificar: geocodificarOSM,
+      // Pedidos que llegan desde la página web, al instante.
+      escucharPedidos(alNuevo) {
+        const ch = sb.channel("pedidos-web")
+          .on("postgres_changes", { event: "INSERT", schema: "public", table: "pedidos", filter: "origen=eq.web" }, (m) => alNuevo(m.new))
+          .subscribe();
+        return { salir: () => sb.removeChannel(ch) };
+      },
       // Presencia en tiempo real: quién tiene abierto el panel en este momento.
       async presencia(clave, estado, alCambiar) {
         try { await sb.realtime.setAuth(); } catch (e) { /* versión sin setAuth */ }
@@ -442,6 +449,7 @@
     // Registro del último acceso y aviso de presencia (no bloquean la pantalla).
     api.actualizar("perfiles", user.id, { ultimo_acceso: new Date().toISOString() }).catch(() => {});
     entrarPresencia();
+    escucharPedidosWeb();
   }
 
   /* ------------------------------------------------------------------
@@ -472,6 +480,20 @@
   function salirPresencia() {
     if (canal) { try { canal.salir(); } catch (e) { /* ya cerrado */ } }
     canal = null; S.conectados = null;
+    if (canalPedidos) { try { canalPedidos.salir(); } catch (e) { /* ya cerrado */ } }
+    canalPedidos = null;
+  }
+  // Aviso inmediato cuando entra un pedido desde la página web.
+  let canalPedidos = null;
+  function escucharPedidosWeb() {
+    if (canalPedidos || !api.escucharPedidos) return;
+    try {
+      canalPedidos = api.escucharPedidos((p) => {
+        toast("🛒 Nuevo pedido web: " + (p.cliente || "") + " · " + (p.producto || ""));
+        const r = rutaActual();
+        if ((r === "inicio" || r === "pedidos") && !$modalRoot.children.length) navegar();
+      });
+    } catch (e) { canalPedidos = null; }
   }
   // Lista de personas conectadas (una por usuario, aunque tenga varias pestañas o equipos).
   function listaConectados() {
@@ -572,7 +594,9 @@
     const sub = [hora(p.hora_entrega), p.producto, modalidad(p)].filter(Boolean).join(" · ");
     return '<li><button type="button" class="tl-item" data-acc="ver-pedido" data-id="' + p.id + '">' +
       (conFecha ? '<span class="tl-fecha-chip"><b>' + d.getDate() + "</b><small>" + esc(d.toLocaleDateString("es-CL", { month: "short" }).replace(".", "")) + "</small></span>" : "") +
-      '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.cliente) + '</span><span class="tl-item-sub">' + esc(sub) + "</span></span>" +
+      '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.cliente) +
+      (p.origen === "web" ? ' <span class="tl-web' + (p.web_revisado === false ? " tl-web--nuevo" : "") + '">' + (p.web_revisado === false ? "Nuevo · web" : "Web") + "</span>" : "") +
+      '</span><span class="tl-item-sub">' + esc(sub) + "</span></span>" +
       '<span class="tl-item-der">' + chipEstado(p.estado) +
       (p.estado !== "cancelado" ? '<small class="tl-item-sub">' + (pagado(p) ? '<span class="tl-pos">Pagado</span>' : saldo(p) ? "Debe " + plata(saldo(p)) : "Pago pendiente") + "</small>" : "") +
       "</span></button></li>";
@@ -594,7 +618,11 @@
     const m = abrirModal({
       titulo: p.cliente,
       html:
-        '<div style="margin:-6px 0 14px;display:flex;gap:6px;flex-wrap:wrap">' + chipEstado(p.estado) + chipPago(p) + "</div>" +
+        '<div style="margin:-6px 0 14px;display:flex;gap:6px;flex-wrap:wrap">' + chipEstado(p.estado) + chipPago(p) + (p.origen === "web" ? '<span class="tl-web">Pedido web</span>' : "") + "</div>" +
+        (p.origen === "web" && p.web_revisado === false
+          ? '<div class="tl-web-aviso"><strong>🛒 Pedido recibido desde la página web.</strong> Confírmalo con el cliente por WhatsApp, completa lo que falte (hora, abono) y márcalo como revisado.' +
+            '<button type="button" class="tl-btn tl-btn--oro tl-btn--sm tl-btn--full" data-acc="revisado" style="margin-top:10px">✓ Marcar como revisado</button></div>'
+          : "") +
         '<dl class="tl-desglose">' +
         fila("Producto", esc(p.producto)) +
         fila("Entrega", esc(fechaLarga(p.fecha_entrega)) + (p.hora_entrega ? " · " + esc(hora(p.hora_entrega)) : "")) +
@@ -643,6 +671,13 @@
         try {
           await conBoton(b, () => api.actualizar("pedidos", p.id, { pago: nuevo }));
           toast(nuevo === "pagado" ? "Pedido pagado" : "Pago pendiente");
+          m.cerrar(); alCambiar();
+        } catch (ex) { toast(errMsg(ex), true); }
+      }
+      if (b.dataset.acc === "revisado") {
+        try {
+          await conBoton(b, () => api.actualizar("pedidos", p.id, { web_revisado: true }));
+          toast("Pedido revisado");
           m.cerrar(); alCambiar();
         } catch (ex) { toast(errMsg(ex), true); }
       }
@@ -742,6 +777,7 @@
         abono: d.pago === "pagado" ? 0 : Math.max(0, Math.round(num(d.abono))),
         estado: d.estado, notas: d.notas,
       };
+      if (p && p.origen === "web") fila.web_revisado = true;
       if (fila.abono > fila.total && fila.total > 0) { err.textContent = "El abono no puede ser mayor que el total."; err.hidden = false; return; }
       try {
         await conBoton(f.querySelector("[type=submit]"), () => (p ? api.actualizar("pedidos", p.id, fila) : api.crear("pedidos", fila)));
@@ -777,6 +813,10 @@
     const gastosMes = gastos.reduce((s, g) => s + (g.monto || 0), 0);
     const resultado = ventasMes - gastosMes;
     const nombre = (S.perfil.nombre || "").split(" ")[0];
+    let nuevosWeb = [];
+    try { nuevosWeb = (await api.listar("pedidos", { filtros: [["origen", "eq", "web"], ["web_revisado", "eq", false]], orden: ["-creado"] })).filter((p) => p.origen === "web" && p.web_revisado === false); }
+    catch (e) { nuevosWeb = []; }
+    if (!vigente()) return;
     const bloque = (titulo, lista, vacio, conFecha) =>
       '<section class="tl-card"><h2>' + titulo + ' <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + lista.length + ")</span></h2>" +
       (lista.length ? '<ul class="tl-lista">' + lista.map((p) => itemPedido(p, conFecha)).join("") + "</ul>" : '<div class="tl-vacio">' + vacio + "</div>") +
@@ -794,6 +834,9 @@
       "</div>" +
       (deHoy.some((p) => p.entrega === "delivery" && abierto(p)) ? '<a class="tl-ruta-banner" href="#/ruta"><span>🚚 Hoy hay <strong>' + deHoy.filter((p) => p.entrega === "delivery" && abierto(p)).length + "</strong> despacho(s) por entregar</span><span>Ver la ruta del día →</span></a>" : "") +
       (atrasados.length ? '<div class="tl-error" style="margin-bottom:14px">Hay <strong>' + atrasados.length + "</strong> pedido(s) con fecha pasada que no están marcados como entregados.</div>" : "") +
+      (nuevosWeb.length ? '<section class="tl-card tl-card--web"><h2>🛒 Nuevos desde la página web <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + nuevosWeb.length + ")</span></h2>" +
+        '<p class="tl-ayuda-hoja" style="margin:0 0 10px">Ya están en la agenda. Ábrelos para confirmarlos y marcarlos como revisados.</p>' +
+        '<ul class="tl-lista">' + nuevosWeb.map((p) => itemPedido(p, true)).join("") + "</ul></section>" : "") +
       '<div class="tl-dos"><div>' +
       bloque("Hoy", deHoy, "No hay entregas para hoy.") +
       bloque("Mañana", deManana, "No hay entregas para mañana.") +
@@ -823,7 +866,7 @@
       if (!b) return;
       if (b.dataset.acc === "nuevo") formPedido(null, hIso, navegar);
       if (b.dataset.acc === "ver-pedido") {
-        const p = todos.find((x) => String(x.id) === b.dataset.id);
+        const p = todos.concat(nuevosWeb).find((x) => String(x.id) === b.dataset.id);
         if (p) verPedido(p, navegar);
       }
     };
@@ -2250,7 +2293,9 @@
       "</div><div>" +
       '<section class="tl-card" id="card-avisos"><h2>Avisos de entregas</h2>' +
       '<p class="tl-ayuda-hoja" style="margin:0 0 12px">Te avisamos antes de cada entrega pendiente. Cuándo, se elige en <a href="#/ajustes">Ajustes</a>.</p>' +
-      '<label class="tl-opcion"><input type="checkbox" id="av-correo"' + (p.aviso_correo === false ? "" : " checked") + '><span><strong>Por correo</strong><small>' + esc(S.user.email) + "</small></span></label>" +
+      ((S.ajustes && (S.ajustes.avisos_correos || []).length)
+        ? '<div class="tl-aviso"><strong>Por correo:</strong> llegan a ' + S.ajustes.avisos_correos.map(esc).join(", ") + '. ' + (esAdmin() ? 'Se cambia en <a href="#/ajustes">Ajustes</a>.' : "Lo define el administrador.") + "</div>"
+        : '<label class="tl-opcion"><input type="checkbox" id="av-correo"' + (p.aviso_correo === false ? "" : " checked") + '><span><strong>Por correo</strong><small>' + esc(S.user.email) + "</small></span></label>") +
       '<div id="av-push" class="tl-push"></div>' +
       '<button type="button" class="tl-btn tl-btn--sec tl-btn--full tl-btn--sm" data-acc="probar-aviso" style="margin-top:10px">Enviar un aviso de prueba</button>' +
       '<small id="av-resultado" class="tl-av-resultado" hidden></small></section>' +
@@ -2345,7 +2390,8 @@
     pintar();
     registrarSW();
 
-    main.querySelector("#av-correo").addEventListener("change", async (e) => {
+    const $avCorreo = main.querySelector("#av-correo");
+    if ($avCorreo) $avCorreo.addEventListener("change", async (e) => {
       const valor = e.target.checked;
       try {
         await api.actualizar("perfiles", S.perfil.id, { aviso_correo: valor });
@@ -2386,7 +2432,7 @@
         try {
           const r = await conBoton(b, () => api.funcion(FN_AVISOS, { accion: "probar" }));
           const partes = [];
-          if (r.correo === "ok") partes.push("✓ Correo enviado a " + S.user.email + " (revisa también Spam).");
+          if (r.correo === "ok") partes.push("✓ Correo enviado a " + ((r.para && r.para.length) ? r.para.join(", ") : S.user.email) + " (revisa también Spam).");
           else if (r.correo === "sin configurar") partes.push("✗ Correo: falta configurar el Gmail de la función (guía, paso 13).");
           else partes.push("✗ Correo: " + r.correo);
           if (r.push) partes.push("✓ Notificación enviada a " + r.push + (r.push === 1 ? " dispositivo." : " dispositivos."));
@@ -2602,10 +2648,15 @@
       '<div class="tl-aviso" style="margin-top:14px">Si emites boletas con IVA, recuerda que el precio sugerido no incluye impuestos.</div></section>' +
       "</div><div>" +
       '<section class="tl-card"><h2>Avisos de entregas</h2><form class="tl-form" id="f-avisos" novalidate>' +
-      '<p class="tl-ayuda-hoja" style="margin:0">Cuándo avisar antes de cada entrega pendiente. Llegan por correo y como notificación a los celulares donde cada persona las activó (en <a href="#/perfil">Mi perfil</a>).</p>' +
+      '<p class="tl-ayuda-hoja" style="margin:0">Cuándo avisar antes de cada entrega pendiente. También se avisa de cada pedido nuevo hecho en la página web. Llegan por correo y como notificación a los celulares donde cada persona las activó (en <a href="#/perfil">Mi perfil</a>).</p>' +
       '<div class="tl-chips tl-chips--envolver">' + OPCIONES_AVISO.map((o) =>
         '<label class="tl-chip tl-chip-check"><input type="checkbox" name="av" value="' + o[0] + '"' + (avisos.indexOf(o[0]) !== -1 ? " checked" : "") + "><span>" + o[1] + "</span></label>").join("") + "</div>" +
       "<small style=\"color:var(--suave)\">Si un pedido no tiene hora, se calcula como si fuera a las 10:00. No se avisa de pedidos entregados ni cancelados.</small>" +
+      '<div class="tl-campo"><span>Enviar los correos de aviso a</span><div class="tl-correos" id="av-correos"></div>' +
+      (esAdmin()
+        ? '<div class="tl-dir-fila"><input type="email" id="av-nuevo" inputmode="email" placeholder="correo@ejemplo.cl" autocomplete="off"><button type="button" class="tl-btn tl-btn--sec" data-acc="add-correo">Agregar</button></div>' +
+          "<small>Agrega uno o más correos. Si no agregas ninguno, cada persona del equipo los recibe en su propio correo.</small>"
+        : "<small>Los correos de aviso los elige el administrador.</small>") + "</div>" +
       '<button type="submit" class="tl-btn tl-btn--pri">Guardar avisos</button></form></section>' +
       '<section class="tl-card"><h2>Partida de la ruta del día</h2><form class="tl-form" id="f-partida" novalidate>' +
       '<label class="tl-campo"><span>Dirección de la pastelería</span><div class="tl-dir-fila"><input name="partida_direccion" placeholder="Calle 123, San Pedro de la Paz" autocomplete="off" value="' + esc(a.partida_direccion || "") + '">' +
@@ -2636,10 +2687,39 @@
     });
 
     const fa = document.getElementById("f-avisos");
+    // Lista de correos que reciben los avisos (solo el administrador la cambia).
+    let correos = (Array.isArray(a.avisos_correos) ? a.avisos_correos : []).slice();
+    const $correos = document.getElementById("av-correos");
+    const pintarCorreos = () => {
+      $correos.innerHTML = correos.length
+        ? correos.map((c, i) => '<span class="tl-correo">' + esc(c) + (esAdmin() ? '<button type="button" data-quitar="' + i + '" aria-label="Quitar ' + esc(c) + '">×</button>' : "") + "</span>").join("")
+        : '<span class="tl-correo tl-correo--vacio">Cada persona del equipo, en su propio correo</span>';
+    };
+    pintarCorreos();
+    const agregarCorreo = () => {
+      const $n = document.getElementById("av-nuevo");
+      const c = $n.value.trim().toLowerCase();
+      if (!c) return;
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c)) return toast("Ese correo no parece válido.", true);
+      if (correos.indexOf(c) === -1) correos.push(c);
+      $n.value = ""; pintarCorreos();
+      toast("Correo agregado: pulsa «Guardar avisos»");
+    };
+    fa.addEventListener("click", (e) => {
+      const q = e.target.closest("[data-quitar]");
+      if (q) { correos.splice(+q.dataset.quitar, 1); pintarCorreos(); return; }
+      if (e.target.closest("[data-acc=add-correo]")) agregarCorreo();
+    });
+    const $nuevo = document.getElementById("av-nuevo");
+    if ($nuevo) $nuevo.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); agregarCorreo(); } });
     fa.addEventListener("submit", (e) => {
       e.preventDefault();
+      const pendiente = $nuevo && $nuevo.value.trim();
+      if (pendiente) agregarCorreo();
       const elegidos = Array.prototype.map.call(fa.querySelectorAll("[name=av]:checked"), (x) => Number(x.value)).sort((x, y) => y - x);
-      guardarAjustes(fa.querySelector("[type=submit]"), { avisos_minutos: elegidos }, elegidos.length ? "Avisos guardados" : "Avisos desactivados");
+      const fila = { avisos_minutos: elegidos };
+      if (esAdmin()) fila.avisos_correos = correos.slice();
+      guardarAjustes(fa.querySelector("[type=submit]"), fila, elegidos.length ? "Avisos guardados" : "Avisos desactivados");
     });
 
     // Punto de partida con mapa (mismo buscador que los pedidos).

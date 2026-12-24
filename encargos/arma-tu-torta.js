@@ -229,7 +229,14 @@ const TORTA_RESPALDO = [
     ];
 
     // Nada parte elegido: el precio aparece solo cuando están todos los pasos.
-    const state = { tamano: null, bizcocho: null, relleno: null, cobertura: null, extras: new Set(), mensaje: "", fecha: "" };
+    const state = { tamano: null, bizcocho: null, relleno: null, cobertura: null, extras: new Set(), mensaje: "", fecha: "",
+      cliente: { nombre: "", telefono: "", entrega: "retiro", direccion: "" } };
+    // Datos de contacto: se recuerdan en este navegador (los comparte con la boleta de la portada).
+    const DATOS_CLIENTE = "gc_datos_cliente";
+    try { Object.assign(state.cliente, JSON.parse(localStorage.getItem(DATOS_CLIENTE) || "{}")); } catch (e) { /* datos dañados */ }
+    if (state.cliente.entrega !== "delivery") state.cliente.entrega = "retiro";
+    const contactoOk = () => state.cliente.nombre.trim().length >= 2 &&
+      (state.cliente.entrega !== "delivery" || state.cliente.direccion.trim().length >= 5);
     let step = 0;
 
     const round500 = (n) => Math.round(n / 500) * 500;
@@ -349,6 +356,27 @@ const TORTA_RESPALDO = [
               <input type="text" id="atMensaje" maxlength="${A.mensajeMax}" placeholder="Ej: ¡Feliz cumple, Sofi!" autocomplete="off">
               <small class="at-counter" id="atCounter">0/${A.mensajeMax}</small>
             </label>
+            <div class="at-contacto" id="atContacto">
+              <p class="at-contacto-titulo">Tus datos para agendar el pedido</p>
+              <div class="at-contacto-grid">
+                <label class="at-field">
+                  <span>Tu nombre <small class="at-required">(obligatorio)</small></span>
+                  <input type="text" id="atNombre" maxlength="80" autocomplete="name">
+                </label>
+                <label class="at-field">
+                  <span>Teléfono <small>(opcional)</small></span>
+                  <input type="tel" id="atTelefono" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="+56 9 …">
+                </label>
+              </div>
+              <div class="at-entrega" role="radiogroup" aria-label="Forma de entrega">
+                <label><input type="radio" name="atEntrega" value="retiro" checked> Retiro en tienda</label>
+                <label><input type="radio" name="atEntrega" value="delivery"> Despacho</label>
+              </div>
+              <label class="at-field" id="atDireccionCampo" hidden>
+                <span>Dirección de despacho <small class="at-required">(obligatorio)</small></span>
+                <input type="text" id="atDireccion" maxlength="200" autocomplete="street-address" placeholder="Calle, número, comuna">
+              </label>
+            </div>
           </div>`;
       }
       return `
@@ -521,7 +549,7 @@ const TORTA_RESPALDO = [
         totalEl.textContent = "Completa los pasos";
         noteEl.textContent = `Te mostramos el precio cuando completes: ${falta.join(", ")}.`;
       }
-      sendBtn.disabled = !done;
+      sendBtn.disabled = !done || !contactoOk();
       updateStepsUI();
     }
 
@@ -544,7 +572,12 @@ const TORTA_RESPALDO = [
       nextBtn.hidden = last;
       sendBtn.hidden = !last;
       nextBtn.disabled = !last && !stepDone(step);
-      stepHint.textContent = !last && !stepDone(step) ? "Elige una opción para continuar." : (last && !state.fecha ? "Elige la fecha de entrega para ver tu precio." : "");
+      stepHint.textContent = !last && !stepDone(step) ? "Elige una opción para continuar."
+        : last && !state.fecha ? "Elige la fecha de entrega para ver tu precio."
+        : last && !contactoOk() ? (state.cliente.entrega === "delivery" && state.cliente.nombre.trim().length >= 2
+            ? "Escribe la dirección de despacho para enviar tu pedido."
+            : "Escribe tu nombre para enviar tu pedido.")
+        : "";
     }
 
     function goTo(i) {
@@ -601,6 +634,54 @@ const TORTA_RESPALDO = [
       render();
     });
 
+    // ---------- Datos de contacto ----------
+    const nombreInput = $("#atNombre");
+    const telefonoInput = $("#atTelefono");
+    const direccionInput = $("#atDireccion");
+    const direccionCampo = $("#atDireccionCampo");
+    nombreInput.value = state.cliente.nombre || "";
+    telefonoInput.value = state.cliente.telefono || "";
+    direccionInput.value = state.cliente.direccion || "";
+    root.querySelector(`[name=atEntrega][value=${state.cliente.entrega}]`).checked = true;
+    direccionCampo.hidden = state.cliente.entrega !== "delivery";
+    const guardarCliente = () => {
+      try {
+        const previo = JSON.parse(localStorage.getItem(DATOS_CLIENTE) || "{}");
+        localStorage.setItem(DATOS_CLIENTE, JSON.stringify(Object.assign(previo, state.cliente)));
+      } catch (e) { /* modo privado */ }
+    };
+    $("#atContacto").addEventListener("input", (e) => {
+      e.stopPropagation();
+      const t = e.target;
+      if (t === nombreInput) state.cliente.nombre = t.value;
+      else if (t === telefonoInput) state.cliente.telefono = t.value;
+      else if (t === direccionInput) state.cliente.direccion = t.value;
+      render();
+    });
+    $("#atContacto").addEventListener("change", (e) => {
+      e.stopPropagation(); // que el selector de opciones no lo tome como un paso
+      if (e.target.name === "atEntrega") {
+        state.cliente.entrega = e.target.value;
+        direccionCampo.hidden = state.cliente.entrega !== "delivery";
+        render();
+      }
+      guardarCliente();
+    });
+
+    // Anota el pedido en la agenda del panel de GusCake (en segundo plano;
+    // si falla, el pedido igual llega por WhatsApp).
+    function registrarPedidoWeb(datos) {
+      if (!PANEL_CONTENIDO.url) return;
+      try {
+        fetch(`${PANEL_CONTENIDO.url}/rest/v1/rpc/registrar_pedido_web`, {
+          method: "POST",
+          keepalive: true,
+          headers: { apikey: PANEL_CONTENIDO.key, "Content-Type": "application/json" },
+          body: JSON.stringify({ datos }),
+        }).catch(() => {});
+      } catch (e) { /* sin conexión */ }
+    }
+
     const FECHA_AYUDA = "Pide con al menos 48 horas de anticipación. Entregamos de lunes a sábado.";
     fechaInput.addEventListener("change", () => {
       const v = fechaInput.value;
@@ -625,9 +706,15 @@ const TORTA_RESPALDO = [
     });
 
     sendBtn.addEventListener("click", () => {
-      if (!complete()) return;
+      if (!complete() || !contactoOk()) return;
+      guardarCliente();
       const { tamano, bizcocho, relleno, cobertura } = state;
       const msg = state.mensaje.trim();
+      const nombre = state.cliente.nombre.trim();
+      const telefono = state.cliente.telefono.trim();
+      const entrega = state.cliente.entrega;
+      const direccion = entrega === "delivery" ? state.cliente.direccion.trim() : "";
+      const extras = C.extras.filter(e => state.extras.has(e.id));
       const lineas = [
         "¡Hola GusCake! Armé mi torta en la página web 🎂",
         "",
@@ -636,11 +723,34 @@ const TORTA_RESPALDO = [
         `• Relleno: ${relleno.label}`,
         `• Cobertura: ${cobertura.label}`,
         `• Mensaje: ${msg ? `"${msg}"` : "sin mensaje"}`,
+        ...(extras.length ? [`• Extras: ${extras.map(e => e.label).join(", ")}`] : []),
         `• Fecha: ${fechaLarga(state.fecha)}`,
+        `• Entrega: ${entrega === "delivery" ? `despacho a ${direccion}` : "retiro en tienda"}`,
+        "",
+        `Nombre: ${nombre}`,
+        ...(telefono ? [`Teléfono: ${telefono}`] : []),
         "",
         `Precio estimado: ${money(total())}`,
         "¿Me confirman la disponibilidad?",
       ];
+      registrarPedidoWeb({
+        cliente: nombre,
+        telefono,
+        producto: `Torta armada en la web (${tamano.label})`,
+        detalle: [
+          `Tamaño: ${tamano.label}`,
+          `Bizcocho: ${bizcocho.label}`,
+          `Relleno: ${relleno.label}`,
+          `Cobertura: ${cobertura.label}`,
+          ...(extras.length ? [`Extras: ${extras.map(e => e.label).join(", ")}`] : []),
+          `Mensaje en la torta: ${msg ? `"${msg}"` : "sin mensaje"}`,
+        ].join("\n"),
+        fecha: state.fecha,
+        entrega,
+        direccion,
+        total: total(),
+        notas: "Precio estimado por la página; confirmar con el cliente.",
+      });
       track("arma_torta_enviar", { currency: "CLP", value: total(), tamano: tamano.label });
       window.open(`https://wa.me/${A.whatsapp}?text=${encodeURIComponent(lineas.join("\n"))}`, "_blank", "noopener");
     });

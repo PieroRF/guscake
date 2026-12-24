@@ -477,12 +477,25 @@
 </footer>
 
 <!-- CARRITO LATERAL -->
-<aside class="cart-panel" id="cartPanel">
+<aside class="cart-panel is-vacio" id="cartPanel">
   <div class="cart-panel-head">
     <h3>Tu boleta</h3>
     <button id="cartClose" aria-label="Cerrar carrito">✕</button>
   </div>
   <div class="cart-items" id="cartItems"></div>
+  <!-- Datos para agendar el pedido (también van en el mensaje de WhatsApp) -->
+  <form class="cart-datos" id="cartDatos" novalidate>
+    <p class="cart-datos-titulo">Tus datos para el pedido</p>
+    <label class="cart-campo"><span>Nombre *</span><input type="text" name="nombre" maxlength="80" autocomplete="name" required></label>
+    <label class="cart-campo"><span>Teléfono</span><input type="tel" name="telefono" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="+56 9 …"></label>
+    <label class="cart-campo"><span>Fecha de entrega *</span><input type="date" name="fecha" required></label>
+    <div class="cart-entrega" role="radiogroup" aria-label="Forma de entrega">
+      <label><input type="radio" name="entrega" value="retiro" checked> Retiro</label>
+      <label><input type="radio" name="entrega" value="delivery"> Despacho</label>
+    </div>
+    <label class="cart-campo cart-campo-dir" hidden><span>Dirección de despacho *</span><input type="text" name="direccion" maxlength="200" autocomplete="street-address" placeholder="Calle, número, comuna"></label>
+    <p class="cart-datos-error" id="cartDatosError" role="alert" hidden></p>
+  </form>
   <div class="cart-total">
     <span>Total</span>
     <span id="cartTotal">$0</span>

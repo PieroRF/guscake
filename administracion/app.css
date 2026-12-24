@@ -490,3 +490,17 @@ button.tl-item:hover{border-color:var(--oro);}
 @media (prefers-reduced-motion: reduce){
   *, *::before, *::after{animation:none !important; transition:none !important;}
 }
+
+/* ---------- Pedidos que llegan desde la página web ---------- */
+.tl-web{display:inline-block; font-size:0.7rem; font-weight:700; letter-spacing:0.02em; padding:2px 8px; border-radius:999px; background:var(--crema-2); color:var(--suave); border:1px solid var(--linea); vertical-align:middle; white-space:nowrap;}
+.tl-web--nuevo{background:#E8F3EC; color:#1F7A45; border-color:#BFE0CB;}
+.tl-web-aviso{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; background:#E8F3EC; border:1px solid #BFE0CB; color:#1F5B37; padding:11px 14px; border-radius:12px; font-size:0.88rem; margin-bottom:12px;}
+.tl-card--web{border-color:#BFE0CB; box-shadow:0 0 0 3px rgba(31,122,69,0.08);}
+.tl-card--web h2, .tl-card--web h3{color:#1F5B37;}
+
+/* ---------- Correos que reciben los avisos ---------- */
+.tl-correos{display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px;}
+.tl-correo{display:inline-flex; align-items:center; gap:4px; background:var(--crema-2); border:1px solid var(--linea); border-radius:999px; padding:4px 6px 4px 12px; font-size:0.85rem; color:var(--texto); max-width:100%; overflow-wrap:anywhere;}
+.tl-correo button{border:0; background:transparent; color:var(--suave); font-size:1.05rem; line-height:1; width:24px; height:24px; border-radius:50%; cursor:pointer;}
+.tl-correo button:hover{background:var(--linea); color:var(--rojo);}
+.tl-correo--vacio{padding-right:12px; color:var(--suave); font-style:italic;}
