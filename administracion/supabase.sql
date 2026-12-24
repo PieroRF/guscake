@@ -1,0 +1,215 @@
+-- =====================================================================
+-- ADMINISTRACIÓN GUSCAKE · Base de datos de la sección privada
+--
+-- Cómo usarlo: en Supabase → SQL Editor → New query → pega TODO este
+-- archivo → Run. Se puede volver a ejecutar sin perder datos.
+--
+-- Perfiles:
+--   admin      → todo, más la gestión de usuarios y los ajustes de cálculo.
+--   pastelero  → pedidos, gastos, insumos, recetas y cálculo de cobro.
+-- Una persona sin perfil activo no puede leer ni escribir nada.
+-- =====================================================================
+
+-- ---------- Perfiles (uno por usuario de Supabase Auth) ----------
+create table if not exists public.perfiles (
+  id         uuid primary key references auth.users(id) on delete cascade,
+  email      text,
+  nombre     text not null default '',
+  telefono   text not null default '',
+  rol        text not null default 'pastelero' check (rol in ('admin', 'pastelero')),
+  activo     boolean not null default false,
+  creado     timestamptz not null default now()
+);
+
+-- Al crear un usuario en Supabase se crea su perfil, INACTIVO hasta que
+-- el administrador lo active desde Administración.
+create or replace function public.crear_perfil()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.perfiles (id, email, nombre)
+  values (new.id, new.email, coalesce(new.raw_user_meta_data->>'nombre', split_part(new.email, '@', 1)))
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists al_crear_usuario on auth.users;
+create trigger al_crear_usuario after insert on auth.users
+  for each row execute function public.crear_perfil();
+
+-- Perfiles para usuarios que ya existían antes de ejecutar este archivo.
+insert into public.perfiles (id, email, nombre)
+select id, email, split_part(email, '@', 1) from auth.users
+on conflict (id) do nothing;
+
+-- ---------- Funciones de permiso ----------
+create or replace function public.es_activo()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from perfiles where id = auth.uid() and activo);
+$$;
+
+create or replace function public.es_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from perfiles where id = auth.uid() and activo and rol = 'admin');
+$$;
+
+-- Nadie puede cambiarse a sí mismo el rol ni activarse: solo un admin.
+create or replace function public.proteger_perfil()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- Desde el editor SQL de Supabase (sin usuario conectado) se permite todo:
+  -- así se nombra al primer administrador.
+  if auth.uid() is null then
+    return new;
+  end if;
+  if (new.rol is distinct from old.rol or new.activo is distinct from old.activo) and not public.es_admin() then
+    raise exception 'Solo un administrador puede cambiar el rol o el acceso.';
+  end if;
+  -- Un admin no puede quitarse a sí mismo el acceso (evita quedarse sin administradores).
+  if old.id = auth.uid() and (new.rol <> 'admin' or not new.activo) and old.rol = 'admin' then
+    raise exception 'No puedes quitarte a ti mismo el rol de administrador.';
+  end if;
+  new.email := old.email;
+  return new;
+end $$;
+
+drop trigger if exists antes_de_editar_perfil on public.perfiles;
+create trigger antes_de_editar_perfil before update on public.perfiles
+  for each row execute function public.proteger_perfil();
+
+-- ---------- Ajustes del cálculo de cobro (una sola fila) ----------
+create table if not exists public.ajustes (
+  id                 int primary key default 1 check (id = 1),
+  valor_hora         int     not null default 4000,   -- $ por hora de trabajo
+  gastos_fijos_pct   numeric not null default 10,     -- % sobre el costo (gas, luz, agua…)
+  margen_pct         numeric not null default 60,     -- % de ganancia sobre el costo
+  redondeo           int     not null default 500,    -- el precio sugerido se redondea a este múltiplo
+  actualizado        timestamptz not null default now()
+);
+insert into public.ajustes (id) values (1) on conflict (id) do nothing;
+
+-- ---------- Insumos (ingredientes y materiales) ----------
+create table if not exists public.insumos (
+  id               bigint generated always as identity primary key,
+  nombre           text    not null,
+  unidad           text    not null check (unidad in ('kg', 'g', 'l', 'ml', 'unidad')),
+  cantidad_compra  numeric not null check (cantidad_compra > 0),   -- p. ej. 1 (kg), 12 (unidades)
+  precio_compra    int     not null check (precio_compra >= 0),    -- lo que se pagó por esa cantidad
+  notas            text    not null default '',
+  actualizado      timestamptz not null default now(),
+  creado_por       uuid default auth.uid() references auth.users(id) on delete set null
+);
+
+-- ---------- Recetas / productos a cotizar ----------
+create table if not exists public.recetas (
+  id              bigint generated always as identity primary key,
+  nombre          text    not null,
+  rinde           int     not null default 1 check (rinde > 0),   -- porciones o unidades que salen
+  horas_trabajo   numeric not null default 0 check (horas_trabajo >= 0),
+  costo_extra     int     not null default 0 check (costo_extra >= 0),   -- caja, base, decoración…
+  margen_pct      numeric,                                          -- vacío = el de Ajustes
+  precio_venta    int,                                              -- precio actual en la web (opcional, para comparar)
+  notas           text    not null default '',
+  actualizado     timestamptz not null default now(),
+  creado_por      uuid default auth.uid() references auth.users(id) on delete set null
+);
+
+create table if not exists public.receta_insumos (
+  id         bigint generated always as identity primary key,
+  receta_id  bigint  not null references public.recetas(id) on delete cascade,
+  insumo_id  bigint  not null references public.insumos(id) on delete restrict,
+  cantidad   numeric not null check (cantidad > 0),
+  unidad     text    not null check (unidad in ('kg', 'g', 'l', 'ml', 'unidad'))
+);
+create index if not exists receta_insumos_receta on public.receta_insumos(receta_id);
+
+-- ---------- Pedidos (calendario) ----------
+create table if not exists public.pedidos (
+  id             bigint generated always as identity primary key,
+  cliente        text    not null,
+  telefono       text    not null default '',
+  producto       text    not null,
+  detalle        text    not null default '',
+  fecha_entrega  date    not null,
+  hora_entrega   time,
+  entrega        text    not null default 'retiro' check (entrega in ('retiro', 'delivery')),
+  direccion      text    not null default '',
+  total          int     not null default 0 check (total >= 0),
+  abono          int     not null default 0 check (abono >= 0),
+  estado         text    not null default 'pendiente'
+                 check (estado in ('pendiente', 'preparacion', 'listo', 'entregado', 'cancelado')),
+  notas          text    not null default '',
+  creado         timestamptz not null default now(),
+  creado_por     uuid default auth.uid() references auth.users(id) on delete set null
+);
+create index if not exists pedidos_fecha on public.pedidos(fecha_entrega);
+
+-- ---------- Gastos ----------
+create table if not exists public.gastos (
+  id           bigint generated always as identity primary key,
+  fecha        date not null default current_date,
+  categoria    text not null default 'Insumos',
+  descripcion  text not null default '',
+  monto        int  not null check (monto >= 0),
+  creado       timestamptz not null default now(),
+  creado_por   uuid default auth.uid() references auth.users(id) on delete set null
+);
+create index if not exists gastos_fecha on public.gastos(fecha);
+
+-- ---------- Seguridad: Row Level Security ----------
+alter table public.perfiles       enable row level security;
+alter table public.ajustes        enable row level security;
+alter table public.insumos        enable row level security;
+alter table public.recetas        enable row level security;
+alter table public.receta_insumos enable row level security;
+alter table public.pedidos        enable row level security;
+alter table public.gastos         enable row level security;
+
+-- Perfiles: cada uno ve y edita el suyo; el admin ve y edita todos.
+drop policy if exists perfiles_ver on public.perfiles;
+create policy perfiles_ver on public.perfiles for select to authenticated
+  using (id = auth.uid() or public.es_admin());
+drop policy if exists perfiles_editar on public.perfiles;
+create policy perfiles_editar on public.perfiles for update to authenticated
+  using (id = auth.uid() or public.es_admin())
+  with check (id = auth.uid() or public.es_admin());
+
+-- Ajustes: todos los activos los leen; solo el admin los cambia.
+drop policy if exists ajustes_ver on public.ajustes;
+create policy ajustes_ver on public.ajustes for select to authenticated using (public.es_activo());
+drop policy if exists ajustes_editar on public.ajustes;
+create policy ajustes_editar on public.ajustes for update to authenticated
+  using (public.es_admin()) with check (public.es_admin());
+
+-- Tablas de trabajo: cualquier usuario ACTIVO (admin o pastelero).
+do $$
+declare t text;
+begin
+  foreach t in array array['insumos', 'recetas', 'receta_insumos', 'pedidos', 'gastos'] loop
+    execute format('drop policy if exists %1$s_todo on public.%1$s', t);
+    execute format('create policy %1$s_todo on public.%1$s for all to authenticated
+                    using (public.es_activo()) with check (public.es_activo())', t);
+  end loop;
+end $$;
+
+-- Los visitantes sin sesión (anon) no tienen ningún acceso.
+revoke all on public.perfiles, public.ajustes, public.insumos, public.recetas,
+              public.receta_insumos, public.pedidos, public.gastos from anon;
+
+-- Usuarios con sesión: permisos de tabla (las políticas de arriba deciden qué filas).
+grant usage on schema public to authenticated;
+grant select, update on public.perfiles, public.ajustes to authenticated;
+grant select, insert, update, delete on public.insumos, public.recetas,
+              public.receta_insumos, public.pedidos, public.gastos to authenticated;
+revoke execute on function public.crear_perfil(), public.proteger_perfil() from anon, authenticated, public;
+grant execute on function public.es_activo(), public.es_admin() to authenticated;
+
+-- =====================================================================
+-- PRIMER ADMINISTRADOR
+-- Después de crear tu usuario en Authentication → Users, ejecuta esta
+-- línea (con tu correo) en una consulta nueva:
+--
+--   update public.perfiles set rol = 'admin', activo = true where email = 'TU_CORREO@ejemplo.com';
+--
+-- (El editor SQL de Supabase tiene permisos de administrador, por eso
+-- puede hacerlo aunque el panel no lo permita.)
+-- =====================================================================

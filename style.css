@@ -821,6 +821,15 @@ h2{
   transition:border-color 0.35s var(--ease), background 0.35s var(--ease);
 }
 .cart-btn:hover{border-color:var(--gold); background:rgba(217,169,79,0.1);}
+/* Acceso discreto al panel de Administración (candado tenue) */
+.admin-acceso{
+  display:inline-flex; align-items:center; justify-content:center;
+  width:30px; height:30px; border-radius:50%;
+  color:var(--cream); opacity:0.28;
+  transition:opacity 0.3s var(--ease), color 0.3s var(--ease);
+}
+.admin-acceso svg{width:15px; height:15px;}
+.admin-acceso:hover, .admin-acceso:focus-visible{opacity:0.9; color:var(--gold);}
 
 /* ---------- MENÚ MÓVIL (hamburguesa) ---------- */
 .nav-toggle{

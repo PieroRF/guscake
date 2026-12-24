@@ -1683,8 +1683,24 @@ function initVitrinaFilters() {
   });
 }
 
+// ---------- Acceso del equipo ----------
+// 5 toques seguidos (en menos de 3 s) sobre el texto «© Gus Cake» del pie
+// de página abren la sección privada. No cambia nada visible.
+function initAccesoEquipo() {
+  const el = document.querySelector(".footer-copy");
+  if (!el) return;
+  let toques = 0, primero = 0;
+  el.addEventListener("mousedown", (e) => { if (e.detail > 1) e.preventDefault(); }); // evita seleccionar el texto
+  el.addEventListener("click", () => {
+    const ahora = Date.now();
+    if (ahora - primero > 3000) { toques = 0; primero = ahora; }
+    if (++toques >= 5) { toques = 0; window.location.href = "/administracion/"; }
+  });
+}
+
 // ---------- Init ----------
 document.getElementById("year").textContent = new Date().getFullYear();
+initAccesoEquipo();
 initPageTransitions();
 renderCart();
 renderTestimonios();
