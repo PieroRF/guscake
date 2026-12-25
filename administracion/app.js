@@ -190,6 +190,13 @@
           .subscribe();
         return { salir: () => sb.removeChannel(ch) };
       },
+      // Cualquier cambio (agregar, editar, borrar) en estas tablas, hecho por cualquier persona.
+      escucharCambios(tablas, alCambiar) {
+        let ch = sb.channel("cambios-panel");
+        tablas.forEach((t) => { ch = ch.on("postgres_changes", { event: "*", schema: "public", table: t }, () => alCambiar(t)); });
+        ch.subscribe();
+        return { salir: () => sb.removeChannel(ch) };
+      },
       // Pedidos que llegan desde la página web, al instante.
       escucharPedidos(alNuevo) {
         const ch = sb.channel("pedidos-web")
@@ -273,6 +280,7 @@
       document.removeEventListener("keydown", tecla);
       if (!$modalRoot.children.length) document.body.style.overflow = "";
       if (previo && previo.focus) previo.focus();
+      if (!$modalRoot.children.length && refrescoPendiente) setTimeout(refrescar, 150);
     };
     const tecla = (e) => { if (e.key === "Escape" && fondo === $modalRoot.lastElementChild) cerrar(); };
     fondo.addEventListener("click", (e) => {
@@ -463,8 +471,19 @@
         "</nav></div>" +
         '<div class="tl-sub"></div>';
       document.title = sub[1] + " · " + g.titulo + " · Administración GusCake";
+      if (clave === "web") leerSecciones().then(() => { if (vigente()) marcarSubtabs(); });
       await sub[2](main.querySelector(".tl-sub"), vigente);
     };
+  }
+  // Las pestañas de secciones apagadas en la página llevan una marca «apagada».
+  function marcarSubtabs() {
+    document.querySelectorAll('.tl-subtabs a[href^="#/web/"]').forEach((a) => {
+      const k = a.getAttribute("href").split("/")[2];
+      if (!SECCION_INFO[k]) return;
+      const off = SEC_WEB[k] === false;
+      a.classList.toggle("is-off", off);
+      a.title = off ? "Sección apagada en guscake.cl" : "";
+    });
   }
   // Direcciones antiguas que ahora viven dentro de un grupo.
   const ALIAS = { pedidos: "inicio", inventario: "web/productos", usuarios: "control/usuarios" };
@@ -506,6 +525,7 @@
     entrarPresencia();
     escucharPedidosWeb();
     escucharEquipo();
+    escucharCambios();
   }
 
   /* ------------------------------------------------------------------
@@ -556,7 +576,7 @@
      Actividad del equipo: cada cambio queda anotado y el administrador
      lo ve al instante en una ventana flotante (3 segundos).
      ------------------------------------------------------------------ */
-  const HOJAS_NOMBRE = { avisos: "Avisos", arma_torta: "Arma tu torta", banqueteria: "Banquetería" };
+  const HOJAS_NOMBRE = { avisos: "Avisos", arma_torta: "Arma tu torta", banqueteria: "Banquetería", secciones: "secciones encendidas", vitrina: "orden de la vitrina" };
   const ACT_TABLAS = {
     pedidos: ["agregó un pedido", "modificó un pedido", "eliminó un pedido"],
     insumos: ["agregó un producto a insumos", "modificó un insumo", "eliminó un insumo"],
@@ -601,6 +621,7 @@
   function envolverActividad(base) {
     const a = Object.assign({}, base);
     const anotar = (texto) => {
+      ultimaEscritura = Date.now();
       if (!texto || !base.anotar || !S.user) return;
       const nombre = String((S.perfil && S.perfil.nombre) || S.user.email || "").slice(0, 80);
       Promise.resolve().then(() => base.anotar(nombre, texto)).catch(() => { /* sin tabla aún: no molesta */ });
@@ -614,6 +635,50 @@
     if (base.cambiarClave) a.cambiarClave = async (clave) => { const r = await base.cambiarClave(clave); anotar("cambió su contraseña"); return r; };
     return a;
   }
+
+  /* ------------------------------------------------------------------
+     Datos al día: cuando alguien del equipo agrega o cambia algo (en este
+     u otro equipo), la pantalla abierta se vuelve a cargar sola.
+     ------------------------------------------------------------------ */
+  const TABLAS_DE = {
+    inicio: ["pedidos", "gastos"], ruta: ["pedidos"], gastos: ["gastos"],
+    cobro: ["insumos", "recetas", "receta_insumos", "ajustes", "productos"],
+    web: ["productos", "categorias", "categorias_ocultas", "contenido"],
+    ajustes: ["ajustes"],
+  };
+  let ultimaEscritura = 0, refrescoPendiente = false, timerRefresco = null, canalCambios = null, ocultoDesde = 0;
+  function pedirRefresco(tabla) {
+    const tablas = TABLAS_DE[rutaActual()] || [];
+    if (tabla && tablas.indexOf(tabla) === -1) return;
+    clearTimeout(timerRefresco);
+    timerRefresco = setTimeout(refrescar, 700);
+  }
+  function refrescar() {
+    refrescoPendiente = false;
+    if (!S.perfil || modoClave || document.hidden) { refrescoPendiente = true; return; }
+    // No se interrumpe a quien está escribiendo o tiene una ventana abierta: se espera.
+    const foco = document.activeElement;
+    const escribiendo = foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName) && foco.type !== "checkbox" && foco.type !== "search" && foco.closest("#main");
+    if ($modalRoot.children.length) { refrescoPendiente = true; return; }
+    if (escribiendo) { clearTimeout(timerRefresco); timerRefresco = setTimeout(refrescar, 2000); return; }
+    navegar({ silencioso: true });
+  }
+  function escucharCambios() {
+    if (canalCambios || !api.escucharCambios) return;
+    const todas = Array.from(new Set([].concat.apply([], Object.keys(TABLAS_DE).map((k) => TABLAS_DE[k]))));
+    try {
+      canalCambios = api.escucharCambios(todas, (t) => {
+        // Lo que acaba de guardar esta misma pantalla ya se ve: no hace falta recargar.
+        if (Date.now() - ultimaEscritura < 2500) return;
+        pedirRefresco(t);
+      });
+    } catch (e) { canalCambios = null; }
+  }
+  // Al volver a la app (iPhone, otra pestaña), se trae lo último si pasó un rato.
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) { ocultoDesde = Date.now(); return; }
+    if (refrescoPendiente || (ocultoDesde && Date.now() - ocultoDesde > 20000)) pedirRefresco();
+  });
 
   S.eventos = [];
   let canalActividad = null;
@@ -736,8 +801,10 @@
 
   let navToken = 0;
   let alSalirVista = null; // limpieza de la vista anterior (p. ej. escuchar la presencia)
-  async function navegar() {
+  async function navegar(op) {
     if (!shellPintado || !S.perfil) return;
+    const silencioso = !!(op && op.silencioso);
+    const scrollPrevio = window.scrollY;
     let ruta = rutaActual();
     if (ALIAS[ruta]) {
       history.replaceState(null, "", location.pathname + "#/" + ALIAS[ruta]);
@@ -756,9 +823,20 @@
     if (canal) { try { canal.actualizar(estadoPresencia()); } catch (e) { /* sin conexión */ } }
     if (alSalirVista) { alSalirVista(); alSalirVista = null; }
     const main = document.getElementById("main");
+    const token = ++navToken;
+    clearTimeout(timerRefresco); refrescoPendiente = false;
+    if (silencioso) {
+      // Sin «Cargando…»: lo anterior queda a la vista hasta que llegan los datos nuevos,
+      // y la página se mantiene en el mismo lugar.
+      main.style.minHeight = main.offsetHeight + "px";
+      try { await RUTAS[ruta].vista(main, () => token === navToken); }
+      catch (e) { /* si falla un refresco automático, se reintenta en el próximo cambio */ }
+      if (token === navToken) { window.scrollTo(0, scrollPrevio); main.style.minHeight = ""; }
+      return;
+    }
+    main.style.minHeight = "";
     main.onclick = main.oninput = main.onchange = null;
     main.innerHTML = '<div class="tl-cargando" style="min-height:40vh"><span class="tl-spinner"></span>Cargando…</div>';
-    const token = ++navToken;
     try {
       await RUTAS[ruta].vista(main, () => token === navToken);
     } catch (e) {
@@ -921,6 +999,7 @@
         '<div class="tl-fila"><label class="tl-campo"><span>Total ($)</span><input name="total" type="number" inputmode="numeric" min="0" step="1" value="' + (v.total || "") + '"></label>' +
         '<label class="tl-campo"><span>Estado de pago</span>' + sel("pago", PAGOS, v.pago || "pendiente") + "</label></div>" +
         '<label class="tl-campo" data-abono><span>Abono recibido ($, opcional)</span><input name="abono" type="number" inputmode="numeric" min="0" step="1" value="' + (v.abono || "") + '"></label>' +
+        '<p class="tl-saldo-vivo" data-saldo aria-live="polite"></p>' +
         '<label class="tl-campo"><span>Notas internas</span><textarea name="notas" placeholder="Solo las ve el equipo">' + esc(v.notas) + "</textarea></label>" +
         '<div class="tl-error" hidden></div>' +
         '<div class="tl-modal-acciones"><button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button><button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div>' +
@@ -942,9 +1021,20 @@
       if (!dir.hidden && !mapa) mapa = crearMapa(f.querySelector("#pd-mapa"), v.lat, v.lng, true, fijar);
       else if (!dir.hidden && mapa) mapa.refrescar();
     };
-    const verAbono = () => { abono.hidden = f.pago.value === "pagado"; };
+    const $saldo = f.querySelector("[data-saldo]");
+    // El saldo por cobrar se recalcula mientras se escribe el total o el abono.
+    const verSaldo = () => {
+      const t = Math.max(0, Math.round(num(f.total.value))), a = Math.max(0, Math.round(num(f.abono.value)));
+      if (f.pago.value === "pagado") $saldo.innerHTML = t ? "Pagado completo: <strong>" + plata(t) + "</strong>" : "";
+      else if (!t) $saldo.textContent = "";
+      else if (a > t) $saldo.innerHTML = '<span class="tl-neg">El abono supera el total en ' + plata(a - t) + "</span>";
+      else $saldo.innerHTML = (a ? "Abonado " + plata(a) + " · " : "") + "Saldo por cobrar: <strong>" + plata(t - a) + "</strong>";
+    };
+    const verAbono = () => { abono.hidden = f.pago.value === "pagado"; verSaldo(); };
     f.entrega.addEventListener("change", verDir);
     f.pago.addEventListener("change", verAbono);
+    f.total.addEventListener("input", verSaldo);
+    f.abono.addEventListener("input", verSaldo);
     verDir(); verAbono();
 
     // Geocodificación automática: al terminar de escribir la dirección (o con «Ubicar»).
@@ -1863,14 +1953,38 @@
   }
 
   async function vistaInventario(main, vigente) {
-    const [productos, ocultasFilas, nuevasFilas] = await Promise.all([
+    let vitrinaFilas;
+    const [productos, ocultasFilas, nuevasFilas, vitrinaLeida] = await Promise.all([
       api.listar("productos", { orden: ["orden", "id"] }),
       // null = falta ejecutar supabase.sql (tabla nueva): el resto sigue funcionando
       api.listar("categorias_ocultas").catch(() => null),
       api.listar("categorias", { orden: ["orden", "creado"] }).catch(() => null),
+      api.leerContenido ? api.leerContenido("vitrina").catch(() => null) : null,
     ]);
     if (!vigente()) return;
     cargarCategorias(nuevasFilas);
+    vitrinaFilas = vitrinaLeida;
+    // Orden de la vitrina: las categorías en el orden elegido y, dentro de cada una,
+    // los productos por precio (como siempre) o en el orden manual que se haya elegido.
+    const manual = new Set((vitrinaFilas || []).filter((f) => /^s[ií]$/i.test(f.manual || "")).map((f) => f.categoria));
+    function ordenCategorias() {
+      const base = Object.keys(CATEGORIAS_VITRINA);
+      const pos = new Map((vitrinaFilas || []).map((f, k) => [f.categoria, k]));
+      return base.slice().sort((a, b) => (pos.has(a) ? pos.get(a) : 1000 + base.indexOf(a)) - (pos.has(b) ? pos.get(b) : 1000 + base.indexOf(b)));
+    }
+    const precioMin = (p) => { const ps = (p.opciones || []).map((o) => num(o.price)).filter((n) => n > 0); return ps.length ? Math.min.apply(null, ps) : Infinity; };
+    function delaCategoria(cat, lista) {
+      const items = (lista || productos).filter((p) => p.categoria === cat);
+      return manual.has(cat)
+        ? items.sort((a, b) => (a.orden || 0) - (b.orden || 0) || a.id - b.id)
+        : items.sort((a, b) => precioMin(a) - precioMin(b) || (a.orden || 0) - (b.orden || 0));
+    }
+    async function guardarVitrina(cats) {
+      const filas = cats.map((c) => ({ categoria: c, manual: manual.has(c) ? "si" : "no" }));
+      try { await api.guardarContenido("vitrina", filas); }
+      catch (ex) { throw /check constraint|contenido_clave/i.test((ex && ex.message) || "") ? { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía)." } : ex; }
+      vitrinaFilas = filas;
+    }
     const conCategorias = ocultasFilas !== null;
     const conNuevas = nuevasFilas !== null;
     if (EI.cat !== "todas" && !CATEGORIAS_VITRINA[EI.cat]) EI.cat = "todas";
@@ -1884,8 +1998,10 @@
       const q = EI.buscar.toLowerCase();
       const lista = productos.filter((p) => (EI.cat === "todas" || p.categoria === EI.cat) && (!q || p.nombre.toLowerCase().includes(q)));
       // Las categorías nuevas se muestran aunque estén vacías (para agregarles productos).
-      const grupos = Object.keys(CATEGORIAS_VITRINA).map((c) => ({ c, items: lista.filter((p) => p.categoria === c) }))
+      const cats = ordenCategorias();
+      const grupos = cats.map((c) => ({ c, items: delaCategoria(c, lista) }))
         .filter((g) => g.items.length || (CAT_NUEVAS.indexOf(g.c) > -1 && !q && (EI.cat === "todas" || EI.cat === g.c)));
+      const puedeMover = !q;   // con una búsqueda activa no se mueve (la lista está incompleta)
       main.innerHTML =
         '<div class="tl-head"><div><h1>Productos de la vitrina</h1><p>Lo que cambies aquí se ve en guscake.cl al recargar la página.</p></div>' +
         '<div class="tl-head-acc">' + (conNuevas ? '<button type="button" class="tl-btn tl-btn--sec" data-acc="nueva-cat">' + IC.mas + "Nueva categoría</button>" : "") +
@@ -1895,7 +2011,8 @@
         '<div class="tl-metrica"><span>Ocultos o apagados</span><strong>' + (productos.length - visibles) + "</strong></div>" +
         '<div class="tl-metrica"><span>Agotados</span><strong class="' + (agotados ? "tl-neg" : "") + '">' + agotados + "</strong></div>" +
         '<div class="tl-metrica"><span>Total</span><strong>' + productos.length + "</strong></div></div>" +
-        '<div class="tl-chips">' + [["todas", "Todas"]].concat(Object.keys(CATEGORIAS_VITRINA).map((c) => [c, CATEGORIAS_VITRINA[c]]))
+        '<p class="tl-ayuda-hoja tl-orden-ayuda">Usa las flechas <strong>↑ ↓</strong> para cambiar el orden de las categorías y de los productos en guscake.cl. Si no mueves nada, los productos se ordenan por precio.</p>' +
+        '<div class="tl-chips">' + [["todas", "Todas"]].concat(cats.map((c) => [c, CATEGORIAS_VITRINA[c]]))
           .map((x) => '<button type="button" class="tl-chip' + (EI.cat === x[0] ? " is-activo" : "") + '" data-cat="' + x[0] + '">' + esc(x[1]) + "</button>").join("") + "</div>" +
         '<div class="tl-form" style="margin-bottom:12px"><input type="search" id="inv-buscar" placeholder="Buscar producto…" value="' + esc(EI.buscar) + '" aria-label="Buscar producto"></div>' +
         (!productos.length && !CAT_NUEVAS.length
@@ -1904,19 +2021,30 @@
             ? grupos.map((g) => {
               const off = apagadas.has(g.c);
               const nueva = CAT_NUEVAS.indexOf(g.c) > -1;
+              const ci = cats.indexOf(g.c);
+              const esManual = manual.has(g.c);
               return '<div class="tl-cat' + (off ? " is-apagada" : "") + '">' +
               '<div class="tl-cat-cab"><h3 class="tl-grupo">' + esc(CATEGORIAS_VITRINA[g.c]) + ' <span>(' + g.items.length + ")</span>" +
               (nueva ? '<span class="tl-cat-nueva">Creada por el equipo</span>' : "") + "</h3>" +
               '<div class="tl-cat-acc">' +
+              (puedeMover && EI.cat === "todas" ? '<span class="tl-mover" role="group" aria-label="Mover la categoría ' + esc(CATEGORIAS_VITRINA[g.c]) + '">' +
+                '<button type="button" class="tl-mover-btn" data-acc="cat-subir" data-slug="' + esc(g.c) + '"' + (ci === 0 ? " disabled" : "") + ' aria-label="Subir categoría" title="Subir categoría">' + IC.arriba + '</button>' +
+                '<button type="button" class="tl-mover-btn" data-acc="cat-bajar" data-slug="' + esc(g.c) + '"' + (ci === cats.length - 1 ? " disabled" : "") + ' aria-label="Bajar categoría" title="Bajar categoría">' + IC.abajo + '</button></span>' : "") +
               (nueva && !g.items.length ? '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="borrar-cat" data-slug="' + esc(g.c) + '">' + IC.basura + "Eliminar</button>" : "") +
               (conCategorias
                 ? '<label class="tl-cat-switch" title="Encender o apagar toda la categoría en la página"><input type="checkbox" role="switch" data-cat-vis="' + esc(g.c) + '"' + (off ? "" : " checked") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (off ? "Categoría apagada" : "Categoría encendida") + "</span></label>"
                 : "") + "</div></div>" +
+              (g.items.length > 1 ? '<p class="tl-orden-modo">' + (esManual
+                ? 'Productos en el orden que elegiste. <button type="button" class="tl-enlace" data-acc="por-precio" data-slug="' + esc(g.c) + '">Volver a ordenar por precio</button>'
+                : "Productos ordenados por precio, de menor a mayor.") + "</p>" : "") +
               (off ? '<p class="tl-cat-aviso">Apagada: ninguno de estos productos se muestra en la página. Enciéndela para volver a mostrarlos.</p>' : "") +
               (!g.items.length ? '<div class="tl-cat-vacia"><span>Esta categoría aún no tiene productos. No se muestra en la página hasta que tenga al menos uno.</span>' +
                 '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="nuevo" data-en="' + esc(g.c) + '">' + IC.mas + "Agregar producto</button></div>" : "") +
-              '<ul class="tl-lista">' + g.items.map((p) => {
+              '<ul class="tl-lista">' + g.items.map((p, pi) => {
                 const foto = fotoProducto(p);
+                const mover = puedeMover && g.items.length > 1 ? '<span class="tl-mover" role="group" aria-label="Mover ' + esc(p.nombre) + '">' +
+                  '<button type="button" class="tl-mover-btn" data-acc="prod-subir"' + (pi === 0 ? " disabled" : "") + ' aria-label="Subir ' + esc(p.nombre) + '" title="Subir">' + IC.arriba + '</button>' +
+                  '<button type="button" class="tl-mover-btn" data-acc="prod-bajar"' + (pi === g.items.length - 1 ? " disabled" : "") + ' aria-label="Bajar ' + esc(p.nombre) + '" title="Bajar">' + IC.abajo + '</button></span>' : "";
                 const ago = estaAgotado(p);
                 return '<li class="tl-item tl-prod tl-prod--inv' + (p.visible ? "" : " is-oculto") + (ago ? " is-agotado" : "") + '" data-id="' + p.id + '">' +
                   '<button type="button" class="tl-prod-abrir" data-acc="editar" aria-label="Editar ' + esc(p.nombre) + '">' +
@@ -1925,7 +2053,7 @@
                   '<span class="tl-item-linea"><span class="tl-item-sub">' + esc(precioDesde(p)) + ((p.opciones || []).length > 1 ? " · " + p.opciones.length + " tamaños" : "") + "</span>" +
                   (p.etiqueta && !/^agotado$/i.test(p.etiqueta) ? '<span class="tl-etq">' + esc(p.etiqueta) + "</span>" : "") +
                   "</span></span></button>" +
-                  '<div class="tl-prod-ctrl">' +
+                  '<div class="tl-prod-ctrl">' + mover +
                   '<div class="tl-disp" role="radiogroup" aria-label="Disponibilidad de ' + esc(p.nombre) + '">' +
                   '<button type="button" role="radio" class="tl-disp-si" data-disp="si" aria-checked="' + !ago + '">Disponible</button>' +
                   '<button type="button" role="radio" class="tl-disp-no" data-disp="no" aria-checked="' + ago + '">Agotado</button></div>' +
@@ -1965,6 +2093,41 @@
       if (!b) return;
       if (b.dataset.acc === "nuevo") { if (b.dataset.en) EI.cat = b.dataset.en; return formProducto(null, productos, navegar); }
       if (b.dataset.acc === "nueva-cat") return formCategoria(navegar);
+      if (b.dataset.acc === "cat-subir" || b.dataset.acc === "cat-bajar") {
+        const cats = ordenCategorias();
+        const k = cats.indexOf(b.dataset.slug), j = k + (b.dataset.acc === "cat-subir" ? -1 : 1);
+        if (k < 0 || j < 0 || j >= cats.length) return;
+        cats[k] = cats[j]; cats[j] = b.dataset.slug;
+        b.disabled = true;
+        try { await guardarVitrina(cats); toast(CATEGORIAS_VITRINA[b.dataset.slug] + (j < k ? " sube" : " baja") + " en la vitrina"); }
+        catch (ex) { toast(errMsg(ex), true); }
+        return pintar();
+      }
+      if (b.dataset.acc === "por-precio") {
+        manual.delete(b.dataset.slug);
+        try { await guardarVitrina(ordenCategorias()); toast(CATEGORIAS_VITRINA[b.dataset.slug] + ": ordenados por precio"); }
+        catch (ex) { manual.add(b.dataset.slug); toast(errMsg(ex), true); }
+        return pintar();
+      }
+      if (b.dataset.acc === "prod-subir" || b.dataset.acc === "prod-bajar") {
+        const p = productos.find((x) => String(x.id) === b.closest("[data-id]").dataset.id);
+        if (!p) return;
+        const items = delaCategoria(p.categoria);
+        const k = items.indexOf(p), j = k + (b.dataset.acc === "prod-subir" ? -1 : 1);
+        if (j < 0 || j >= items.length) return;
+        items[k] = items[j]; items[j] = p;
+        b.closest(".tl-mover").querySelectorAll("button").forEach((x) => { x.disabled = true; });
+        const eraManual = manual.has(p.categoria);
+        try {
+          // Se renumera la categoría de 10 en 10 y solo se guardan los que cambian.
+          const cambios = items.map((x, n) => [x, (n + 1) * 10]).filter((c) => c[0].orden !== c[1]);
+          await Promise.all(cambios.map((c) => api.actualizar("productos", c[0].id, { orden: c[1] })));
+          cambios.forEach((c) => { c[0].orden = c[1]; });
+          if (!eraManual) { manual.add(p.categoria); await guardarVitrina(ordenCategorias()); }
+          toast("«" + p.nombre + "» " + (j < k ? "sube" : "baja") + " en " + CATEGORIAS_VITRINA[p.categoria]);
+        } catch (ex) { if (!eraManual) manual.delete(p.categoria); toast(errMsg(ex), true); }
+        return pintar();
+      }
       if (b.dataset.acc === "borrar-cat") {
         const slug = b.dataset.slug;
         const nom = CATEGORIAS_VITRINA[slug] || slug;
@@ -2020,7 +2183,7 @@
       titulo: "Nueva categoría",
       html:
         '<form class="tl-form" novalidate>' +
-        '<p class="tl-ayuda-hoja" style="margin:0">Aparece como una fila nueva en la vitrina de guscake.cl, después de las categorías de siempre, en cuanto tenga al menos un producto visible.</p>' +
+        '<p class="tl-ayuda-hoja" style="margin:0">Aparece como una fila nueva en la vitrina de guscake.cl, al final de las demás categorías, en cuanto tenga al menos un producto visible. Después puedes moverla con las flechas ↑ ↓.</p>' +
         '<div class="tl-fila tl-fila--cat"><label class="tl-campo"><span>Nombre *</span><input name="nombre" maxlength="40" placeholder="Ej.: Sin azúcar" required></label>' +
         '<label class="tl-campo tl-campo--emoji"><span>Emoji</span><input name="emoji" maxlength="8" placeholder="🍓" autocomplete="off"></label></div>' +
         '<div class="tl-cat-prev" aria-live="polite">Así se verá: <strong id="cat-prev">Nueva categoría</strong></div>' +
@@ -2209,21 +2372,95 @@
   const PASOS_TORTA = ["Tamaño", "Bizcocho", "Relleno", "Cobertura", "Extras"];
   const PASO_DE = { tamano: "Tamaño", tamanos: "Tamaño", bizcocho: "Bizcocho", bizcochos: "Bizcocho", relleno: "Relleno", rellenos: "Relleno", cobertura: "Cobertura", coberturas: "Cobertura", detalle: "Extras", detalles: "Extras", extra: "Extras", extras: "Extras", adicional: "Extras", adicionales: "Extras" };
   const esGaleria = (cat) => /^(galeria|fotos?)$/.test(sinTilde(cat));
+  // Avisos: tipo de cada fila (las filas antiguas, sin tipo, son ventanas).
+  const tipoAviso = (r) => (["navidad", "anonuevo", "promo"].indexOf(r && r.tipo) !== -1 ? r.tipo : "ventana");
+  const GRUPO_AVISO = { navidad: "Decoraciones de temporada", anonuevo: "Decoraciones de temporada", promo: "Promociones con descuento", ventana: "Ventanas al entrar" };
+  // Mientras no se guarden, la Navidad sigue sus fechas de siempre (1 de noviembre al 1 de enero).
+  function navidadPorFecha(hoy) {
+    const y = hoy.getMonth() === 0 ? hoy.getFullYear() - 1 : hoy.getFullYear();
+    return hoy >= new Date(y, 10, 1) && hoy <= new Date(y + 1, 0, 1, 23, 59, 59);
+  }
+  const HOJAS_CAMPOS_VENTANA = [
+    { k: "titulo", l: "Título", ph: "Ej.: 🎉 ¡Sorteo hoy!" },
+    { k: "texto", l: "Texto *", t: "area", req: true, ph: "Ej.: Gana una torta para 4 personas." },
+    { k: "detalle", l: "Detalle (letra más chica)", t: "area", ph: "Opcional" },
+    { k: "boton", l: "Texto del botón", ph: "Ej.: Ver catálogo", par: 1 },
+    { k: "enlace", l: "El botón lleva a", ph: "#vitrina o https://…", par: 1 },
+    { k: "desde", l: "Mostrar desde", t: "fecha", par: 1, ayuda: "Vacío = desde ya." },
+    { k: "hasta", l: "Mostrar hasta", t: "fecha", par: 1, ayuda: "Vacío = sin término." },
+    { k: "color", l: "Color", t: "sel", op: COLORES_AVISO, par: 1 },
+    { k: "redes", l: "Botones de Instagram y TikTok", t: "sel", op: [["no", "No"], ["si", "Sí (ideal para sorteos)"]], par: 1 },
+  ];
+  // Secciones de la página que se encienden o apagan (Página web → Avisos, Arma tu torta, Banquetería).
+  const SEC_WEB = {};   // clave → true/false (sin dato = encendida)
+  const SECCION_INFO = {
+    avisos: { nombre: "Avisos", off: "No se muestra ninguna ventana, promoción ni decoración en guscake.cl." , on: "Las ventanas, promociones y decoraciones encendidas se muestran en guscake.cl." },
+    arma_torta: { nombre: "Arma tu torta", off: "El configurador y sus enlaces no aparecen en la página de Encargos.", on: "El configurador aparece en la página de Encargos." },
+    banqueteria: { nombre: "Banquetería", off: "El menú no muestra Banquetería y su página avisa que está en pausa.", on: "La página de Banquetería y su cotizador están a la vista." },
+  };
+  async function leerSecciones() {
+    const filas = await api.leerContenido("secciones").catch(() => null);
+    Object.keys(SECCION_INFO).forEach((k) => { delete SEC_WEB[k]; });
+    (filas || []).forEach((f) => { if (f && SECCION_INFO[f.clave]) SEC_WEB[f.clave] = !/^no$/i.test(f.activo || ""); });
+    return filas;
+  }
+  async function guardarSeccion(clave, encendida) {
+    const nuevo = Object.assign({}, SEC_WEB, { [clave]: encendida });
+    const filas = Object.keys(SECCION_INFO).map((k) => ({ clave: k, activo: nuevo[k] === false ? "no" : "si" }));
+    try { await api.guardarContenido("secciones", filas); }
+    catch (ex) { throw /check constraint|contenido_clave/i.test((ex && ex.message) || "") ? { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía)." } : ex; }
+    SEC_WEB[clave] = encendida;
+  }
 
   // Descripción de cada pestaña: columnas, campos del formulario y cómo se resume cada fila.
   const HOJAS = {
     avisos: {
-      pestana: "Avisos", gid: "1980818935", nuevo: "Nuevo aviso",
-      ayuda: "La ventana que aparece al entrar a guscake.cl. Se muestra el primer aviso encendido y vigente de la lista, una vez por visita. Usa las flechas para cambiar el orden.",
-      columnas: ["activo", "titulo", "texto", "boton", "enlace", "desde", "hasta", "color", "redes", "detalle"],
-      sw: { k: "activo", si: "Encendido", no: "Apagado", etiqueta: "Aviso encendido", ayuda: "Apágalo para guardarlo sin mostrarlo." },
-      nuevaFila: () => ({ activo: "si", color: "dorado", redes: "no" }),
-      ico: (r) => ({ emoji: "📣", color: COLOR_AVISO_HEX[r.color] || COLOR_AVISO_HEX.dorado }),
-      titulo: (r) => r.titulo || r.texto || "(sin texto)",
+      pestana: "Avisos", gid: "1980818935", nuevo: "Nueva ventana",
+      ayuda: "Todo lo que se anuncia en guscake.cl: las decoraciones de temporada, las promociones con descuento y las ventanas que aparecen al entrar. Enciende o apaga cada uno con su interruptor.",
+      columnas: ["tipo", "activo", "titulo", "texto", "boton", "enlace", "desde", "hasta", "color", "redes", "detalle", "porcentaje", "categorias"],
+      sw: { k: "activo", si: "Encendido", no: "Apagado", etiqueta: "Encendido", ayuda: "Apágalo para guardarlo sin mostrarlo." },
+      grupo: {
+        k: "tipo",
+        de: (r) => GRUPO_AVISO[tipoAviso(r)],
+        lista: () => ["Decoraciones de temporada", "Promociones con descuento", "Ventanas al entrar"],
+        fijo: ["Decoraciones de temporada"],
+        agregar: { "Promociones con descuento": "Nueva promoción", "Ventanas al entrar": "Nueva ventana" },
+        vacio: { "Promociones con descuento": "Sin promociones. Crea una para poner precios rebajados en la vitrina por unos días.", "Ventanas al entrar": "Sin ventanas." },
+      },
+      // Las dos decoraciones siempre están en la lista (no se borran).
+      asegurar: (filas) => {
+        const out = filas.slice();
+        if (!out.some((r) => r.tipo === "navidad")) out.unshift({ tipo: "navidad", activo: navidadPorFecha(new Date()) ? "si" : "no" });
+        if (!out.some((r) => r.tipo === "anonuevo")) out.splice(out.findIndex((r) => r.tipo === "navidad") + 1, 0, { tipo: "anonuevo", activo: "no" });
+        return out;
+      },
+      fijo: (r) => tipoAviso(r) === "navidad" || tipoAviso(r) === "anonuevo",
+      nuevaFila: (g) => g === "Promociones con descuento"
+        ? { tipo: "promo", activo: "si", color: "rojo", porcentaje: "10", titulo: "Promoción especial" }
+        : { tipo: "ventana", activo: "si", color: "dorado", redes: "no" },
+      ico: (r) => {
+        const t = tipoAviso(r);
+        if (t === "navidad") return { emoji: "🎄", color: "#7A1426" };
+        if (t === "anonuevo") return { emoji: "🎆", color: "#121B3E" };
+        return { emoji: t === "promo" ? "🏷️" : "📣", color: COLOR_AVISO_HEX[r.color] || COLOR_AVISO_HEX.dorado };
+      },
+      titulo: (r) => {
+        const t = tipoAviso(r);
+        if (t === "navidad") return "Decoración de Navidad";
+        if (t === "anonuevo") return "Decoración de Año Nuevo";
+        if (t === "promo") return (r.porcentaje ? r.porcentaje + "% · " : "") + (r.titulo || "Promoción especial");
+        return r.titulo || r.texto || "(sin texto)";
+      },
       sub: (r) => {
-        const partes = [];
-        if (r.desde || r.hasta) partes.push((esIso(r.desde) ? "desde " + fechaCorta(r.desde) : "") + (esIso(r.hasta) ? " hasta " + fechaCorta(r.hasta) : ""));
-        else partes.push("Sin fechas");
+        const t = tipoAviso(r);
+        const fechas = (esIso(r.desde) || esIso(r.hasta)) ? ((esIso(r.desde) ? "desde " + fechaCorta(r.desde) : "") + (esIso(r.hasta) ? " hasta " + fechaCorta(r.hasta) : "")).trim() : "Sin fechas";
+        if (t === "navidad") return "Luces, letrero, nieve y Santa en toda la portada · " + fechas;
+        if (t === "anonuevo") return "Fuegos artificiales, confeti y letrero con el año · " + fechas;
+        if (t === "promo") {
+          const cats = String(r.categorias || "").split(",").filter(Boolean).map((k) => (CATEGORIAS_VITRINA[k] || k).replace(/\s*\p{Extended_Pictographic}+$/u, ""));
+          return (cats.length ? "En " + cats.join(", ") : "Falta elegir categorías") + " · " + fechas;
+        }
+        const partes = [fechas];
         const color = COLORES_AVISO.find((c) => c[0] === r.color);
         partes.push(color ? color[1] : "Dorado");
         if (r.titulo && r.texto) partes.unshift(r.texto.length > 60 ? r.texto.slice(0, 60) + "…" : r.texto);
@@ -2233,20 +2470,33 @@
         const h = hoyIso();
         if (esIso(r.hasta) && r.hasta < h) return ["Vencido", "agotado"];
         if (esIso(r.desde) && r.desde > h) return ["Programado", ""];
-        const vigente = (x) => esSi(x.activo) && (x.titulo || x.texto) && !(esIso(x.desde) && x.desde > h) && !(esIso(x.hasta) && x.hasta < h);
-        return vigente(r) && filas.findIndex(vigente) === i ? ["Se muestra ahora", ""] : null;
+        if (!esSi(r.activo)) return null;
+        if (SEC_WEB.avisos === false) return ["Sección apagada", "agotado"];
+        const t = tipoAviso(r);
+        const vigente = (x) => esSi(x.activo) && !(esIso(x.desde) && x.desde > h) && !(esIso(x.hasta) && x.hasta < h);
+        const delTipo = (tipos) => filas.findIndex((x) => tipos.indexOf(tipoAviso(x)) !== -1 && vigente(x) && (tipoAviso(x) !== "promo" || (num(x.porcentaje) > 0 && x.categorias)) && (tipoAviso(x) !== "ventana" || x.titulo || x.texto));
+        if (t === "navidad" || t === "anonuevo") return delTipo(["navidad", "anonuevo"]) === i ? ["Se muestra ahora", ""] : null;
+        if (t === "promo") return delTipo(["promo"]) === i ? ["Se muestra ahora", ""] : null;
+        if (delTipo(["promo"]) !== -1) return delTipo(["ventana"]) === i ? ["En pausa por la promoción", ""] : null;
+        return delTipo(["ventana"]) === i ? ["Se muestra ahora", ""] : null;
       },
-      campos: [
-        { k: "titulo", l: "Título", ph: "Ej.: 🎉 ¡Sorteo hoy!" },
-        { k: "texto", l: "Texto *", t: "area", req: true, ph: "Ej.: Gana una torta para 4 personas." },
-        { k: "detalle", l: "Detalle (letra más chica)", t: "area", ph: "Opcional" },
-        { k: "boton", l: "Texto del botón", ph: "Ej.: Ver catálogo", par: 1 },
-        { k: "enlace", l: "El botón lleva a", ph: "#vitrina o https://…", par: 1 },
-        { k: "desde", l: "Mostrar desde", t: "fecha", par: 1, ayuda: "Vacío = desde ya." },
-        { k: "hasta", l: "Mostrar hasta", t: "fecha", par: 1, ayuda: "Vacío = sin término." },
-        { k: "color", l: "Color", t: "sel", op: COLORES_AVISO, par: 1 },
-        { k: "redes", l: "Botones de Instagram y TikTok", t: "sel", op: [["no", "No"], ["si", "Sí (ideal para sorteos)"]], par: 1 },
-      ],
+      camposDe: (r) => {
+        const t = tipoAviso(r);
+        const fechas = [
+          { k: "desde", l: "Mostrar desde", t: "fecha", par: 1, ayuda: "Vacío = desde ya." },
+          { k: "hasta", l: "Mostrar hasta", t: "fecha", par: 1, ayuda: "Vacío = sin término." },
+        ];
+        if (t === "navidad" || t === "anonuevo") return [{ t: "info", texto: t === "navidad"
+          ? "Guirnalda de luces, gorro en el logo, letrero «¡Feliz Navidad!», nieve cayendo, Santa con su trineo y saludo en el pie de página. Se ve igual que siempre."
+          : "Guirnalda de estrellas, gorro de fiesta en el logo, letrero «¡Feliz Año Nuevo!» con el año, copas que brindan, fuegos artificiales y confeti dorado." }].concat(fechas, [{ t: "info", texto: "Se muestra una decoración a la vez: al encender una, la otra se apaga." }]);
+        if (t === "promo") return [
+          { k: "titulo", l: "Título", ph: "Ej.: Promoción especial", par: 1 },
+          { k: "porcentaje", l: "Descuento (%) *", t: "pct", req: true, par: 1 },
+          { k: "categorias", l: "Categorías con descuento *", t: "cats", req: true, ayuda: "Los demás productos, Arma tu torta, Banquetería y Cursos mantienen su precio." },
+          { k: "texto", l: "Texto (opcional)", t: "area", ph: "Vacío = «10% de descuento en productos de Navidad.»" },
+        ].concat(fechas, [{ k: "color", l: "Color de la ventana", t: "sel", op: COLORES_AVISO }]);
+        return HOJAS_CAMPOS_VENTANA;
+      },
     },
     arma_torta: {
       pestana: "Arma tu torta", gid: "1102899286", nuevo: "Nueva opción",
@@ -2332,10 +2582,17 @@
   async function vistaWeb(main, vigente) {
     const clave = EW.hoja;
     const hoja = HOJAS[clave];
-    let filas = await api.leerContenido(clave);
+    const [leidas] = await Promise.all([
+      api.leerContenido(clave),
+      SECCION_INFO[clave] ? leerSecciones() : null,
+      clave === "avisos" ? api.listar("categorias", { orden: ["orden", "creado"] }).then(cargarCategorias).catch(() => null) : null,
+    ]);
+    let filas = leidas;
     if (!vigente()) return;
     let existe = filas !== null;
     filas = (filas || []).map((r) => limpiarFila(hoja, r));
+    if (hoja.asegurar) filas = hoja.asegurar(filas).map((r) => limpiarFila(hoja, r));
+    marcarSubtabs();
 
     async function guardar(nuevas, msg) {
       await api.guardarContenido(clave, nuevas);
@@ -2368,6 +2625,17 @@
         '<label class="tl-switch tl-prod-vis"><input type="checkbox" data-k="sw"' + (visible ? " checked" : "") + "><span>" + (visible ? hoja.sw.si : hoja.sw.no) + "</span></label></li>";
     }
 
+    // Tarjeta para encender o apagar toda la sección en la página.
+    function htmlSeccion() {
+      const info = SECCION_INFO[clave];
+      if (!info) return "";
+      const on = SEC_WEB[clave] !== false;
+      return '<div class="tl-seccion-web' + (on ? "" : " is-off") + '">' +
+        '<span class="tl-seccion-web-ico" aria-hidden="true">' + (on ? "🟢" : "⏸️") + "</span>" +
+        '<div class="tl-seccion-web-txt"><strong>Sección «' + esc(info.nombre) + "» " + (on ? "encendida" : "apagada") + " en guscake.cl</strong><small>" + esc(on ? info.on : info.off) + "</small></div>" +
+        '<label class="tl-cat-switch tl-seccion-web-sw"><input type="checkbox" role="switch" data-seccion="' + clave + '"' + (on ? " checked" : "") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (on ? "Encendida" : "Apagada") + "</span></label></div>";
+    }
+
     function pintar() {
       let cuerpo;
       if (!filas.length) {
@@ -2383,15 +2651,17 @@
           lista.map((g) => {
             const items = filas.map((r, i) => [r, i]).filter((x) => grupoDe(x[0]) === g);
             return '<div class="tl-grupo-fila"><h3 class="tl-grupo">' + esc(g) + " <span>(" + items.length + ")</span></h3>" +
-              '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="nuevo" data-grupo="' + esc(g) + '">' + IC.mas + (g === "Galería" ? "Agregar foto" : "Agregar") + "</button></div>" +
-              (items.length ? '<ul class="tl-lista">' + items.map((x) => itemHtml(x[0], x[1])).join("") + "</ul>" : '<p class="tl-grupo-vacio">Sin opciones.</p>');
+              ((hoja.grupo.fijo || []).indexOf(g) !== -1 ? "" : '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="nuevo" data-grupo="' + esc(g) + '">' + IC.mas + esc((hoja.grupo.agregar || {})[g] || (g === "Galería" ? "Agregar foto" : "Agregar")) + "</button>") + "</div>" +
+              (items.length ? '<ul class="tl-lista">' + items.map((x) => itemHtml(x[0], x[1])).join("") + "</ul>" : '<p class="tl-grupo-vacio">' + esc((hoja.grupo.vacio || {})[g] || "Sin opciones.") + "</p>");
           }).join("");
       } else {
         cuerpo = '<ul class="tl-lista">' + filas.map((r, i) => itemHtml(r, i)).join("") + "</ul>";
       }
       main.innerHTML =
         '<div class="tl-head"><div><h1>' + esc(hoja.pestana) + "</h1><p>" + esc(hoja.ayuda) + "</p></div>" +
-        (filas.length || existe ? '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + esc(hoja.nuevo) + "</button>" : "") + "</div>" +
+        ((filas.length || existe) && !(hoja.grupo && hoja.grupo.agregar) ? '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + esc(hoja.nuevo) + "</button>" : "") + "</div>" +
+        htmlSeccion() +
+        (!existe && filas.length ? '<div class="tl-aviso" style="margin-bottom:12px">Las ventanas todavía se leen desde la planilla de Google. <button type="button" class="tl-enlace" data-acc="importar">Copiarlas aquí</button> para manejarlas desde el panel.</div>' : "") +
         cuerpo +
         (existe ? '<p class="tl-ayuda-hoja" style="margin-top:22px">Los cambios se ven en guscake.cl al recargar la página. <button type="button" class="tl-enlace" data-acc="importar">Volver a copiar desde la planilla</button></p>' : "");
     }
@@ -2406,8 +2676,10 @@
       try {
         if (a === "importar") {
           if (existe && !(await confirmar("Copiar desde la planilla", "Se reemplazará lo que hay en «" + hoja.pestana + "» por lo que tenga hoy la planilla de Google. Los cambios hechos en este panel se perderán.", "Reemplazar"))) return;
-          const nuevas = await conBoton(b, () => importarPlanilla(hoja));
+          let nuevas = await conBoton(b, () => importarPlanilla(hoja));
           if (!nuevas.length) return toast("La planilla no tiene filas en esa pestaña.", true);
+          // En Avisos, la planilla solo trae ventanas: las decoraciones y promociones se conservan.
+          if (clave === "avisos") nuevas = filas.filter((r) => tipoAviso(r) !== "ventana").concat(nuevas);
           await guardar(nuevas, nuevas.length + " filas copiadas desde la planilla");
         }
         if (a === "nuevo") formFilaWeb(hoja, filas, null, b.dataset.grupo || "", guardar);
@@ -2424,10 +2696,25 @@
       } catch (ex) { toast(errMsg(ex), true); }
     };
     main.onchange = async (e) => {
+      if (e.target.dataset.seccion) {
+        const on = e.target.checked;
+        e.target.disabled = true;
+        try {
+          await guardarSeccion(clave, on);
+          toast("«" + SECCION_INFO[clave].nombre + "» " + (on ? "encendida: se muestra en guscake.cl" : "apagada: no se muestra en guscake.cl"));
+        } catch (ex) { toast(errMsg(ex), true); }
+        marcarSubtabs();
+        return pintar();
+      }
       if (e.target.dataset.k !== "sw") return;
       const i = +e.target.closest("[data-i]").dataset.i;
       const nuevas = filas.slice();
       nuevas[i] = Object.assign({}, filas[i], { [hoja.sw.k]: e.target.checked ? "si" : "no" });
+      // Una decoración a la vez: al encender una, la otra se apaga.
+      const t = clave === "avisos" ? tipoAviso(nuevas[i]) : "";
+      if (e.target.checked && (t === "navidad" || t === "anonuevo")) {
+        nuevas.forEach((x, j) => { if (j !== i && (tipoAviso(x) === "navidad" || tipoAviso(x) === "anonuevo") && esSi(x.activo)) nuevas[j] = Object.assign({}, x, { activo: "no" }); });
+      }
       e.target.disabled = true;
       try { await guardar(nuevas, "«" + hoja.titulo(nuevas[i], i, nuevas) + "»: " + (e.target.checked ? hoja.sw.si : hoja.sw.no).toLowerCase()); }
       catch (ex) { e.target.checked = !e.target.checked; e.target.disabled = false; toast(errMsg(ex), true); }
@@ -2438,7 +2725,8 @@
     const previa = i != null ? filas[i] : null;
     const r = previa || limpiarFila(hoja, hoja.nuevaFila(grupoInicial));
     const esFoto = !!(hoja.esFoto && hoja.esFoto(r));
-    const campos = esFoto ? hoja.camposFoto : hoja.campos;
+    const campos = (esFoto ? hoja.camposFoto : hoja.camposDe ? hoja.camposDe(r) : hoja.campos);
+    const fijo = !!(hoja.fijo && hoja.fijo(r));
     let fotoNueva = null, quitarFoto = false, urlPrev = null;
 
     const campoHtml = (c) => {
@@ -2446,7 +2734,15 @@
       const cond = c.si ? ' data-si="' + c.si[0] + ":" + c.si[1].join("|") + '"' : c.no ? ' data-no="' + c.no[0] + ":" + c.no[1].join("|") + '"' : "";
       const ayuda = c.ayuda ? "<small>" + esc(c.ayuda) + "</small>" : "";
       let control;
+      if (c.t === "info") return '<p class="tl-ayuda-hoja tl-form-info">' + esc(c.texto) + "</p>";
       if (c.t === "area") control = '<textarea name="' + c.k + '" placeholder="' + esc(c.ph || "") + '">' + esc(v) + "</textarea>";
+      else if (c.t === "pct") control = '<input name="' + c.k + '" type="number" inputmode="numeric" min="1" max="90" step="1" placeholder="%" value="' + esc(v) + '">';
+      else if (c.t === "cats") {
+        const elegidas = String(v).split(",").filter(Boolean);
+        control = '<div class="tl-chips tl-chips--cats" data-cats="' + c.k + '">' + Object.keys(CATEGORIAS_VITRINA).map((k) =>
+          '<label class="tl-chip tl-chip-check"><input type="checkbox" value="' + esc(k) + '"' + (elegidas.indexOf(k) !== -1 ? " checked" : "") + "><span>" + esc(CATEGORIAS_VITRINA[k]) + "</span></label>").join("") + "</div>";
+        return '<div class="tl-campo"><span>' + esc(c.l) + "</span>" + control + ayuda + "</div>";
+      }
       else if (c.t === "num") control = '<input name="' + c.k + '" type="number" inputmode="numeric" min="0" step="1" placeholder="$" value="' + esc(v === "" ? "" : Math.round(num(v))) + '">';
       else if (c.t === "fecha") control = '<input name="' + c.k + '" type="date" value="' + esc(esIso(v) ? v : "") + '">';
       else if (c.t === "sel") {
@@ -2476,11 +2772,11 @@
     }
     const sw = hoja.sw;
     const m = abrirModal({
-      titulo: esFoto ? (previa ? "Foto de la galería" : "Agregar foto a la galería") : previa ? "Editar" : hoja.nuevo,
+      titulo: esFoto ? (previa ? "Foto de la galería" : "Agregar foto a la galería") : fijo ? hoja.titulo(r, i, filas) : previa ? "Editar" : (hoja.grupo && hoja.grupo.agregar && hoja.grupo.agregar[grupoInicial]) || hoja.nuevo,
       html: '<form class="tl-form" novalidate>' + html +
         '<label class="tl-opcion"><input type="checkbox" name="__sw"' + (esSi(r[sw.k]) ? " checked" : "") + "><span><strong>" + esc(sw.etiqueta) + "</strong><small>" + esc(sw.ayuda) + "</small></span></label>" +
         '<div class="tl-error" hidden></div>' +
-        '<div class="tl-modal-acciones">' + (previa ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
+        '<div class="tl-modal-acciones">' + (previa && !fijo ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
         '<button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div></form>',
     });
     const f = m.el.querySelector("form");
@@ -2539,6 +2835,8 @@
       err.hidden = true;
       const fila = Object.assign({}, r);
       campos.forEach((c) => {
+        if (c.t === "info") return;
+        if (c.t === "cats") { fila[c.k] = [...f.querySelectorAll('[data-cats="' + c.k + '"] input:checked')].map((x) => x.value).join(","); return; }
         const el = f.elements[c.k];
         const oculto = el && el.closest("[hidden]");
         if (c.t === "color") fila[c.k] = oculto || f.querySelector("[data-color-auto]").checked ? "" : el.value;
@@ -2550,6 +2848,10 @@
       if (falta) { err.textContent = "Completa «" + falta.l.replace(" *", "") + "»."; err.hidden = false; return; }
       if (esFoto && !fotoNueva && !fila.foto_drive) { err.textContent = "Sube una foto o pega un enlace de Drive."; err.hidden = false; return; }
       if (fila.desde && fila.hasta && fila.hasta < fila.desde) { err.textContent = "La fecha «hasta» es anterior a «desde»."; err.hidden = false; return; }
+      if (campos.some((c) => c.t === "pct") && !(num(fila.porcentaje) >= 1 && num(fila.porcentaje) <= 90)) { err.textContent = "El descuento debe ser entre 1% y 90%."; err.hidden = false; return; }
+      // Decoraciones: una a la vez.
+      const tDecor = hoja.fijo && hoja.fijo(fila) ? fila.tipo : "";
+      if (tDecor && fila[sw.k] === "si") filas = filas.map((x, j) => (j !== i && hoja.fijo(x) && esSi(x[sw.k]) ? Object.assign({}, x, { [sw.k]: "no" }) : x));
       try {
         await conBoton(f.querySelector("[type=submit]"), async () => {
           if (fotoNueva) fila.foto_drive = await api.subirFoto(fotoNueva, "galeria-" + Date.now().toString(36) + ".jpg");
@@ -2832,21 +3134,75 @@
   const EG = { y: new Date().getFullYear(), m: new Date().getMonth() };
 
   async function vistaGastos(main, vigente) {
-    const gastos = await api.listar("gastos", { filtros: [["fecha", "gte", primerDia(EG.y, EG.m)], ["fecha", "lte", ultimoDia(EG.y, EG.m)]], orden: ["-fecha", "-creado"] });
+    // Mes elegido + los 5 anteriores, en una sola consulta (para el gráfico de 6 meses).
+    const desde6 = new Date(EG.y, EG.m - 5, 1);
+    const todos = await api.listar("gastos", { filtros: [["fecha", "gte", primerDia(desde6.getFullYear(), desde6.getMonth())], ["fecha", "lte", ultimoDia(EG.y, EG.m)]], orden: ["-fecha", "-creado"] });
     if (!vigente()) return;
+    const mesDe = (g) => { const d = desdeIso(g.fecha); return d.getFullYear() * 12 + d.getMonth(); };
+    const clave = EG.y * 12 + EG.m;
+    const gastos = todos.filter((g) => mesDe(g) === clave);
     const total = gastos.reduce((s, g) => s + (g.monto || 0), 0);
+    // Totales de los últimos 6 meses (el último es el elegido).
+    const meses = Array.from({ length: 6 }, (_, k) => {
+      const d = new Date(EG.y, EG.m - 5 + k, 1);
+      const c = d.getFullYear() * 12 + d.getMonth();
+      return { y: d.getFullYear(), m: d.getMonth(), total: todos.filter((g) => mesDe(g) === c).reduce((s, g) => s + (g.monto || 0), 0) };
+    });
+    const anterior = meses[4].total;
+    const conDatos = meses.slice(0, 5).filter((x) => x.total > 0);
+    const promedio = conDatos.length ? Math.round(conDatos.reduce((s, x) => s + x.total, 0) / conDatos.length) : 0;
     const porCat = {};
     gastos.forEach((g) => { porCat[g.categoria] = (porCat[g.categoria] || 0) + (g.monto || 0); });
     const cats = Object.keys(porCat).sort((a, b) => porCat[b] - porCat[a]);
     const max = cats.length ? porCat[cats[0]] : 0;
+    const mesCorto = (x) => new Date(x.y, x.m, 1).toLocaleDateString("es-CL", { month: "short" }).replace(".", "");
+
+    // Comparación con el mes anterior: flecha + texto (nunca solo el color).
+    let comparacion = "";
+    if (total > 0 && anterior > 0) {
+      const dif = Math.round(((total - anterior) / anterior) * 100);
+      comparacion = dif === 0 ? '<span class="tl-gx-delta">Igual que ' + esc(mesNombre(meses[4].y, meses[4].m).split(" ")[0]) + "</span>"
+        : '<span class="tl-gx-delta tl-gx-delta--' + (dif > 0 ? "sube" : "baja") + '">' + (dif > 0 ? "▲ " : "▼ ") + Math.abs(dif) + "% " + (dif > 0 ? "más" : "menos") + " que " + esc(mesNombre(meses[4].y, meses[4].m).split(" ")[0]) + "</span>";
+    } else if (total > 0) comparacion = '<span class="tl-gx-delta">Sin gastos el mes anterior</span>';
+
+    // Columnas de 6 meses: el mes elegido en dorado, los demás atenuados.
+    const maxMes = Math.max(1, ...meses.map((x) => x.total));
+    const columnas = meses.map((x, k) => {
+      const alto = x.total > 0 ? Math.max(4, (x.total / maxMes) * 100) : 0;
+      const sel = k === 5;
+      const etiqueta = mesNombre(x.y, x.m) + ": " + plata(x.total);
+      return '<button type="button" class="tl-gx-col' + (sel ? " is-sel" : "") + '" data-acc="ir-mes" data-y="' + x.y + '" data-m="' + x.m + '" aria-label="' + esc(etiqueta) + '" data-tip="' + esc(etiqueta) + '">' +
+        '<span class="tl-gx-col-valor">' + (x.total > 0 ? esc(plataCorta(x.total)) : "") + "</span>" +
+        '<span class="tl-gx-col-pista"><i style="height:' + alto.toFixed(1) + '%"></i></span>' +
+        '<span class="tl-gx-col-mes">' + esc(mesCorto(x)) + "</span></button>";
+    }).join("");
+    const tablaMeses = '<table class="tl-sr"><caption>Gastos de los últimos 6 meses</caption><tr><th>Mes</th><th>Total</th></tr>' +
+      meses.map((x) => "<tr><td>" + esc(mesNombre(x.y, x.m)) + "</td><td>" + plata(x.total) + "</td></tr>").join("") + "</table>";
+
     main.innerHTML =
       '<div class="tl-head"><div><h1>Gastos</h1><p>Lo que sale de la caja, mes a mes.</p></div>' +
       '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo gasto</button></div>" +
-      '<div class="tl-card" style="margin-bottom:14px"><div class="tl-cal-head" style="margin:0">' +
-      '<button type="button" class="tl-icono-btn" data-acc="ant" aria-label="Mes anterior">' + IC.izq + "</button>" +
-      '<div style="text-align:center"><h2>' + esc(mesNombre(EG.y, EG.m)) + '</h2><strong class="tl-num" style="font-size:1.5rem">' + plata(total) + "</strong></div>" +
-      '<button type="button" class="tl-icono-btn" data-acc="sig" aria-label="Mes siguiente">' + IC.der + "</button></div></div>" +
-      '<div class="tl-dos"><section class="tl-card"><h2>Movimientos <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + gastos.length + ")</span></h2>" +
+      '<section class="tl-card tl-gx-resumen">' +
+      '<div class="tl-gx-mes"><button type="button" class="tl-icono-btn" data-acc="ant" aria-label="Mes anterior">' + IC.izq + "</button>" +
+      '<div class="tl-gx-total"><span>' + esc(mesNombre(EG.y, EG.m)) + '</span><strong class="tl-num" id="gx-total">' + plata(total) + "</strong>" + comparacion + "</div>" +
+      '<button type="button" class="tl-icono-btn" data-acc="sig" aria-label="Mes siguiente">' + IC.der + "</button></div>" +
+      '<dl class="tl-gx-datos"><div><dt>Movimientos</dt><dd>' + gastos.length + "</dd></div>" +
+      "<div><dt>Categoría principal</dt><dd>" + (cats.length ? esc(cats[0]) : "—") + "</dd></div>" +
+      "<div><dt>Promedio 5 meses previos</dt><dd>" + (promedio ? plata(promedio) : "—") + "</dd></div></dl>" +
+      "</section>" +
+      '<div class="tl-dos tl-gx-dos">' +
+      '<section class="tl-card"><h2>Por categoría</h2>' +
+      (cats.length ? '<ul class="tl-gx-cats">' + cats.map((c) => {
+        const pct = total ? Math.round((porCat[c] / total) * 100) : 0;
+        return '<li data-tip="' + esc(c + ": " + plata(porCat[c]) + " (" + pct + "%)") + '"><div class="tl-gx-cat-txt"><span>' + esc(c) + "</span><strong>" + plata(porCat[c]) + "</strong><em>" + pct + "%</em></div>" +
+          '<span class="tl-gx-barra"><i style="width:' + Math.max(2, (porCat[c] / max) * 100).toFixed(1) + '%"></i></span></li>';
+      }).join("") + "</ul>"
+        : '<div class="tl-vacio">Sin gastos este mes.</div>') +
+      "</section>" +
+      '<section class="tl-card"><h2>Últimos 6 meses</h2><p class="tl-ayuda-hoja" style="margin:-4px 0 10px">Toca un mes para verlo.</p>' +
+      '<div class="tl-gx-cols" role="group" aria-label="Gastos de los últimos 6 meses">' + columnas + "</div>" + tablaMeses +
+      "</section></div>" +
+      '<section class="tl-card tl-bloque-sep"><h2>Movimientos <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + gastos.length + ")</span></h2>" +
       (gastos.length ? '<ul class="tl-lista">' + gastos.map((g) => {
         const d = desdeIso(g.fecha);
         return '<li><button type="button" class="tl-item" data-acc="ver" data-id="' + g.id + '">' +
@@ -2854,13 +3210,8 @@
           '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(g.descripcion || g.categoria) + '</span><span class="tl-item-sub">' + esc(g.categoria) + "</span></span>" +
           '<span class="tl-item-der"><strong>' + plata(g.monto) + "</strong></span></button></li>";
       }).join("") + "</ul>" : '<div class="tl-vacio">No hay gastos registrados este mes.</div>') +
-      "</section>" +
-      '<section class="tl-card"><h2>Por categoría</h2>' +
-      (cats.length ? '<div class="tl-barras">' + cats.map((c) =>
-        '<div class="tl-barra-fila"><div><span>' + esc(c) + '</span><strong class="tl-num">' + plata(porCat[c]) + "</strong></div>" +
-        '<i><b style="width:' + Math.max(3, (porCat[c] / max) * 100).toFixed(1) + '%"></b></i></div>').join("") + "</div>"
-        : '<div class="tl-vacio">Sin datos.</div>') +
-      "</section></div>";
+      "</section>";
+    activarTooltips(main);
     main.onclick = (e) => {
       const b = e.target.closest("[data-acc]");
       if (!b) return;
@@ -2870,10 +3221,46 @@
         EG.y = d.getFullYear(); EG.m = d.getMonth();
         return navegar();
       }
+      if (a === "ir-mes") { EG.y = +b.dataset.y; EG.m = +b.dataset.m; return navegar(); }
       const recargar = (fecha) => { if (fecha) { const d = desdeIso(fecha); EG.y = d.getFullYear(); EG.m = d.getMonth(); } navegar(); };
       if (a === "nuevo") return formGasto(null, recargar);
       if (a === "ver") { const g = gastos.find((x) => String(x.id) === b.dataset.id); if (g) formGasto(g, recargar); }
     };
+  }
+
+  // $1.250.000 → $1,3 M · $85.000 → $85 mil (etiquetas de las columnas)
+  function plataCorta(n) {
+    if (n >= 1e6) return "$" + dec(Math.round(n / 1e5) / 10) + " M";
+    if (n >= 1e4) return "$" + Math.round(n / 1e3) + " mil";
+    return plata(n);
+  }
+
+  // Tooltip para los gráficos: cualquier elemento con data-tip lo muestra al
+  // pasar el mouse, al tocarlo o al llegar con el teclado.
+  function activarTooltips(raiz) {
+    let tip = document.getElementById("tl-tip");
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.id = "tl-tip";
+      tip.className = "tl-tip";
+      tip.setAttribute("role", "tooltip");
+      document.body.appendChild(tip);
+    }
+    const mostrar = (el) => {
+      tip.textContent = el.dataset.tip;
+      tip.classList.add("is-visible");
+      const r = el.getBoundingClientRect();
+      const t = tip.getBoundingClientRect();
+      const x = Math.min(window.innerWidth - t.width - 8, Math.max(8, r.left + r.width / 2 - t.width / 2));
+      const y = r.top - t.height - 8 < 8 ? r.bottom + 8 : r.top - t.height - 8;
+      tip.style.left = x + "px"; tip.style.top = y + "px";
+    };
+    const ocultar = () => tip.classList.remove("is-visible");
+    raiz.addEventListener("pointerover", (e) => { const el = e.target.closest("[data-tip]"); if (el) mostrar(el); });
+    raiz.addEventListener("pointerout", (e) => { if (e.target.closest("[data-tip]")) ocultar(); });
+    raiz.addEventListener("focusin", (e) => { const el = e.target.closest("[data-tip]"); if (el) mostrar(el); });
+    raiz.addEventListener("focusout", ocultar);
+    window.addEventListener("scroll", ocultar, { passive: true, once: true });
   }
 
   function formGasto(g, alGuardar) {

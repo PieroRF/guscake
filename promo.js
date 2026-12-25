@@ -1,132 +1,123 @@
 // ==========================================================
-// PROMOCIÓN DEL DÍA
-// Descuento solo en las categorías de la vitrina indicadas en "categorias"
-// (hoy: Navidad), entre "inicio" y "fin" (hora de Chile). Fuera de ese rango
-// este archivo no hace nada y la página se ve normal. Los demás productos,
-// Cursos, Banquetería y Arma tu torta mantienen sus precios normales
-// (esas páginas no cargan este archivo).
+// PROMOCIÓN CON DESCUENTO (se maneja en Administración → Página web → Avisos)
+// Un aviso del tipo «Promoción con descuento» define el porcentaje, las
+// categorías de la vitrina con descuento y las fechas. Fuera de esas fechas,
+// apagado, o con la sección Avisos apagada, este archivo no hace nada y la
+// página se ve normal. Cursos, Banquetería y Arma tu torta no cargan este
+// archivo, así que siempre mantienen sus precios.
 //
-// Al entrar al sitio aparece una ventana flotante con el descuento y un
-// temporizador (una vez por visita). Al terminar el plazo, la página
-// abierta se recarga sola para volver a los precios normales.
+// Al entrar al sitio aparece una ventana con el descuento y un temporizador
+// (una vez por visita). Al terminar el plazo, la página abierta se recarga
+// sola para volver a los precios normales.
 //
-// Para una promoción futura: cambia porcentaje, categorias, nombre, inicio, fin y textos.
+// script.js espera a GC_PROMO.listo antes de calcular los precios.
 // ==========================================================
 (function () {
+  const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  const NOMBRES_CAT = { navidad: "Navidad", tortas: "Tortas", tartas: "Tartas", premium: "Dulce variedad", "peque-dulces": "Peque-Dulces" };
+  const esSi = (v) => /^s[ií]$/i.test(String(v || "").trim());
+  const fecha = (iso, finDelDia) => {
+    const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    return finDelDia ? new Date(+m[1], m[2] - 1, +m[3], 23, 59, 59) : new Date(+m[1], m[2] - 1, +m[3]);
+  };
+
+  // Mientras no llega la configuración, no hay promoción (precios normales).
   const PROMO = {
-    porcentaje: 10,
-    categorias: ["navidad"],               // otras: "tortas", "tartas", "premium" (Dulce variedad), "peque-dulces"
-    nombre: "productos de Navidad",        // cómo se nombran en la boleta y en WhatsApp
-    inicio: "2026-12-19T00:00:00-03:00",   // sábado 19 de diciembre de 2026, 00:00 (Chile)
-    fin:    "2026-12-21T00:00:00-03:00",   // lunes 21 de diciembre, 00:00 → vuelve a la normalidad
-    fechas: "19 y 20 de diciembre",
-    fechasCortas: "19 y 20/12",
+    activa: false,
+    porcentaje: 0,
+    categorias: [],
+    nombre: "",
+    fechas: "",
+    fechasCortas: "",
+    fin: 0,
+    precio: (n) => (PROMO.activa && n > 0 ? Math.round(n * (1 - PROMO.porcentaje / 100)) : n),
+    aplica: (categoria) => PROMO.activa && PROMO.categorias.includes(categoria),
   };
+  window.GC_PROMO = PROMO;
 
-  const ini = Date.parse(PROMO.inicio);
-  const fin = Date.parse(PROMO.fin);
-  const ahora = Date.now();
-  const activa = ahora >= ini && ahora < fin;
+  // La primera promoción encendida y vigente de la lista de avisos.
+  function elegir(filas) {
+    const ahora = new Date();
+    return (filas || []).find((r) => {
+      if (r.tipo !== "promo" || !esSi(r.activo)) return false;
+      const pct = Number(r.porcentaje);
+      if (!(pct > 0 && pct < 100) || !String(r.categorias || "").trim()) return false;
+      const desde = fecha(r.desde, false), hasta = fecha(r.hasta, true);
+      return !(desde && ahora < desde) && !(hasta && ahora > hasta);
+    }) || null;
+  }
 
-  // Lo usa script.js (vitrina, boleta y WhatsApp); el quiz toma esos mismos precios.
-  window.GC_PROMO = {
-    activa,
-    porcentaje: PROMO.porcentaje,
-    fechas: PROMO.fechas,
-    fechasCortas: PROMO.fechasCortas,
-    fin,
-    // Precio con descuento (redondeado al peso). Sin promoción, el mismo precio.
-    precio: (n) => (activa && n > 0 ? Math.round(n * (1 - PROMO.porcentaje / 100)) : n),
-    nombre: PROMO.nombre,
-    // ¿Esta categoría de la vitrina tiene descuento?
-    aplica: (categoria) => activa && PROMO.categorias.includes(categoria),
-  };
-  if (!activa) return;
+  PROMO.listo = (async () => {
+    const sitio = window.GC_SITIO;
+    if (!sitio) return PROMO;
+    const c = await sitio.contenido;
+    if (c.estado && c.estado.avisos === false) return PROMO;
+    const r = elegir(c.avisos);
+    if (!r) return PROMO;
+    const hasta = fecha(r.hasta, true);
+    const cats = String(r.categorias).split(",").map((s) => s.trim()).filter(Boolean);
+    const nombres = cats.map((k) => NOMBRES_CAT[k] || k.replace(/-/g, " ").replace(/^./, (x) => x.toUpperCase()));
+    Object.assign(PROMO, {
+      activa: true,
+      porcentaje: Math.round(Number(r.porcentaje)),
+      categorias: cats,
+      nombre: "productos de " + (nombres.length > 1 ? nombres.slice(0, -1).join(", ") + " y " + nombres[nombres.length - 1] : nombres[0]),
+      fechas: hasta ? "hasta el " + hasta.getDate() + " de " + MESES[hasta.getMonth()] : "por tiempo limitado",
+      fechasCortas: hasta ? "hasta el " + hasta.getDate() + "/" + (hasta.getMonth() + 1) : "por tiempo limitado",
+      fin: hasta ? hasta.getTime() + 1000 : 0,
+      titulo: r.titulo || "Promoción especial",
+      texto: r.texto || "",
+      color: r.color || "rojo",
+    });
+    iniciar();
+    return PROMO;
+  })().catch(() => PROMO);
 
-  document.documentElement.classList.add("promo-dia");
+  function iniciar() {
+    document.documentElement.classList.add("promo-dia");
+    // Al llegar la hora de término, recarga la página: vuelven los precios normales.
+    if (PROMO.fin) {
+      const falta = PROMO.fin - Date.now();
+      if (falta < 2147483647) setTimeout(() => location.reload(), falta + 1500);
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && Date.now() >= PROMO.fin) location.reload();
+      });
+    }
+    programar();
+  }
 
-  // Al llegar la hora de término, recarga la página: vuelven los precios normales.
-  if (fin - ahora < 2147483647) setTimeout(() => location.reload(), fin - ahora + 1500);
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && Date.now() >= fin) location.reload();
-  });
-
-  // ---------- Ventana flotante con temporizador ----------
-  const VISTO = "gc_popup_promo_dia";   // sessionStorage: una vez por visita
-  const yaVista = () => { try { return !!sessionStorage.getItem(VISTO); } catch (_) { return false; } };
-  const marcarVista = () => { try { sessionStorage.setItem(VISTO, "1"); } catch (_) { /* sin almacenamiento */ } };
+  // ---------- Ventana con el descuento y el temporizador ----------
+  const VISTO = "gc_popup_promo";   // sessionStorage: una vez por visita
+  const yaVista = () => { try { return sessionStorage.getItem(VISTO) === String(PROMO.porcentaje) + PROMO.categorias; } catch (_) { return false; } };
+  const marcarVista = () => { try { sessionStorage.setItem(VISTO, String(PROMO.porcentaje) + PROMO.categorias); } catch (_) { /* sin almacenamiento */ } };
 
   function mostrarVentana() {
-    if (document.getElementById("pdOverlay")) return;
-    // El botón lleva a la fila de la primera categoría con descuento.
+    if (!PROMO.activa || document.querySelector(".gca-overlay") || !window.GC_AVISO) return;
     const fila = "fila-" + PROMO.categorias[0];
     const destino = document.getElementById(fila) ? "#" + fila : "#vitrina";
-    const ov = document.createElement("div");
-    ov.id = "pdOverlay";
-    ov.className = "pd-overlay";
-    ov.innerHTML = `
-      <div class="pd-card" role="dialog" aria-modal="true" aria-labelledby="pdTitulo" aria-describedby="pdTexto">
-        <button type="button" class="pd-close" aria-label="Cerrar">✕</button>
-        <span class="pd-brillo" aria-hidden="true"></span>
-        <p class="pd-eyebrow">Promoción especial</p>
-        <div class="pd-sello" aria-hidden="true">
-          <span class="pd-sello-num">${PROMO.porcentaje}<small>%</small></span>
-          <span class="pd-sello-txt">dcto.</span>
-        </div>
-        <h2 class="pd-titulo" id="pdTitulo">${PROMO.fechas}</h2>
-        <p class="pd-texto" id="pdTexto">${PROMO.porcentaje}% de descuento en todos nuestros productos de Navidad.</p>
-        <p class="pd-label">La promoción termina en</p>
-        <div class="pd-reloj" role="timer" aria-live="off">
-          <span><b data-u="h">00</b><small>horas</small></span>
-          <span><b data-u="m">00</b><small>minutos</small></span>
-          <span><b data-u="s">00</b><small>segundos</small></span>
-        </div>
-        <a class="pd-cta" href="${destino}">Ver productos con descuento</a>
-        <p class="pd-legal">Válido solo para los productos de la sección Navidad, hasta el ${PROMO.fechas.split(" y ").pop()} a las 23:59 (hora de Chile).</p>
-      </div>`;
-    document.body.appendChild(ov);
-
-    const el = { h: ov.querySelector('[data-u="h"]'), m: ov.querySelector('[data-u="m"]'), s: ov.querySelector('[data-u="s"]') };
-    const dos = (n) => String(n).padStart(2, "0");
-    function tic() {
-      const t = Math.floor(Math.max(0, fin - Date.now()) / 1000);
-      el.h.textContent = dos(Math.floor(t / 3600));
-      el.m.textContent = dos(Math.floor((t % 3600) / 60));
-      el.s.textContent = dos(t % 60);
-    }
-    tic();
-    const reloj = setInterval(tic, 1000);
-
-    const antes = document.activeElement;
-    function cerrar() {
-      ov.classList.remove("is-open");
-      clearInterval(reloj);
-      document.removeEventListener("keydown", onKey);
-      setTimeout(() => ov.remove(), 320);
-      if (antes && antes.focus) antes.focus({ preventScroll: true });
-    }
-    function onKey(e) { if (e.key === "Escape") cerrar(); }
-    ov.addEventListener("click", (e) => {
-      if (e.target === ov || e.target.closest(".pd-close") || e.target.closest(".pd-cta")) cerrar();
+    const conReloj = PROMO.fin && PROMO.fin - Date.now() < 7 * 864e5;   // el reloj solo si quedan menos de 7 días
+    const ventana = window.GC_AVISO.abrir({
+      color: PROMO.color,
+      eyebrow: "Promoción especial",
+      titulo: PROMO.titulo,
+      porcentaje: PROMO.porcentaje,
+      texto: PROMO.texto || PROMO.porcentaje + "% de descuento en " + PROMO.nombre + ".",
+      reloj: conReloj ? PROMO.fin : 0,
+      boton: "Ver productos con descuento",
+      enlace: destino,
+      legal: "Válido solo para " + PROMO.nombre + ", " + PROMO.fechas + (PROMO.fin ? " a las 23:59" : "") + ".",
     });
-    document.addEventListener("keydown", onKey);
-    marcarVista();
-    requestAnimationFrame(() => requestAnimationFrame(() => ov.classList.add("is-open")));
-    ov.querySelector(".pd-close").focus({ preventScroll: true });
+    if (ventana) marcarVista();
   }
-  window.GC_PROMO.mostrarVentana = mostrarVentana;
+  PROMO.mostrarVentana = mostrarVentana;
 
-  // En la portada espera a que termine la animación del logo; en las demás
-  // páginas aparece un momento después de cargar.
+  // En la portada espera a que termine la animación del logo.
   function programar() {
     if (yaVista()) return;
-    const splash = document.getElementById("splash");
-    if (splash && !window.__splashDone) {
-      window.addEventListener("gc:splashdone", () => setTimeout(mostrarVentana, 600), { once: true });
-    } else {
-      setTimeout(mostrarVentana, 900);
-    }
+    const lanzar = () => setTimeout(mostrarVentana, 700);
+    if (document.getElementById("splash") && !window.__splashDone) window.addEventListener("gc:splashdone", lanzar, { once: true });
+    else if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", lanzar, { once: true });
+    else lanzar();
   }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", programar);
-  else programar();
 })();

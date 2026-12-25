@@ -1,15 +1,18 @@
 /* ==========================================================
-   DECORACIÓN NAVIDEÑA (temporal)
-   - Se activa sola entre las fechas de abajo; fuera de ellas no hace nada.
-   - Para quitarla antes: borra las dos líneas de navidad.css y navidad.js
-     en index.html (o cambia NAVIDAD_HASTA a una fecha pasada).
+   DECORACIÓN NAVIDEÑA
+   Se enciende y apaga desde Administración → Página web → Avisos
+   («Decoración de Navidad»). Este archivo solo la deja lista:
+   decoraciones.js decide cuándo llamar a GC_DECOR.navidad.iniciar()
+   y, si se apaga con la página abierta, a apagar().
    ========================================================== */
 (function () {
-  const NAVIDAD_DESDE = new Date(2026, 10, 1);          // 1 de noviembre 2026
-  const NAVIDAD_HASTA = new Date(2027, 0, 1, 23, 59, 59); // 1 de enero 2027, fin del día: desde el 2 de enero el sitio vuelve a la normalidad
-  const hoy = new Date();
-  if (hoy < NAVIDAD_DESDE || hoy > NAVIDAD_HASTA) return;
+  window.GC_DECOR = window.GC_DECOR || {};
+  let activa = null;   // función para apagarla, mientras está encendida
 
+  function iniciar() {
+  if (activa) return activa;
+  let vivo = true;
+  const limpiar = [];
   document.documentElement.classList.add("navidad");
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -148,19 +151,26 @@
     }
 
     dibujar();
-    if ("ResizeObserver" in window) new ResizeObserver(dibujar).observe(luces);
-    else window.addEventListener("resize", dibujar);
+    if ("ResizeObserver" in window) {
+      const ro = new ResizeObserver(dibujar);
+      ro.observe(luces);
+      limpiar.push(() => ro.disconnect());
+    } else {
+      window.addEventListener("resize", dibujar);
+      limpiar.push(() => window.removeEventListener("resize", dibujar));
+    }
 
     // Cambio de juego de luces (no se activa con animaciones reducidas)
     if (reduceMotion) return;
     const JUEGOS = ["juego-ola", "juego-alterna", "juego-titila"];
     let j = 0;
     luces.classList.add(JUEGOS[0]);
-    setInterval(() => {
+    const juego = setInterval(() => {
       luces.classList.remove(JUEGOS[j]);
       j = (j + 1) % JUEGOS.length;
       luces.classList.add(JUEGOS[j]);
     }, 7000);
+    limpiar.push(() => clearInterval(juego));
   }
 
   // ---------- Nieve cayendo (canvas, no bloquea clics) ----------
@@ -413,19 +423,28 @@
         }
       }
       ctx.globalAlpha = 1;
-      anim = requestAnimationFrame(frame);
+      if (vivo) anim = requestAnimationFrame(frame);
     }
     medir();
-    window.addEventListener("resize", medir);
-    window.addEventListener("pointermove", (e) => {
-      if (e.pointerType === "mouse") { raton.x = e.clientX; raton.y = e.clientY; }
-    }, { passive: true });
-    document.addEventListener("pointerleave", () => { raton.x = raton.y = -9999; });
-    document.addEventListener("visibilitychange", () => {
+    const mover = (e) => { if (e.pointerType === "mouse") { raton.x = e.clientX; raton.y = e.clientY; } };
+    const salirRaton = () => { raton.x = raton.y = -9999; };
+    const visible = () => {
+      if (!vivo) return;
       if (document.hidden) { cancelAnimationFrame(anim); anim = null; }
       else if (!anim) { last = 0; scrollPrev = window.scrollY; anim = requestAnimationFrame(frame); }
-    });
+    };
+    window.addEventListener("resize", medir);
+    window.addEventListener("pointermove", mover, { passive: true });
+    document.addEventListener("pointerleave", salirRaton);
+    document.addEventListener("visibilitychange", visible);
     anim = requestAnimationFrame(frame);
+    limpiar.push(() => {
+      cancelAnimationFrame(anim); anim = null;
+      window.removeEventListener("resize", medir);
+      window.removeEventListener("pointermove", mover);
+      document.removeEventListener("pointerleave", salirRaton);
+      document.removeEventListener("visibilitychange", visible);
+    });
   }
 
   // ---------- Pantalla de bienvenida (splash) en modo Navidad ----------
@@ -473,10 +492,35 @@
       splash.insertBefore(nieve, splash.firstChild);
     }
   }
-  // El splash ya está en la página cuando corre este archivo: se decora de
+  // El splash ya está en la página cuando se enciende: se decora de
   // inmediato, sin esperar al resto de los adornos.
   splashNavidad();
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-  else init();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init, { once: true });
+    limpiar.push(() => document.removeEventListener("DOMContentLoaded", init));
+  } else init();
+
+  // Apagar: quita todos los adornos y detiene las animaciones.
+  activa = function apagar() {
+    if (!vivo) return;
+    vivo = false;
+    limpiar.forEach((f) => { try { f(); } catch (_) { /* nada */ } });
+    document.documentElement.classList.remove("navidad");
+    const envoltorio = document.querySelector(".navidad-splash-logo");
+    if (envoltorio) {   // el logo del splash vuelve a su lugar
+      const logo = envoltorio.querySelector(".splash-logo");
+      if (logo) envoltorio.parentNode.insertBefore(logo, envoltorio);
+      envoltorio.remove();
+    }
+    document.querySelectorAll('[class^="navidad-"], [class*=" navidad-"]').forEach((el) => el.remove());
+    activa = null;
+  };
+  return activa;
+  }
+
+  window.GC_DECOR.navidad = {
+    iniciar,
+    apagar: () => { if (activa) activa(); },
+  };
 })();

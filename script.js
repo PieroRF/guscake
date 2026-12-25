@@ -350,6 +350,8 @@ function productsFromRecords(records) {
       img: nube || local,
       ...(nube && local && { imgRespaldo: local }),
       category,
+      // posición en el panel (solo productos del inventario): orden manual de la vitrina
+      ...(get(r, "orden") !== "" && { orden: Number(get(r, "orden")) }),
       ...(tag && { tag }),
       ...(/^agotado$/i.test(tag) && { tagVariant: "agotado" }),
       ...(/^nuevo$/i.test(tag) && { tagVariant: "nuevo" }),
@@ -392,6 +394,25 @@ async function registrarCategoriasNuevas(signal) {
     });
   } catch (_) { /* sin categorías nuevas */ }
 }
+// Orden de las categorías y productos que el equipo define en
+// Administración → Página web → Productos. Las categorías que no estén en
+// la lista quedan al final, en su orden de siempre. En las categorías
+// marcadas como «manual», los productos siguen el orden del panel; en las
+// demás, van de menor a mayor precio.
+const ORDEN_MANUAL = new Set();
+async function aplicarOrdenVitrina() {
+  const sitio = window.GC_SITIO ? await window.GC_SITIO.contenido : null;
+  const filas = sitio && sitio.vitrina;
+  if (!filas || !filas.length) return;
+  const pos = new Map();
+  filas.forEach((f, i) => {
+    if (!f.categoria) return;
+    pos.set(f.categoria, i);
+    if (/^s[ií]$/i.test(f.manual || "")) ORDEN_MANUAL.add(f.categoria);
+  });
+  const original = CATEGORY_ORDER.slice();
+  CATEGORY_ORDER.sort((a, b) => (pos.has(a) ? pos.get(a) : 1000 + original.indexOf(a)) - (pos.has(b) ? pos.get(b) : 1000 + original.indexOf(b)));
+}
 async function loadProductsFromInventario() {
   if (!INVENTARIO.url) return false;
   const controller = new AbortController();
@@ -403,11 +424,12 @@ async function loadProductsFromInventario() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const filas = await res.json();
     await registrarCategoriasNuevas(controller.signal);
-    const list = productsFromRecords(filas.map(p => {
+    await aplicarOrdenVitrina();
+    const list = productsFromRecords(filas.map((p, n) => {
       const rec = {
         id: p.slug, nombre: p.nombre, descripcion: p.descripcion, categoria: p.categoria,
         imagen: p.imagen, etiqueta: p.agotado ? "Agotado" : p.etiqueta, visible: p.visible ? "si" : "no",
-        hasta: p.hasta || "", foto_drive: p.foto,
+        hasta: p.hasta || "", foto_drive: p.foto, orden: String(n),
       };
       (Array.isArray(p.opciones) ? p.opciones : []).slice(0, OPTION_NUMBERS.length).forEach((o, i) => {
         rec[`opcion${i + 1}`] = o.label;
@@ -564,7 +586,9 @@ function renderGrid() {
     // Dentro de cada fila, los productos van de menor a mayor precio
     // (se usa el precio del tamaño que aparece elegido, sin contar la porción).
     const items = PRODUCTS.filter(p => p.category === cat)
-      .sort((a, b) => a.prices[defaultOption(a)].price - b.prices[defaultOption(b)].price);
+      .sort(ORDEN_MANUAL.has(cat) && PRODUCTS.every(p => p.orden != null)
+        ? (a, b) => a.orden - b.orden
+        : (a, b) => a.prices[defaultOption(a)].price - b.prices[defaultOption(b)].price);
     if (!items.length && OPTIONAL_CATEGORIES.includes(cat)) return;
     const section = document.createElement("div");
     section.className = "product-section product-section--" + cat;
@@ -1550,8 +1574,10 @@ function parseSheetDate(v, endOfDay) {
 // Primero lo que el pastelero edita en Administración → Página web → Avisos;
 // si esa sección aún no existe o no responde, la pestaña de la planilla.
 async function filasAnuncios() {
-  const panel = await leerContenidoPanel("avisos");
-  if (panel) return panel;
+  const sitio = window.GC_SITIO ? await window.GC_SITIO.contenido : null;
+  if (sitio && sitio.estado && sitio.estado.avisos === false) return [];   // sección Avisos apagada
+  const panel = sitio ? sitio.avisos : await leerContenidoPanel("avisos");
+  if (panel) return panel.filter(r => !r.tipo || r.tipo === "ventana");
   if (!ANNOUNCEMENT_SHEET_URL) return [];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 6000);
@@ -1607,16 +1633,13 @@ const splashDone = new Promise((resolve) => {
 });
 
 function showAnnouncementPopup(list) {
-  if (!Array.isArray(list) || !list.length) return;
+  if (!Array.isArray(list) || !list.length || !window.GC_AVISO) return;
   const a = list[0];
   // Una vez por visita: si la persona ya lo cerró, no vuelve a aparecer
-  // (salvo que cambies el texto en la planilla).
+  // (salvo que cambie el texto del aviso).
   const key = "gc_popup_" + a.title + "|" + a.text;
   try { if (sessionStorage.getItem(key)) return; } catch (_) { /* sin almacenamiento */ }
-
-  const safeLink = /^(https?:\/\/|#)/i.test(a.link) ? a.link : "";
-  const external = /^https?:\/\//i.test(safeLink);
-  const social = a.social
+  const redes = a.social
     ? `<div class="promo-follow">
          ${Object.entries(SOCIAL_LINKS).map(([red, s]) => `
            <a class="promo-follow-btn promo-follow-btn--${red}" href="${s.url}" target="_blank" rel="noopener" data-red="${red}">
@@ -1625,151 +1648,21 @@ function showAnnouncementPopup(list) {
            </a>`).join("")}
        </div>`
     : "";
-  const cta = a.button && safeLink
-    ? `<a class="btn btn-primary promo-cta" href="${escapeHTML(safeLink)}"${external ? ' target="_blank" rel="noopener"' : ""}>${escapeHTML(a.button)}</a>`
-    : "";
-  const detail = a.detail || (a.social ? "Síguenos en nuestras redes 👇" : "");
-
-  // Confeti que cae dentro del cuadro (posición, color, tamaño y ritmo al azar).
-  const confettiColors = ["#F4C24A", "#E1306C", "#25F4EE", "#FF7A3D", "#A23CC2", "#FFFFFF"];
-  const confetti = Array.from({ length: 18 }, (_, i) => {
-    const left = Math.round(Math.random() * 100);
-    const delay = (Math.random() * 4).toFixed(2);
-    const dur = (3.2 + Math.random() * 2.6).toFixed(2);
-    const size = 5 + Math.round(Math.random() * 5);
-    const color = confettiColors[i % confettiColors.length];
-    return `<i style="left:${left}%;--d:${delay}s;--t:${dur}s;--s:${size}px;background:${color}"></i>`;
-  }).join("");
-
-  // Chorreo de chocolate "líquido": todas las formas se dibujan juntas con un
-  // filtro que las funde entre sí (efecto gooey). Así, cuando una gota baja se
-  // estira desde el borde, se le forma un cuello delgado y la gotita se
-  // desprende sola, como chocolate de verdad.
-  const reduceMotionPopup = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  // Todo el chocolate (la franja de arriba y las gotas) es UN solo dibujo, así
-  // el color es exactamente el mismo y no se ve ninguna unión.
-  const BASE = 64; // alto de la parte lisa de arriba (coincide con la franja)
-  // Borde irregular fijo: "ondas" de distinto tamaño a lo largo del borde
-  const edge = [
-    [10, 16, 8], [40, 14, 12], [70, 18, 7], [104, 13, 15], [134, 17, 9], [168, 15, 13],
-    [200, 19, 8], [232, 14, 14], [264, 17, 9], [296, 13, 12], [328, 18, 8], [360, 15, 13], [392, 16, 9],
-  ].map(([cx, rx, ry]) => `<ellipse cx="${cx}" cy="${BASE}" rx="${rx}" ry="${ry}"/>`).join("");
-  // Gotas que caen: [posición, grosor, largo, duración (s), retraso (s)]
-  const drops = [
-    [54, 7, 20, 5.2, 0], [122, 6, 16, 4.4, 1.9], [186, 8, 24, 6.0, 0.8],
-    [250, 6.5, 17, 4.8, 3.0], [316, 7.5, 22, 5.6, 1.3], [374, 6, 15, 4.2, 2.5],
-  ].map(([cx, rx, len, dur, delay]) => {
-    if (reduceMotionPopup) return `<ellipse cx="${cx}" cy="${BASE + len / 2}" rx="${rx}" ry="${len / 2}"/>`;
-    const t = `dur="${dur}s" begin="${delay}s" repeatCount="indefinite"`;
-    const spline = `calcMode="spline" keySplines="0 0 1 1; .45 0 .55 1; .4 0 .6 1; .45 0 .55 1"`;
-    const ryMin = 5, ryMax = len;
-    const peak = BASE + ryMax * 2 - 2; // punta de la gota en su punto más largo
-    return `
-      <ellipse cx="${cx}" rx="${rx}">
-        <animate attributeName="ry" values="${ryMin};${ryMin};${ryMax};${ryMax - 3};${ryMin}" keyTimes="0;0.12;0.6;0.68;1" ${spline} ${t}/>
-        <animate attributeName="cy" values="${BASE + ryMin};${BASE + ryMin};${BASE + ryMax};${BASE + ryMax - 3};${BASE + ryMin}" keyTimes="0;0.12;0.6;0.68;1" ${spline} ${t}/>
-      </ellipse>
-      <circle cx="${cx}" r="${rx * 0.85}">
-        <animate attributeName="cy" values="${peak};${peak};${peak + 2};${peak + 46};${peak + 46}" keyTimes="0;0.56;0.6;0.9;1" calcMode="spline" keySplines="0 0 1 1; 0 0 1 1; .6 0 1 1; 0 0 1 1" ${t}/>
-        <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.55;0.58;0.76;0.86;1" ${t}/>
-      </circle>`;
-  }).join("");
-  const dripSVG = `
-    <svg class="promo-drip" viewBox="0 0 400 150" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <!-- El filtro solo da la FORMA del líquido (funde las gotas con el borde).
-             El color se pinta aparte con un degradado limpio que no pasa por el
-             filtro, así no aparecen escalones de color. -->
-        <filter id="promoGoo" x="-5%" y="-10%" width="110%" height="130%" color-interpolation-filters="sRGB">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="4.5" result="blur"/>
-          <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 14 -6"/>
-        </filter>
-        <mask id="promoMask" maskUnits="userSpaceOnUse" x="0" y="0" width="400" height="150">
-          <g filter="url(#promoGoo)" fill="#ffffff">
-            <rect x="-10" y="-10" width="420" height="${BASE + 10}"/>
-            ${edge}
-            ${drops}
-          </g>
-        </mask>
-        <!-- Degradado suave del chocolate: más claro arriba (brillo) y cada vez
-             más profundo hacia las puntas de las gotas, con muchos pasos intermedios. -->
-        <linearGradient id="promoChoco" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="${BASE + 50}">
-          <stop offset="0"    stop-color="#4C2513"/>
-          <stop offset="0.2"  stop-color="#452111"/>
-          <stop offset="0.4"  stop-color="#3D1D0E"/>
-          <stop offset="0.6"  stop-color="#36190C"/>
-          <stop offset="0.8"  stop-color="#31160B"/>
-          <stop offset="1"    stop-color="#2E140A"/>
-        </linearGradient>
-      </defs>
-      <rect x="0" y="0" width="400" height="150" fill="url(#promoChoco)" mask="url(#promoMask)"/>
-    </svg>`;
-
-  const overlay = document.createElement("div");
-  overlay.className = "promo-overlay";
-  overlay.innerHTML = `
-    <div class="promo-card" data-color="${a.color}" role="dialog" aria-modal="true" aria-labelledby="promoTitle">
-      <div class="promo-badge" aria-hidden="true"><img src="img/logo.svg" alt="" class="promo-badge-logo" onerror="this.onerror=null; this.src='img/logo-icon.png';"></div>
-      <div class="promo-inner">
-        <div class="promo-confetti" aria-hidden="true">${confetti}</div>
-        <button type="button" class="promo-close" aria-label="Cerrar">×</button>
-        <div class="promo-band" aria-hidden="true"><span>✦</span><span>✦</span><span>✦</span></div>
-        ${dripSVG}
-        <div class="promo-content">
-          ${a.title
-            ? `<h2 class="promo-heading" id="promoTitle">${escapeHTML(a.title).replace(/(\p{Extended_Pictographic}️?)/gu, '<span class="promo-emoji">$1</span>')}</h2>
-               ${a.text ? `<p class="promo-title">${escapeHTML(a.text)}</p>` : ""}`
-            : `<h2 class="promo-title" id="promoTitle">${escapeHTML(a.text)}</h2>`}
-          ${detail ? `<p class="promo-detail">${escapeHTML(detail)}</p>` : ""}
-          ${social}
-          ${cta}
-          <button type="button" class="promo-later">Ahora no</button>
-        </div>
-      </div>
-    </div>`;
-  document.body.appendChild(overlay);
-  requestAnimationFrame(() => overlay.classList.add("is-open"));
-
-  // El título va siempre en una sola línea: si no cabe con su tamaño normal,
-  // la letra se achica en proporción exacta al espacio disponible.
-  const heading = overlay.querySelector(".promo-heading");
-  const fitHeading = () => {
-    if (!heading) return;
-    heading.style.fontSize = "";
-    let size = parseFloat(getComputedStyle(heading).fontSize);
-    for (let i = 0; i < 6 && heading.scrollWidth > heading.clientWidth; i++) {
-      size = Math.floor(size * (heading.clientWidth / heading.scrollWidth) * 2) / 2; // en pasos de 0,5px
-      heading.style.fontSize = size + "px";
-    }
-  };
-  fitHeading();
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeading);
-  window.addEventListener("resize", fitHeading);
-
-  const lastFocus = document.activeElement;
-  const close = () => {
-    overlay.classList.remove("is-open");
-    window.removeEventListener("resize", fitHeading);
-    document.removeEventListener("keydown", onKey);
-    try { sessionStorage.setItem(key, "1"); } catch (_) { /* sin almacenamiento */ }
-    setTimeout(() => overlay.remove(), 350);
-    if (lastFocus && lastFocus.focus) lastFocus.focus();
-  };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
-  document.addEventListener("keydown", onKey);
-  overlay.addEventListener("click", (e) => {
-    if (e.target === overlay || e.target.closest(".promo-close, .promo-later")) close();
-    // Un enlace interno (ej. #vitrina) cierra la ventana para que se vea a dónde lleva.
-    if (e.target.closest('.promo-cta[href^="#"]')) close();
+  const ventana = GC_AVISO.abrir({
+    color: a.color,
+    titulo: a.title,
+    texto: a.text,
+    detalle: a.detail || (a.social ? "Síguenos en nuestras redes 👇" : ""),
+    redes,
+    boton: a.button,
+    enlace: a.link,
+    alCerrar: () => { try { sessionStorage.setItem(key, "1"); } catch (_) { /* sin almacenamiento */ } },
   });
+  if (!ventana) return;
   // Cuenta en Analytics cuántas personas tocan "Seguir" desde la ventana.
-  overlay.querySelectorAll(".promo-follow-btn").forEach((link) => {
+  ventana.el.querySelectorAll(".promo-follow-btn").forEach((link) => {
     link.addEventListener("click", () => trackEvent("follow_click", { red: link.dataset.red, origen: "anuncio" }));
   });
-  setTimeout(() => {
-    const first = overlay.querySelector(".promo-follow-btn, .promo-cta, .promo-close");
-    if (first) first.focus({ preventScroll: true });
-  }, 400);
 }
 
 // ---------- Buscador y filtros de la vitrina ----------
@@ -1924,7 +1817,8 @@ dropExpiredProducts();
 aplicarPromo(PRODUCTS);
 renderGrid();
 grid.classList.add("is-loading");
-loadProducts().finally(() => {
+const promoLista = (window.GC_PROMO && GC_PROMO.listo) || Promise.resolve();
+Promise.all([loadProducts().catch(() => {}), promoLista.catch(() => {})]).then(() => {
   dropExpiredProducts();
   aplicarPromo(PRODUCTS);
   renderGrid();
@@ -1941,8 +1835,9 @@ loadProducts().finally(() => {
 // la entrada de la portada.
 // Mientras hay una promoción activa (promo.js) se muestra su ventana en lugar
 // del anuncio, para no abrir dos ventanas seguidas.
-if (!(window.GC_PROMO && GC_PROMO.activa)) {
+promoLista.catch(() => {}).then(() => {
+  if (window.GC_PROMO && GC_PROMO.activa) return;
   Promise.all([loadAnnouncements(), splashDone]).then(([list]) => {
     setTimeout(() => showAnnouncementPopup(list), 700);
   });
-}
+});

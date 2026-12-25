@@ -152,6 +152,23 @@ En **Ajustes → Avisos de entregas → Enviar los correos de aviso a**, escribe
 
 ---
 
+## Página web: avisos, decoraciones y secciones
+Todo se maneja en **Página web**, sin tocar la planilla ni el código.
+
+- **Avisos** tiene tres grupos:
+  - **Decoraciones de temporada**: *Navidad* (la misma de siempre) y *Año Nuevo* (fuegos artificiales, confeti, letrero con el año). Se enciende una a la vez: al encender una, la otra se apaga. Puedes ponerles fechas «desde / hasta». Mientras no se guarde nada en Avisos, la Navidad sigue sus fechas de siempre (1 de noviembre al 1 de enero).
+  - **Promociones con descuento**: porcentaje, categorías con descuento y fechas. La vitrina muestra el precio tachado, la boleta aplica el descuento y aparece la ventana con la cuenta regresiva. Mientras hay una promoción, las ventanas normales esperan.
+  - **Ventanas al entrar**: las ventanas de siempre (título, texto, botón, colores y botones de Instagram/TikTok), ahora con el mismo diseño de letrero.
+- Arriba de **Avisos**, **Arma tu torta** y **Banquetería** hay un interruptor que enciende o apaga **toda la sección** en guscake.cl. La pestaña apagada lleva la marca «apagada». Si apagas Banquetería, desaparece del menú y su página avisa que está en pausa.
+- **Productos**: con las flechas ↑ ↓ cambias el orden de las **categorías** en la vitrina (por ejemplo, Navidad al final) y el de los **productos** dentro de cada una. Si no mueves los productos de una categoría, se ordenan por precio como siempre; «Volver a ordenar por precio» deshace el orden manual.
+
+## Datos siempre al día
+El panel se actualiza solo: cuando alguien agrega o cambia un pedido, gasto, insumo, receta o producto (en cualquier equipo), la pantalla abierta se vuelve a cargar en unos segundos, sin perder el lugar. Si hay una ventana abierta o estás escribiendo, espera a que termines. Al volver a la app en el celular, también trae lo último. En el pedido, el **saldo por cobrar** se calcula mientras escribes el total y el abono.
+
+> Para esto hay que volver a ejecutar **supabase.sql** completo (paso 2) después de esta actualización.
+
+---
+
 ## Pedidos que llegan desde la página web
 Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en **Arma tu torta** o en el **cotizador de banquetería**, el pedido además se anota solo en la agenda. El mensaje de WhatsApp sigue llegando igual que siempre.
 - Para poder agendarlo, la página ahora pide **nombre** y **fecha de entrega** (obligatorios), **teléfono** (opcional) y **retiro o despacho** (con dirección si es despacho). Estos datos también van en el mensaje de WhatsApp.

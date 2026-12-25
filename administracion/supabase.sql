@@ -305,6 +305,11 @@ drop policy if exists contenido_editar on public.contenido;
 create policy contenido_editar on public.contenido for all to authenticated
   using (public.es_activo()) with check (public.es_activo());
 grant select on public.contenido to anon;
+-- Más claves: «secciones» (encender o apagar Avisos, Arma tu torta y Banquetería
+-- en la página) y «vitrina» (el orden de las categorías de la vitrina).
+alter table public.contenido drop constraint if exists contenido_clave_check;
+alter table public.contenido add constraint contenido_clave_check
+  check (clave in ('avisos', 'arma_torta', 'banqueteria', 'secciones', 'vitrina'));
 grant select, insert, update, delete on public.contenido to authenticated;
 
 -- Fotos de los productos (almacenamiento público de solo lectura).
@@ -565,6 +570,22 @@ begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
      and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'pedidos') then
     alter publication supabase_realtime add table public.pedidos;
+  end if;
+end $$;
+
+-- Tiempo real: el panel se actualiza solo cuando alguien del equipo agrega,
+-- cambia o borra algo (pedidos, gastos, costos, vitrina y página web).
+do $$
+declare t text;
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    foreach t in array array['gastos', 'insumos', 'recetas', 'receta_insumos', 'productos',
+                             'categorias', 'categorias_ocultas', 'contenido', 'ajustes'] loop
+      if exists (select 1 from pg_tables where schemaname = 'public' and tablename = t)
+         and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
+        execute format('alter publication supabase_realtime add table public.%I', t);
+      end if;
+    end loop;
   end if;
 end $$;
 

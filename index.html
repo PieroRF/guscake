@@ -7,7 +7,10 @@
 <!-- Aviso de cookies + Google Analytics 4: Analytics solo se carga si la
      persona acepta las cookies analíticas (ver consent.js y cookies.html). -->
 <script src="consent.js" defer></script>
+<!-- Secciones, avisos y orden de la vitrina que se manejan desde Administración → Página web -->
+<script src="secciones.js"></script>
 <script src="promo.js"></script>
+<script src="avisos.js"></script>
 <!-- Ventanas emergentes de los enlaces legales (ver legal-modal.js) -->
 <script src="legal-modal.js" defer></script>
 <script src="firma.js" defer></script>
@@ -65,8 +68,11 @@
 <link rel="stylesheet" href="style.css">
 <!-- Quiz flotante y banner de edición limitada (Arma tu torta está en encargos/) -->
 <link rel="stylesheet" href="interactivos.css">
-<!-- Decoración navideña temporal: borrar esta línea y la de navidad.js para quitarla -->
+<!-- Ventanas de aviso y decoraciones de temporada: se encienden y apagan en
+     Administración → Página web → Avisos (sin tocar el código) -->
+<link rel="stylesheet" href="avisos.css">
 <link rel="stylesheet" href="navidad.css">
+<link rel="stylesheet" href="anonuevo.css">
 
 <!-- Datos estructurados: negocio local tipo pastelería -->
 <script type="application/ld+json">
@@ -525,6 +531,9 @@
 <script src="script.js"></script>
 <!-- Quiz flotante: usa funciones de script.js, por eso va después -->
 <script src="quiz.js"></script>
+<!-- Decoraciones de temporada (decoraciones.js elige cuál según el panel) -->
 <script src="navidad.js"></script>
+<script src="anonuevo.js"></script>
+<script src="decoraciones.js"></script>
 </body>
 </html>
