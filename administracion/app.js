@@ -1579,22 +1579,6 @@
           '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="editar-bloq" data-i="' + ib + '">Editar</button></div>' : "") +
         (lista.length ? '<ul class="tl-lista">' + lista.map((p) => itemPedido(p)).join("") + "</ul>" : '<div class="tl-vacio">Sin pedidos este día.</div>');
     }
-    // Cuadro con los próximos días bloqueados y feriados para bloquear con un toque.
-    function htmlBloqueos() {
-      const proximos = filasBloq.map((b, i) => [b, i]).filter(([b]) => finBloq(b) >= hIso && !/^no$/i.test(b.activo || "")).sort((a, b) => a[0].desde.localeCompare(b[0].desde));
-      const sugeridos = [y, y + 1].flatMap((a) => FERIADOS.map(([md, n]) => [a + "-" + md, n]))
-        .filter(([f]) => f >= hIso && desdeIso(f).getDay() !== 0 && idxBloq(f) === -1).slice(0, 3);
-      return '<div class="tl-bq-cab"><h2 class="tl-cap">🔒 Días bloqueados <span class="tl-num">(' + proximos.length + ")</span></h2>" +
-        '<button type="button" class="tl-link" data-acc="bloquear-varios">+ Varios días</button></div>' +
-        (proximos.length ? '<ul class="tl-bq-lista">' + proximos.slice(0, 4).map(([b, i]) =>
-          '<li><button type="button" data-acc="ir-bloq" data-f="' + b.desde + '"><span class="tl-fecha-chip"><b>' + desdeIso(b.desde).getDate() + "</b><small>" + esc(desdeIso(b.desde).toLocaleDateString("es-CL", { month: "short" }).replace(".", "")) + "</small></span>" +
-          "<span><strong>" + esc(b.motivo || "Día bloqueado") + "</strong><small>" + esc(rangoBloq(b)) + "</small></span></button></li>").join("") + "</ul>" +
-          (proximos.length > 4 ? '<p class="tl-mini-mas">y ' + (proximos.length - 4) + " más</p>" : "")
-          : '<p class="tl-mini-vacio">Ninguno. Elige un día en el calendario y toca «Bloquear día».</p>') +
-        (sugeridos.length ? '<div class="tl-bq-sug"><small>Feriados próximos:</small>' + sugeridos.map(([f, n]) =>
-          '<button type="button" class="tl-chip" data-acc="feriado" data-f="' + f + '" data-n="' + esc(n) + '" title="Bloquear ' + esc(fechaLarga(f)) + '">+ ' + esc(fechaCorta(f) + " · " + n) + "</button>").join("") + "</div>" : "");
-    }
-
     // ----- Cuadros pequeños de próximas entregas -----
     const MAX_MINI = 5;
     const mini = (titulo, lista, vacio, conFecha, extra) =>
@@ -1625,7 +1609,6 @@
       '<section class="tl-card tl-cal-card" id="cal-card">' + htmlCalendario() + "</section>" +
       '<div class="tl-agenda-lado">' +
       '<section class="tl-card" id="dia-card">' + htmlDia() + "</section>" +
-      '<section class="tl-card tl-card--bloq" id="bloq-card">' + htmlBloqueos() + "</section>" +
       '<section class="tl-card"><h2 class="tl-cap">' + esc(mesNombre(y, mm)) + '</h2><dl class="tl-desglose">' +
       "<div><dt>Pedidos del mes</dt><dd>" + delMes.length + "</dd></div>" +
       "<div><dt>Ventas (pedidos del mes)</dt><dd>" + plata(ventasMes) + "</dd></div>" +
@@ -1680,19 +1663,16 @@
       if (a === "nuevo") return formPedido(null, EP.sel >= hIso ? EP.sel : hIso, recargar);
       if (a === "nuevo-dia") return formPedido(null, EP.sel, recargar);
       if (a === "bloquear") return formBloqueo(filasBloq, null, EP.sel, recargar);
-      if (a === "bloquear-varios") return formBloqueo(filasBloq, null, EP.sel >= hIso ? EP.sel : hIso, recargar);
       if (a === "editar-bloq") return formBloqueo(filasBloq, +b.dataset.i, null, recargar);
-      if (a === "ir-bloq") return recargar(b.dataset.f);
       // Un bloqueo de varios días se edita (para acortarlo o quitarlo completo).
       if (a === "desbloquear" && finBloq(filasBloq[+b.dataset.i]) !== filasBloq[+b.dataset.i].desde) return formBloqueo(filasBloq, +b.dataset.i, null, recargar);
-      if (a === "desbloquear" || a === "feriado") {
+      if (a === "desbloquear") {
         const nuevas = filasBloq.slice();
-        if (a === "desbloquear") nuevas.splice(+b.dataset.i, 1);
-        else nuevas.push({ desde: b.dataset.f, hasta: "", motivo: b.dataset.n, activo: "si" });
+        nuevas.splice(+b.dataset.i, 1);
         b.disabled = true;
         guardarBloqueos(nuevas).then(() => {
-          toast(a === "desbloquear" ? "Día desbloqueado: se puede encargar otra vez" : fechaCorta(b.dataset.f) + " bloqueado (" + b.dataset.n + ")");
-          recargar(a === "feriado" ? b.dataset.f : EP.sel);
+          toast("Día desbloqueado: se puede encargar otra vez");
+          recargar(EP.sel);
         }).catch((ex) => { b.disabled = false; toast(errMsg(ex), true); });
         return;
       }
