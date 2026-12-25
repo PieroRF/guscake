@@ -1810,7 +1810,3 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-card--bloq .tl-bq-sug small{width:100%; color:var(--suave); font-size:0.76rem;}
 .tl-card--bloq .tl-bq-sug .tl-chip{font-size:0.78rem;}
 .tl-dia-acc--arriba{margin:6px 0 12px;}
-.tl-head-acc .tl-btn--bloq{border-color:#EDB9C2; color:var(--rojo);}
-.tl-head-acc .tl-btn--desbloq{border-color:#C5E3D1; color:var(--verde);}
-.tl-head-acc .tl-btn--bloq:disabled{opacity:0.5; cursor:not-allowed;}
-@media (max-width:599px){ .tl-head-acc #btn-bloq-dia{display:none;} }

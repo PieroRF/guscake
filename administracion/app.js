@@ -1579,15 +1579,6 @@
           '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="editar-bloq" data-i="' + ib + '">Editar</button></div>' : "") +
         (lista.length ? '<ul class="tl-lista">' + lista.map((p) => itemPedido(p)).join("") + "</ul>" : '<div class="tl-vacio">Sin pedidos este día.</div>');
     }
-    // Botón de la parte superior: bloquea o desbloquea el día elegido en el calendario.
-    function htmlBtnBloq() {
-      const ib = idxBloq(EP.sel);
-      const corto = desdeIso(EP.sel).toLocaleDateString("es-CL", { day: "numeric", month: "short" }).replace(".", "");
-      const no = EP.sel < hIso ? "Ese día ya pasó" : desdeIso(EP.sel).getDay() === 0 ? "Los domingos ya están cerrados" : "";
-      return ib > -1
-        ? '<button type="button" class="tl-btn tl-btn--sec tl-btn--desbloq" id="btn-bloq-dia" data-acc="desbloquear" data-i="' + ib + '">🔓 Desbloquear ' + esc(corto) + "</button>"
-        : '<button type="button" class="tl-btn tl-btn--sec tl-btn--bloq" id="btn-bloq-dia" data-acc="bloquear"' + (no ? ' disabled title="' + esc(no) + '"' : ' title="Bloquear el ' + esc(fechaLarga(EP.sel)) + ' en guscake.cl"') + ">🔒 Bloquear " + esc(corto) + "</button>";
-    }
     // Cuadro con los próximos días bloqueados y feriados para bloquear con un toque.
     function htmlBloqueos() {
       const proximos = filasBloq.map((b, i) => [b, i]).filter(([b]) => finBloq(b) >= hIso && !/^no$/i.test(b.activo || "")).sort((a, b) => a[0].desde.localeCompare(b[0].desde));
@@ -1619,8 +1610,7 @@
       '<div class="tl-head-acc">' +
       (esAdmin() ? '<a class="tl-btn tl-btn--sec tl-solo-pc" href="#/control" id="chip-conectados" title="Panel de control"><i class="tl-punto"></i><span>Conectados</span></a>' : "") +
       '<a class="tl-btn tl-btn--sec" href="#/ruta">🚚 Ruta del día</a>' +
-      htmlBtnBloq() +
-      '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo pedido</button></div></div>" +
+      "</div></div>" +
       '<div class="tl-metricas">' +
       '<div class="tl-metrica tl-metrica--oscura"><span>Entregas hoy</span><strong>' + deHoy.length + "</strong></div>" +
       '<div class="tl-metrica"><span>Próximos 7 días</span><strong>' + activos.filter((p) => p.fecha_entrega > hIso && p.fecha_entrega <= semana).length + "</strong></div>" +
@@ -1675,8 +1665,6 @@
         dia.classList.add("is-sel");
         const card = document.getElementById("dia-card");
         card.innerHTML = htmlDia();
-        const bb = document.getElementById("btn-bloq-dia");
-        if (bb) bb.outerHTML = htmlBtnBloq();
         if (!window.matchMedia("(min-width: 900px)").matches) card.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
