@@ -1810,3 +1810,8 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-card--bloq .tl-bq-sug small{width:100%; color:var(--suave); font-size:0.76rem;}
 .tl-card--bloq .tl-bq-sug .tl-chip{font-size:0.78rem;}
 .tl-dia-acc--arriba{margin:6px 0 12px;}
+/* Nuevo pedido es el principal; Bloquear/Desbloquear día queda más pequeño */
+.tl-dia-acc--arriba{grid-template-columns:1fr auto; align-items:center;}
+.tl-dia-acc--arriba .tl-btn--bloq,
+.tl-dia-acc--arriba .tl-btn--desbloq{width:auto; padding:7px 12px; font-size:0.8rem; min-height:36px;}
+.tl-dia-acc--arriba .tl-dia-dom{font-size:0.78rem; max-width:150px;}
