@@ -3995,7 +3995,6 @@
       const gastos = gs.reduce((s, g) => s + (g.monto || 0), 0);
       return {
         act, ventas, gastos, resultado: ventas - gastos, n: act.length,
-        ticket: act.length ? Math.round(ventas / act.length) : 0,
         unidades: act.reduce((s, p) => s + itemsDe(p).reduce((u, it) => u + it.cantidad, 0), 0),
         cobrado: act.reduce((s, p) => s + (pagado(p) ? p.total || 0 : p.abono || 0), 0),
         porCobrar: act.reduce((s, p) => s + saldo(p), 0),
@@ -4041,10 +4040,9 @@
       tile("Gastos", plata(R.gastos), deltaHtml(R.gastos, P.gastos, mesPrevio, true)) +
       tile("Resultado", plata(R.resultado), deltaHtml(R.resultado, P.resultado, mesPrevio), "", R.resultado >= 0 ? "tl-pos" : "tl-neg") +
       tile("Pedidos", String(R.n), deltaHtml(R.n, P.n, mesPrevio)) +
-      tile("Ticket promedio", plata(R.ticket), deltaHtml(R.ticket, P.ticket, mesPrevio)) +
       tile("Productos vendidos", String(R.unidades), deltaHtml(R.unidades, P.unidades, mesPrevio)) +
       tile("Cobrado", plata(R.cobrado)) +
-      tile("Por cobrar", plata(R.porCobrar), "", "", R.porCobrar ? "tl-neg" : "") +
+      tile("Por cobrar", plata(R.porCobrar), "", "tl-metrica--ancha", R.porCobrar ? "tl-neg" : "") +
       "</div>" +
       '<div class="tl-dos tl-rep-dos">' +
       '<section class="tl-card"><h2>Ventas por semana</h2>' +
@@ -4085,7 +4083,7 @@
       if (a === "pdf") { document.title = "Reporte GusCake " + mesTxt; window.print(); return; }
       if (a === "csv") {
         const f = [["Reporte GusCake", mesTxt], [],
-          ["Ventas", R.ventas], ["Gastos", R.gastos], ["Resultado", R.resultado], ["Pedidos", R.n], ["Ticket promedio", R.ticket],
+          ["Ventas", R.ventas], ["Gastos", R.gastos], ["Resultado", R.resultado], ["Pedidos", R.n],
           ["Productos vendidos", R.unidades], ["Cobrado", R.cobrado], ["Por cobrar", R.porCobrar], ["Descuentos con cupón", R.descuentos], [],
           ["PEDIDOS"], ["Fecha", "Cliente", "Productos", "Unidades", "Total", "Abono", "Pago", "Estado", "Origen", "Cupón"]]
           .concat(pedidos.map((p) => [p.fecha_entrega, p.cliente, p.producto, itemsDe(p).reduce((s, it) => s + it.cantidad, 0), p.total || 0, p.abono || 0, pagado(p) ? "Pagado" : "Pendiente", ESTADOS[p.estado] || p.estado, p.origen === "web" ? "Web" : "Panel", p.cupon || ""]))
@@ -5329,8 +5327,6 @@
     const entre = (a, b) => vivos(pedidos).filter((p) => p.fecha_entrega >= a && p.fecha_entrega <= b);
     const mesA = entre(ini, hIso), mesP = entre(iniPrev, hastaPrev);
     const ventas = suma(mesA), ventasP = suma(mesP);
-    const ticket = mesA.length ? Math.round(ventas / mesA.length) : 0;
-    const ticketP = mesP.length ? Math.round(ventasP / mesP.length) : 0;
     const agendado = suma(entre(iso(sumarDias(hoy, 1)), finMes));
     const porCobrar = abiertos.reduce((s, p) => s + saldo(p), 0);
     const conSaldo = abiertos.filter((p) => saldo(p) > 0).length;
@@ -5430,7 +5426,6 @@
       '<div class="tl-metricas tl-rs-kpis">' +
       kpi("Vendido en " + mesTxt, esc(plata(ventas)), deltaHtml(ventas, ventasP, mesPrevTxt + " a la fecha"), agendado ? "+ " + plata(agendado) + " agendado este mes" : "", "#/reportes/mes", true) +
       kpi("Pedidos del mes", String(mesA.length), deltaHtml(mesA.length, mesP.length, mesPrevTxt + " a la fecha"), "", "#/reportes/mes") +
-      kpi("Ticket promedio", esc(plata(ticket)), deltaHtml(ticket, ticketP, mesPrevTxt), "", "#/reportes/mes") +
       kpi("Por cobrar", esc(plata(porCobrar)), "", conSaldo ? plural(conSaldo, "pedido abierto con saldo", "pedidos abiertos con saldo") : "Todo cobrado", "#/inicio", false, porCobrar ? "tl-neg" : "") +
       "</div>" +
 
