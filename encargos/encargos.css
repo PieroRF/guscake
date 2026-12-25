@@ -605,14 +605,14 @@
 }
 
 /* Enlace "Arma tu torta" en la sección de pedidos especiales */
-.pedidos-alt a{
+.pedidos-alt a, .pedidos-links a{
   color:var(--gold);
   font-weight:600;
   text-decoration:none;
   border-bottom:1px solid rgba(217,169,79,0.5);
   transition:color 0.3s var(--ease), border-color 0.3s var(--ease);
 }
-.pedidos-alt a:hover{color:var(--gold-pale); border-color:var(--gold-pale);}
+.pedidos-alt a:hover, .pedidos-links a:hover{color:var(--gold-pale); border-color:var(--gold-pale);}
 
 
 /* ---------- Estados nuevos del configurador ---------- */

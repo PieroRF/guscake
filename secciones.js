@@ -1,8 +1,10 @@
 /* ==========================================================
    SECCIONES DE LA PÁGINA (se manejan desde Administración → Página web)
    - Lee una sola vez lo que el equipo configura en el panel: los avisos
-     (ventanas, promociones y decoraciones), qué secciones están
-     encendidas y el orden de las categorías de la vitrina.
+     (promociones y decoraciones), qué secciones están encendidas, el orden
+     de las categorías de la vitrina, los días bloqueados, la galería
+     «Tortas que hicimos», las preguntas frecuentes, el quiz y las ofertas
+     por producto.
    - Apaga en todas las páginas los enlaces y bloques de Arma tu torta,
      Banquetería o los avisos cuando el panel los apaga.
    - Recuerda la última configuración en el navegador, así una sección
@@ -13,7 +15,7 @@
   const URL_BASE = "https://qnouwlstcidixjdqzbpk.supabase.co";
   const CLAVE = "sb_publishable_UTjz04Yr4UYXg9wlzpcQJQ_FiihhVt8";
   const CACHE = "gc_secciones";
-  const SECCIONES = ["avisos", "arma_torta", "banqueteria"];
+  const SECCIONES = ["avisos", "arma_torta", "banqueteria", "quiz"];
   const html = document.documentElement;
 
   // Estilos para ocultar lo que esté apagado (van aquí para no tocar el CSS de cada página).
@@ -22,6 +24,7 @@
     "html.sin-banqueteria a[href*='banqueteria-catering']{display:none !important;}" +
     "html.sin-arma_torta #arma-tu-torta, html.sin-arma_torta .pedidos-alt, html.sin-arma_torta a[href$='#arma-tu-torta']{display:none !important;}" +
     "html.sin-banqueteria .banqueteria-intro, html.sin-banqueteria #cotizador-banqueteria{display:none !important;}" +
+    "html.sin-quiz .quiz-fab, html.sin-quiz .quiz-modal{display:none !important;}" +
     ".gc-seccion-off{max-width:640px; margin:140px auto 80px; padding:34px 26px; text-align:center; border-radius:22px;" +
     "background:#fff; border:1px solid rgba(120,80,40,0.18); box-shadow:0 18px 40px -22px rgba(40,20,5,0.45);" +
     "font-family:'Work Sans',system-ui,sans-serif; color:#3a2414;}" +
@@ -57,11 +60,11 @@
   // Lectura única del contenido del panel. null en una clave = aún no existe
   // en el panel (la página usa su comportamiento de siempre).
   async function leer() {
-    const vacio = { avisos: null, secciones: null, vitrina: null, bloqueos: null };
+    const vacio = { avisos: null, secciones: null, vitrina: null, bloqueos: null, galeria: null, faq: null, quiz: null, ofertas: null };
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
-      const res = await fetch(URL_BASE + "/rest/v1/contenido?clave=in.(avisos,secciones,vitrina,bloqueos)&select=clave,filas", {
+      const res = await fetch(URL_BASE + "/rest/v1/contenido?clave=in.(avisos,secciones,vitrina,bloqueos,galeria,faq,quiz,ofertas)&select=clave,filas", {
         headers: { apikey: CLAVE }, signal: ctrl.signal, cache: "no-store",
       });
       if (!res.ok) return vacio;
@@ -96,6 +99,19 @@
     url: URL_BASE,
     clave: CLAVE,
     contenido,
+    // Filas visibles de la galería y de las preguntas frecuentes (null = el panel aún no tiene nada guardado).
+    galeria: () => contenido.then((c) => (c.galeria ? c.galeria.filter((f) => !/^no$/i.test(f.activo || "") && f.foto_drive) : null)),
+    faq: () => contenido.then((c) => (c.faq ? c.faq.filter((f) => !/^no$/i.test(f.activo || "") && f.pregunta && f.respuesta) : null)),
+    quiz: () => contenido.then((c) => c.quiz),
+    // Ofertas por producto (Administración → Página web → Cupones y ofertas).
+    ofertas: () => contenido.then((c) => c.ofertas || []),
+    // Enlace de Google Drive → foto directa y achicada; otras direcciones quedan igual.
+    foto(url, ancho) {
+      const u = String(url || "").trim();
+      if (!/^https?:\/\/(drive|docs)\.google\.com\//i.test(u)) return u;
+      const id = (u.match(/\/d\/([\w-]{20,})/) || u.match(/[?&]id=([\w-]{20,})/) || [])[1];
+      return id ? "https://lh3.googleusercontent.com/d/" + id + "=w" + (ancho || 1200) : "";
+    },
     // ¿La sección está encendida? (por defecto sí)
     encendida: (s) => contenido.then((c) => c.estado[s] !== false),
     // Días bloqueados desde el panel: si ese día (AAAA-MM-DD) no se reciben pedidos, devuelve el aviso.

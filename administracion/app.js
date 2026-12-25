@@ -464,11 +464,69 @@
     document.getElementById("pd-salir").onclick = salir;
   }
 
+  /* ---- Animaciones al entrar y al salir del panel ---- */
+  let ingresoHecho = false;
+  // Pantalla de bienvenida mientras se carga el perfil; se abre en círculo
+  // dejando ver el panel, que entra por partes (barra, menú y contenido).
+  function iniciarIngreso() {
+    if (ingresoHecho || sinMovimiento()) return null;
+    ingresoHecho = true;
+    const t0 = Date.now();
+    const ov = document.createElement("div");
+    ov.className = "tl-ingreso";
+    ov.setAttribute("role", "status");
+    ov.innerHTML = '<div class="tl-ingreso-centro"><span class="tl-ingreso-logo"><img src="../img/logo-icon.png" alt=""></span>' +
+      '<strong class="tl-ingreso-hola">Bienvenido</strong><small class="tl-ingreso-rol">Panel de administración</small><i class="tl-ingreso-barra" aria-hidden="true"></i></div>';
+    document.body.appendChild(ov);
+    let fuera = false;
+    const quitar = () => { if (!fuera) { fuera = true; ov.remove(); } };
+    return {
+      saludo() {
+        const h = ov.querySelector(".tl-ingreso-hola");
+        h.textContent = saludoTop();
+        ov.querySelector(".tl-ingreso-rol").textContent = esAdmin() ? "Perfil administrador" : "Perfil pastelero";
+        h.classList.add("is-nuevo");
+      },
+      quitar,
+      terminar() {
+        const espera = Math.max(0, 1350 - (Date.now() - t0));
+        setTimeout(() => {
+          const shell = $app.querySelector(".tl-shell");
+          if (shell) shell.classList.add("tl-shell--entra");
+          ov.classList.add("is-sale");
+          setTimeout(quitar, 750);
+          if (shell) setTimeout(() => shell.classList.remove("tl-shell--entra"), 1500);
+        }, espera);
+      },
+    };
+  }
+  // Al cerrar sesión: el panel se encoge y una cortina se abre desde el botón con la despedida.
+  function animarSalida() {
+    if (!shellPintado || !S.perfil || sinMovimiento()) return Promise.resolve();
+    const primer = String(S.perfil.nombre || "").trim().split(/\s+/)[0];
+    const btn = document.getElementById("btn-salir");
+    const r = btn ? btn.getBoundingClientRect() : { left: window.innerWidth, top: 0, width: 0, height: 0 };
+    const ov = document.createElement("div");
+    ov.className = "tl-salida";
+    ov.setAttribute("role", "status");
+    ov.style.setProperty("--x", Math.round(r.left + r.width / 2) + "px");
+    ov.style.setProperty("--y", Math.round(r.top + r.height / 2) + "px");
+    ov.innerHTML = '<div class="tl-ingreso-centro"><span class="tl-ingreso-logo"><img src="../img/logo-icon.png" alt=""></span>' +
+      '<strong>¡Hasta pronto' + (primer ? ", " + esc(primer) : "") + '! <span class="tl-salida-mano" aria-hidden="true">👋</span></strong><small>Sesión cerrada de forma segura</small></div>';
+    const shell = $app.querySelector(".tl-shell");
+    if (shell) shell.classList.add("tl-shell--sale");
+    document.body.appendChild(ov);
+    return new Promise((ok) => setTimeout(ok, 1700));
+  }
+
   let saliendo = false;
   async function salir() {
+    if (saliendo) return;
     saliendo = true;
     salirPresencia();
+    const despedida = animarSalida();
     try { await api.salir(); } catch (e) { /* sin conexión: igual se limpia */ }
+    await despedida;
     S.user = S.perfil = S.ajustes = null;
     // Al cerrar sesión se vuelve a la página principal de GusCake
     // (replace: el botón «atrás» no regresa al panel).
@@ -487,10 +545,22 @@
       tabs: [
         ["productos", "Productos", vistaInventario],
         ["avisos", "Avisos", vistaHoja("avisos")],
-        ["cupones", "Cupones", vistaCupones],
+        ["cupones", "Cupones y ofertas", vistaCupones],
         ["bloqueos", "Días bloqueados", vistaBloqueos],
         ["arma_torta", "Arma tu torta", vistaHoja("arma_torta")],
         ["banqueteria", "Banquetería", vistaHoja("banqueteria")],
+        ["galeria", "Galería", vistaHoja("galeria")],
+        ["faq", "Preguntas frecuentes", vistaHoja("faq")],
+        ["quiz", "Quiz", vistaQuiz],
+        ["ajustes", "Ajustes", vistaAjustes],
+      ],
+    },
+    costos: {
+      titulo: "Costos y gastos",
+      texto: "Cuánto cuesta producir cada producto (insumos y recetas) y lo que se gasta en el negocio mes a mes.",
+      tabs: [
+        ["costos", "Costos", vistaCobro],
+        ["gastos", "Gastos", vistaGastos],
       ],
     },
     reportes: {
@@ -503,9 +573,10 @@
     },
     control: {
       titulo: "Panel de control",
-      texto: "Solo para administradores: actividad del equipo y quién puede entrar.",
+      texto: "Solo para administradores: cómo va el negocio, el estado de la página, la actividad del equipo y quién puede entrar.",
       admin: true,
       tabs: [
+        ["resumen", "Resumen", vistaResumen],
         ["actividad", "Actividad", vistaControl],
         ["usuarios", "Usuarios", vistaUsuarios],
       ],
@@ -538,16 +609,14 @@
     });
   }
   // Direcciones antiguas que ahora viven dentro de un grupo.
-  const ALIAS = { pedidos: "inicio", inventario: "web/productos", usuarios: "control/usuarios" };
+  const ALIAS = { pedidos: "inicio", inventario: "web/productos", usuarios: "control/usuarios", cobro: "costos/costos", gastos: "costos/gastos", ajustes: "web/ajustes" };
 
   const RUTAS = {
     inicio: { titulo: "Inicio", icono: "inicio", vista: vistaInicio },
-    cobro: { titulo: "Costos", icono: "cobro", vista: vistaCobro },
-    gastos: { titulo: "Gastos", icono: "gastos", vista: vistaGastos },
+    costos: { titulo: "Costos y gastos", corto: "Costos", icono: "cobro", vista: vistaGrupo("costos") },
     reportes: { titulo: "Reportes", icono: "reportes", vista: vistaGrupo("reportes") },
     web: { titulo: "Página web", icono: "web", vista: vistaGrupo("web") },
     ruta: { titulo: "Ruta del día", icono: "pedidos", vista: vistaRuta, oculta: true },
-    ajustes: { titulo: "Ajustes", icono: "ajustes", vista: vistaAjustes, pc: true },
     perfil: { titulo: "Mi perfil", icono: "perfil", vista: vistaPerfil },
     control: { titulo: "Panel de control", icono: "control", vista: vistaGrupo("control"), pc: true, admin: true },
   };
@@ -555,13 +624,16 @@
   async function entrarApp(user) {
     S.user = user;
     $app.innerHTML = '<div class="tl-cargando"><span class="tl-spinner" aria-hidden="true"></span>Cargando…</div>';
+    const ingreso = iniciarIngreso();
     try {
       const filas = await api.listar("perfiles", { filtros: [["id", "eq", user.id]] });
       S.perfil = filas[0] || null;
-      if (!S.perfil || !S.perfil.activo) return pantallaPendiente(user.email);
+      if (!S.perfil || !S.perfil.activo) { if (ingreso) ingreso.quitar(); return pantallaPendiente(user.email); }
+      if (ingreso) ingreso.saludo();
       const aj = await api.listar("ajustes", { filtros: [["id", "eq", 1]] });
       S.ajustes = aj[0] || { valor_hora: 4000, gastos_fijos_pct: 10, margen_pct: 60, redondeo: 500 };
     } catch (e) {
+      if (ingreso) ingreso.quitar();
       $app.innerHTML = '<div class="tl-login"><div class="tl-login-card">' + MARCA +
         '<h1>No se pudo cargar</h1><p class="tl-sub">' + esc(errMsg(e)) + "</p>" +
         '<button class="tl-btn tl-btn--pri tl-btn--full" id="rt">Reintentar</button>' +
@@ -573,6 +645,7 @@
     pintarShell();
     if (!RUTAS[rutaActual()] && !ALIAS[rutaActual()]) history.replaceState(null, "", location.pathname + "#/inicio");
     navegar();
+    if (ingreso) ingreso.terminar();
     // Registro del último acceso y aviso de presencia (no bloquean la pantalla).
     api.actualizar("perfiles", user.id, { ultimo_acceso: new Date().toISOString() }).catch(() => {});
     entrarPresencia();
@@ -629,7 +702,7 @@
      Actividad del equipo: cada cambio queda anotado y el administrador
      lo ve al instante en una ventana flotante (3 segundos).
      ------------------------------------------------------------------ */
-  const HOJAS_NOMBRE = { avisos: "Avisos", arma_torta: "Arma tu torta", banqueteria: "Banquetería", secciones: "secciones encendidas", vitrina: "orden de la vitrina", bloqueos: "días bloqueados" };
+  const HOJAS_NOMBRE = { avisos: "Avisos", arma_torta: "Arma tu torta", banqueteria: "Banquetería", secciones: "secciones encendidas", vitrina: "orden de la vitrina", bloqueos: "días bloqueados", galeria: "galería «Tortas que hicimos»", faq: "preguntas frecuentes", quiz: "quiz ¿No sabes qué pedir?", ofertas: "ofertas por producto" };
   const ACT_TABLAS = {
     pedidos: ["agregó un pedido", "modificó un pedido", "eliminó un pedido"],
     cupones: ["creó un cupón de descuento", "modificó un cupón de descuento", "eliminó un cupón de descuento"],
@@ -685,7 +758,11 @@
     a.actualizar = async (tabla, id, cambios) => { const r = await base.actualizar(tabla, id, cambios); anotar(textoActividad("actualizar", tabla, cambios, id)); return r; };
     a.borrar = async (tabla, id) => { const r = await base.borrar(tabla, id); anotar(textoActividad("borrar", tabla, null, id)); return r; };
     a.borrarDonde = async (tabla, col, val) => { const r = await base.borrarDonde(tabla, col, val); anotar(textoActividad("borrar", tabla, { [col]: val })); return r; };
-    if (base.guardarContenido) a.guardarContenido = async (clave, filas) => { const r = await base.guardarContenido(clave, filas); anotar("actualizó la página web (" + (HOJAS_NOMBRE[clave] || clave) + ")"); return r; };
+    if (base.guardarContenido) a.guardarContenido = async (clave, filas) => {
+      let r;
+      try { r = await base.guardarContenido(clave, filas); }
+      catch (ex) { throw /check constraint|contenido_clave/i.test((ex && ex.message) || "") ? { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía)." } : ex; }
+      anotar("actualizó la página web (" + (HOJAS_NOMBRE[clave] || clave) + ")"); return r; };
     if (base.cambiarClave) a.cambiarClave = async (clave) => { const r = await base.cambiarClave(clave); anotar("cambió su contraseña"); return r; };
     return a;
   }
@@ -695,11 +772,11 @@
      u otro equipo), la pantalla abierta se vuelve a cargar sola.
      ------------------------------------------------------------------ */
   const TABLAS_DE = {
-    inicio: ["pedidos", "gastos", "contenido"], ruta: ["pedidos"], gastos: ["gastos"],
-    cobro: ["insumos", "recetas", "receta_insumos", "ajustes", "productos"],
-    web: ["productos", "categorias", "categorias_ocultas", "contenido", "cupones", "pedidos"],
+    inicio: ["pedidos", "gastos", "contenido"], ruta: ["pedidos"],
+    costos: ["insumos", "recetas", "receta_insumos", "ajustes", "productos", "gastos"],
+    web: ["productos", "categorias", "categorias_ocultas", "contenido", "cupones", "pedidos", "ajustes"],
     reportes: ["pedidos", "gastos", "productos"],
-    ajustes: ["ajustes"],
+    control: ["pedidos", "productos", "cupones", "contenido"],
   };
   let ultimaEscritura = 0, refrescoPendiente = false, timerRefresco = null, canalCambios = null, ocultoDesde = 0;
   function pedirRefresco(tabla) {
@@ -824,7 +901,7 @@
       .map((k) => {
         const r = RUTAS[k];
         const cls = (r.pc ? "tl-nav-solo-pc" : "") + (r.admin ? " tl-nav-admin" : "");
-        const txt = k === "perfil" ? '<span class="tl-nav-solo-pc" style="display:contents">Mi perfil</span>' : esc(r.titulo);
+        const txt = k === "perfil" ? '<span class="tl-nav-solo-pc" style="display:contents">Mi perfil</span>' : r.corto ? '<span class="tl-nav-t-pc">' + esc(r.titulo) + '</span><span class="tl-nav-t-movil">' + esc(r.corto) + "</span>" : esc(r.titulo);
         return (r.admin ? '<span class="tl-nav-sep tl-nav-solo-pc">Administrador</span>' : "") +
           '<a href="#/' + k + '" data-ruta="' + k + '" class="' + cls + '">' + IC[r.icono] +
           (k === "perfil" ? '<span class="tl-nav-txt-perfil">Más</span>' : "<span>" + txt + "</span>") + "</a>";
@@ -870,7 +947,7 @@
       history.replaceState(null, "", location.pathname + "#/inicio");
     }
     document.querySelectorAll(".tl-nav a").forEach((a) => {
-      const activo = a.dataset.ruta === ruta || (ruta === "ruta" && a.dataset.ruta === "inicio") || (ruta === "ajustes" || ruta === "control") && a.dataset.ruta === "perfil" && !window.matchMedia("(min-width: 900px)").matches;
+      const activo = a.dataset.ruta === ruta || (ruta === "ruta" && a.dataset.ruta === "inicio") || ruta === "control" && a.dataset.ruta === "perfil" && !window.matchMedia("(min-width: 900px)").matches;
       a.classList.toggle("is-activo", activo);
       if (activo) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
@@ -1523,7 +1600,7 @@
       "<div><dt>Ventas (pedidos del mes)</dt><dd>" + plata(ventasMes) + "</dd></div>" +
       "<div><dt>Gastos registrados</dt><dd>" + plata(gastosMes) + "</dd></div>" +
       '<div><dt>Resultado</dt><dd class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</dd></div></dl>" +
-      '<div class="tl-botones-2"><a class="tl-btn tl-btn--oro tl-rep-link" href="#/reportes/mes">' + IC.reportes + 'Reporte del mes</a><a class="tl-btn tl-btn--sec" href="#/gastos">Ver gastos</a></div>' +
+      '<div class="tl-botones-2"><a class="tl-btn tl-btn--oro tl-rep-link" href="#/reportes/mes">' + IC.reportes + 'Reporte del mes</a><a class="tl-btn tl-btn--sec" href="#/costos/gastos">Ver gastos</a></div>' +
       "</section></div></div>" +
       '<h2 class="tl-seccion">Próximas entregas</h2>' +
       '<div class="tl-proximas">' +
@@ -1862,7 +1939,7 @@
         '<button type="button" role="tab" data-tab="insumos" class="' + (EC.tab === "insumos" ? "is-activo" : "") + '">Insumos (' + insumosL.length + ")</button></div>" +
         '<div class="tl-form" style="margin-bottom:12px"><input type="search" id="cb-buscar" placeholder="Buscar…" value="' + esc(EC.buscar) + '" aria-label="Buscar"></div>' +
         '<div id="cb-lista">' + cuerpo + "</div>" +
-        '<p style="font-size:0.8rem;color:var(--suave);margin-top:16px">Cada receta define su valor hora, gastos operativos, ganancia y redondeo. Una receta nueva parte con los de Ajustes: valor hora ' + plata(S.ajustes.valor_hora) + " · gastos " + dec(S.ajustes.gastos_fijos_pct) + "% · ganancia " + dec(S.ajustes.margen_pct) + "% · redondeo " + plata(S.ajustes.redondeo) + ' — <a href="#/ajustes">cambiar</a></p>';
+        '<p style="font-size:0.8rem;color:var(--suave);margin-top:16px">Cada receta define su valor hora, gastos operativos, ganancia y redondeo. Una receta nueva parte con los de Ajustes: valor hora ' + plata(S.ajustes.valor_hora) + " · gastos " + dec(S.ajustes.gastos_fijos_pct) + "% · ganancia " + dec(S.ajustes.margen_pct) + "% · redondeo " + plata(S.ajustes.redondeo) + ' — <a href="#/web/ajustes">cambiar</a></p>';
       const buscar = document.getElementById("cb-buscar");
       buscar.oninput = () => {
         EC.buscar = buscar.value;
@@ -2208,7 +2285,13 @@
   }
   const slugCategoria = (t) => sinTilde(t).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   const ETIQUETAS = ["", "Destacado", "Nuevo", "Agotado", "Edición limitada", "Por encargo"];
-  const EI = { cat: "todas", buscar: "" };
+  const EI = { cat: "todas", buscar: "", estado: "todos" };
+  // Productos guardados para usarlos más adelante: quedan en la base de datos,
+  // ocultos y sin categoría de la vitrina (p. ej. al eliminar una categoría).
+  const GUARDADOS = "guardados";
+  const NOMBRE_GUARDADOS = "Guardados para después 📦";
+  // Filtros de los cuadros de arriba (En la vitrina, Ocultos o apagados, Agotados, Total).
+  const ESTADOS_INV = { todos: "Todos los productos", vitrina: "En la vitrina", ocultos: "Ocultos o apagados", agotados: "Agotados" };
 
   // Dirección de la foto para mostrarla en el panel (Drive, Supabase o carpeta del sitio).
   function fotoProducto(p) {
@@ -2246,15 +2329,21 @@
 
   async function vistaInventario(main, vigente) {
     let vitrinaFilas;
-    const [productos, ocultasFilas, nuevasFilas, vitrinaLeida] = await Promise.all([
+    const [productos, ocultasFilas, nuevasFilas, vitrinaLeida, ofertasLeidas] = await Promise.all([
       api.listar("productos", { orden: ["orden", "id"] }),
       // null = falta ejecutar supabase.sql (tabla nueva): el resto sigue funcionando
       api.listar("categorias_ocultas").catch(() => null),
       api.listar("categorias", { orden: ["orden", "creado"] }).catch(() => null),
       api.leerContenido ? api.leerContenido("vitrina").catch(() => null) : null,
+      api.leerContenido ? api.leerContenido("ofertas").catch(() => null) : null,
     ]);
     if (!vigente()) return;
     cargarCategorias(nuevasFilas);
+    // Ofertas por producto activas ahora (se marcan en la lista).
+    const ofertaActiva = new Map();
+    (ofertasLeidas || []).filter((o) => o && o.producto && estadoOferta(o)[1] === "ok").forEach((o) => {
+      if (!ofertaActiva.has(o.producto) || ofertaActiva.get(o.producto) < num(o.porcentaje)) ofertaActiva.set(o.producto, Math.round(num(o.porcentaje)));
+    });
     vitrinaFilas = vitrinaLeida;
     // Orden de la vitrina: las categorías en el orden elegido y, dentro de cada una,
     // los productos por precio (como siempre) o en el orden manual que se haya elegido.
@@ -2279,7 +2368,9 @@
     }
     const conCategorias = ocultasFilas !== null;
     const conNuevas = nuevasFilas !== null;
-    if (EI.cat !== "todas" && !CATEGORIAS_VITRINA[EI.cat]) EI.cat = "todas";
+    const sinCategoria = (p) => !CATEGORIAS_VITRINA[p.categoria];
+    const hayGuardados = productos.some(sinCategoria);
+    if (EI.cat !== "todas" && !CATEGORIAS_VITRINA[EI.cat] && !(EI.cat === GUARDADOS && hayGuardados)) EI.cat = "todas";
     const apagadas = new Set((ocultasFilas || []).map((c) => c.categoria));
     const estaAgotado = (p) => !!p.agotado || /^agotado$/i.test(p.etiqueta || "");
     const enVitrina = (p) => p.visible && !apagadas.has(p.categoria);
@@ -2288,29 +2379,42 @@
       const visibles = productos.filter(enVitrina).length;
       const agotados = productos.filter((p) => enVitrina(p) && estaAgotado(p)).length;
       const q = EI.buscar.toLowerCase();
-      const lista = productos.filter((p) => (EI.cat === "todas" || p.categoria === EI.cat) && (!q || p.nombre.toLowerCase().includes(q)));
+      const pasaEstado = (p) => EI.estado === "vitrina" ? enVitrina(p) : EI.estado === "ocultos" ? !enVitrina(p) : EI.estado === "agotados" ? enVitrina(p) && estaAgotado(p) : true;
+      const deCat = (p) => EI.cat === "todas" || (EI.cat === GUARDADOS ? sinCategoria(p) : p.categoria === EI.cat);
+      const lista = productos.filter((p) => deCat(p) && pasaEstado(p) && (!q || p.nombre.toLowerCase().includes(q)));
+      const filtrando = EI.estado !== "todos";
       // Las categorías nuevas se muestran aunque estén vacías (para agregarles productos).
       const cats = ordenCategorias();
       const grupos = cats.map((c) => ({ c, items: delaCategoria(c, lista) }))
-        .filter((g) => g.items.length || (CAT_NUEVAS.indexOf(g.c) > -1 && !q && (EI.cat === "todas" || EI.cat === g.c)));
-      const puedeMover = !q;   // con una búsqueda activa no se mueve (la lista está incompleta)
+        .filter((g) => g.items.length || (CAT_NUEVAS.indexOf(g.c) > -1 && !q && !filtrando && (EI.cat === "todas" || EI.cat === g.c)));
+      // Al final, los productos guardados (sin categoría de la vitrina).
+      const guardados = lista.filter(sinCategoria).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+      if (guardados.length) grupos.push({ c: GUARDADOS, items: guardados, guardados: true });
+      const puedeMover = !q && !filtrando;   // con una búsqueda o un filtro activo no se mueve (la lista está incompleta)
+      const cuadro = (k, txt, n, extra) => '<button type="button" class="tl-metrica tl-metrica--btn' + (k === "vitrina" ? " tl-metrica--oscura" : "") + (EI.estado === k ? " is-activo" : "") + '" data-estado="' + k + '" aria-pressed="' + (EI.estado === k) + '" title="Ver ' + esc(ESTADOS_INV[k].toLowerCase()) + '"><span>' + txt + "</span><strong" + (extra || "") + ">" + n + "</strong></button>";
       main.innerHTML =
         '<div class="tl-head"><div><h1>Productos de la vitrina</h1><p>Lo que cambies aquí se ve en guscake.cl al recargar la página.</p></div>' +
         '<div class="tl-head-acc">' + (conNuevas ? '<button type="button" class="tl-btn tl-btn--sec" data-acc="nueva-cat">' + IC.mas + "Nueva categoría</button>" : "") +
         '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo producto</button></div></div>" +
-        '<div class="tl-metricas">' +
-        '<div class="tl-metrica tl-metrica--oscura"><span>En la vitrina</span><strong>' + visibles + "</strong></div>" +
-        '<div class="tl-metrica"><span>Ocultos o apagados</span><strong>' + (productos.length - visibles) + "</strong></div>" +
-        '<div class="tl-metrica"><span>Agotados</span><strong class="' + (agotados ? "tl-neg" : "") + '">' + agotados + "</strong></div>" +
-        '<div class="tl-metrica"><span>Total</span><strong>' + productos.length + "</strong></div></div>" +
+        '<div class="tl-metricas tl-metricas--filtro">' +
+        cuadro("vitrina", "En la vitrina", visibles) +
+        cuadro("ocultos", "Ocultos o apagados", productos.length - visibles) +
+        cuadro("agotados", "Agotados", agotados, agotados ? ' class="tl-neg"' : "") +
+        cuadro("todos", "Total", productos.length) + "</div>" +
+        (filtrando ? '<div class="tl-inv-filtro" role="status"><span>Mostrando <strong>' + esc(ESTADOS_INV[EI.estado].toLowerCase()) + "</strong>: " + lista.length + (lista.length === 1 ? " producto" : " productos") +
+          (EI.estado === "ocultos" ? ". Enciende el interruptor «En vitrina» o la categoría para volver a mostrarlos." : EI.estado === "agotados" ? ". Toca «Disponible» cuando vuelvan a estar a la venta." : ".") +
+          '</span><button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-estado="todos">Ver todos</button></div>' : "") +
         '<p class="tl-ayuda-hoja tl-orden-ayuda">Usa las flechas <strong>↑ ↓</strong> para cambiar el orden de las categorías y de los productos en guscake.cl. Si no mueves nada, los productos se ordenan por precio.</p>' +
-        '<div class="tl-chips">' + [["todas", "Todas"]].concat(cats.map((c) => [c, CATEGORIAS_VITRINA[c]]))
+        '<div class="tl-chips">' + [["todas", "Todas"]].concat(cats.map((c) => [c, CATEGORIAS_VITRINA[c]])).concat(hayGuardados ? [[GUARDADOS, NOMBRE_GUARDADOS]] : [])
           .map((x) => '<button type="button" class="tl-chip' + (EI.cat === x[0] ? " is-activo" : "") + '" data-cat="' + x[0] + '">' + esc(x[1]) + "</button>").join("") + "</div>" +
         '<div class="tl-form" style="margin-bottom:12px"><input type="search" id="inv-buscar" placeholder="Buscar producto…" value="' + esc(EI.buscar) + '" aria-label="Buscar producto"></div>' +
         (!productos.length && !CAT_NUEVAS.length
           ? '<div class="tl-vacio">El inventario está vacío. Mientras lo esté, la vitrina sigue usando la planilla de Google.<br>Carga los productos actuales con <strong>productos-iniciales.sql</strong> (guía, paso 11) o crea el primero con «Nuevo producto».</div>'
           : grupos.length
             ? grupos.map((g) => {
+              if (g.guardados) return '<div class="tl-cat tl-cat--guardados"><div class="tl-cat-cab"><h3 class="tl-grupo">' + esc(NOMBRE_GUARDADOS) + " <span>(" + g.items.length + ")</span></h3></div>" +
+                '<p class="tl-cat-aviso">Estos productos siguen en la base de datos pero <strong>no se muestran en la página</strong>. Ábrelos y elige una categoría cuando quieras volver a usarlos, o súmalos a una categoría nueva con «Agregar productos».</p>' +
+                '<ul class="tl-lista">' + g.items.map((p) => filaProducto(p, "", true)).join("") + "</ul></div>";
               const off = apagadas.has(g.c);
               const nueva = CAT_NUEVAS.indexOf(g.c) > -1;
               const ci = cats.indexOf(g.c);
@@ -2322,7 +2426,8 @@
               (puedeMover && EI.cat === "todas" ? '<span class="tl-mover" role="group" aria-label="Mover la categoría ' + esc(CATEGORIAS_VITRINA[g.c]) + '">' +
                 '<button type="button" class="tl-mover-btn" data-acc="cat-subir" data-slug="' + esc(g.c) + '"' + (ci === 0 ? " disabled" : "") + ' aria-label="Subir categoría" title="Subir categoría">' + IC.arriba + '</button>' +
                 '<button type="button" class="tl-mover-btn" data-acc="cat-bajar" data-slug="' + esc(g.c) + '"' + (ci === cats.length - 1 ? " disabled" : "") + ' aria-label="Bajar categoría" title="Bajar categoría">' + IC.abajo + '</button></span>' : "") +
-              (nueva && !g.items.length ? '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="borrar-cat" data-slug="' + esc(g.c) + '">' + IC.basura + "Eliminar</button>" : "") +
+              (nueva && !filtrando && !q ? '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="sumar-cat" data-slug="' + esc(g.c) + '">' + IC.mas + "Agregar productos</button>" : "") +
+              (nueva ? '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="borrar-cat" data-slug="' + esc(g.c) + '">' + IC.basura + "Eliminar</button>" : "") +
               (conCategorias
                 ? '<label class="tl-cat-switch" title="Encender o apagar toda la categoría en la página"><input type="checkbox" role="switch" data-cat-vis="' + esc(g.c) + '"' + (off ? "" : " checked") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (off ? "Categoría apagada" : "Categoría encendida") + "</span></label>"
                 : "") + "</div></div>" +
@@ -2331,37 +2436,51 @@
                 : "Productos ordenados por precio, de menor a mayor.") + "</p>" : "") +
               (off ? '<p class="tl-cat-aviso">Apagada: ninguno de estos productos se muestra en la página. Enciéndela para volver a mostrarlos.</p>' : "") +
               (!g.items.length ? '<div class="tl-cat-vacia"><span>Esta categoría aún no tiene productos. No se muestra en la página hasta que tenga al menos uno.</span>' +
-                '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="nuevo" data-en="' + esc(g.c) + '">' + IC.mas + "Agregar producto</button></div>" : "") +
+                '<span class="tl-cat-vacia-acc"><button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="sumar-cat" data-slug="' + esc(g.c) + '">' + IC.mas + "Productos que ya existen</button>" +
+                '<button type="button" class="tl-btn tl-btn--oro tl-btn--sm" data-acc="nuevo" data-en="' + esc(g.c) + '">' + IC.mas + "Producto nuevo</button></span></div>" : "") +
               '<ul class="tl-lista">' + g.items.map((p, pi) => {
-                const foto = fotoProducto(p);
                 const mover = puedeMover && g.items.length > 1 ? '<span class="tl-mover" role="group" aria-label="Mover ' + esc(p.nombre) + '">' +
                   '<button type="button" class="tl-mover-btn" data-acc="prod-subir"' + (pi === 0 ? " disabled" : "") + ' aria-label="Subir ' + esc(p.nombre) + '" title="Subir">' + IC.arriba + '</button>' +
                   '<button type="button" class="tl-mover-btn" data-acc="prod-bajar"' + (pi === g.items.length - 1 ? " disabled" : "") + ' aria-label="Bajar ' + esc(p.nombre) + '" title="Bajar">' + IC.abajo + '</button></span>' : puedeMover ? '<span class="tl-mover tl-mover--hueco" aria-hidden="true"></span>' : "";
+                return filaProducto(p, mover, false);
+              }).join("") + "</ul></div>";
+            }).join("")
+            : '<div class="tl-vacio">' + (filtrando ? "No hay productos en «" + esc(ESTADOS_INV[EI.estado]) + "»" + (q || EI.cat !== "todas" ? " con este filtro" : "") + ". 🎉" : "Ningún producto coincide.") + "</div>");
+      const b = document.getElementById("inv-buscar");
+      b.oninput = () => { EI.buscar = b.value; const pos = b.selectionStart; pintar(); const b2 = document.getElementById("inv-buscar"); b2.focus(); try { b2.setSelectionRange(pos, pos); } catch (e) { /* search */ } };
+    }
+    function filaProducto(p, mover, guardado) {
+                const foto = fotoProducto(p);
                 const ago = estaAgotado(p);
-                return '<li class="tl-item tl-prod tl-prod--inv' + (p.visible ? "" : " is-oculto") + (ago ? " is-agotado" : "") + '" data-id="' + p.id + '">' +
+                const pctOf = ofertaActiva.get(p.slug);
+                return '<li class="tl-item tl-prod tl-prod--inv' + (p.visible && !guardado ? "" : " is-oculto") + (ago ? " is-agotado" : "") + '" data-id="' + p.id + '">' +
                   '<button type="button" class="tl-prod-abrir" data-acc="editar" aria-label="Editar ' + esc(p.nombre) + '">' +
                   '<span class="tl-prod-foto">' + (foto ? '<img src="' + esc(foto) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + "</span>" +
                   '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.nombre) + "</span>" +
                   '<span class="tl-item-linea"><span class="tl-item-sub">' + esc(precioDesde(p)) + ((p.opciones || []).length > 1 ? " · " + p.opciones.length + " tamaños" : "") + "</span>" +
                   (p.etiqueta && !/^agotado$/i.test(p.etiqueta) ? '<span class="tl-etq">' + esc(p.etiqueta) + "</span>" : "") +
+                  (pctOf ? '<span class="tl-etq tl-etq--oferta" title="Oferta activa (Cupones y ofertas)">Oferta −' + pctOf + "%</span>" : "") +
                   "</span></span></button>" +
-                  '<div class="tl-prod-ctrl">' + mover +
+                  (guardado ? '<div class="tl-prod-ctrl"><button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="editar">Elegir categoría</button></div></li>' : "") +
+                  (guardado ? "" : '<div class="tl-prod-ctrl">' + mover +
                   '<div class="tl-disp" role="radiogroup" aria-label="Disponibilidad de ' + esc(p.nombre) + '">' +
                   '<button type="button" role="radio" class="tl-disp-si" data-disp="si" aria-checked="' + !ago + '">Disponible</button>' +
                   '<button type="button" role="radio" class="tl-disp-no" data-disp="no" aria-checked="' + ago + '">Agotado</button></div>' +
                   '<label class="tl-switch tl-prod-vis" title="Mostrar u ocultar en la vitrina"><input type="checkbox" data-k="visible"' + (p.visible ? " checked" : "") + "><span>" + (p.visible ? "En vitrina" : "Oculto") + "</span></label>" +
-                  "</div></li>";
-              }).join("") + "</ul></div>";
-            }).join("")
-            : '<div class="tl-vacio">Ningún producto coincide.</div>');
-      const b = document.getElementById("inv-buscar");
-      b.oninput = () => { EI.buscar = b.value; const pos = b.selectionStart; pintar(); const b2 = document.getElementById("inv-buscar"); b2.focus(); try { b2.setSelectionRange(pos, pos); } catch (e) { /* search */ } };
+                  "</div></li>");
     }
     pintar();
 
     main.onclick = async (e) => {
       const chip = e.target.closest("[data-cat]");
       if (chip) { EI.cat = chip.dataset.cat; return pintar(); }
+      const est = e.target.closest("[data-estado]");
+      if (est) {
+        EI.estado = EI.estado === est.dataset.estado && est.classList.contains("tl-metrica") ? "todos" : est.dataset.estado;
+        pintar();
+        if (EI.estado !== "todos") { const c = main.querySelector(".tl-inv-filtro"); if (c) c.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+        return;
+      }
       // Disponible / Agotado: solo uno de los dos a la vez
       const disp = e.target.closest("[data-disp]");
       if (disp) {
@@ -2384,7 +2503,8 @@
       const b = e.target.closest("[data-acc]");
       if (!b) return;
       if (b.dataset.acc === "nuevo") { if (b.dataset.en) EI.cat = b.dataset.en; return formProducto(null, productos, navegar); }
-      if (b.dataset.acc === "nueva-cat") return formCategoria(navegar);
+      if (b.dataset.acc === "nueva-cat") return formCategoria((slug) => (slug ? formSumarCategoria(slug, productos, navegar) : navegar()));
+      if (b.dataset.acc === "sumar-cat") return formSumarCategoria(b.dataset.slug, productos, navegar);
       if (b.dataset.acc === "cat-subir" || b.dataset.acc === "cat-bajar") {
         const cats = ordenCategorias();
         const k = cats.indexOf(b.dataset.slug), j = k + (b.dataset.acc === "cat-subir" ? -1 : 1);
@@ -2423,9 +2543,12 @@
       if (b.dataset.acc === "borrar-cat") {
         const slug = b.dataset.slug;
         const nom = CATEGORIAS_VITRINA[slug] || slug;
-        if (productos.some((p) => p.categoria === slug)) return toast("Primero mueve o elimina los productos de " + nom + ".", true);
-        if (!(await confirmar("Eliminar categoría", "Se eliminará la categoría «" + nom + "». No tiene productos, así que la página no cambia.", "Eliminar"))) return;
+        const suyos = productos.filter((p) => p.categoria === slug);
+        if (!(await confirmar("Eliminar categoría", suyos.length
+          ? "Se eliminará la categoría «" + nom + "» de la página. " + (suyos.length === 1 ? "Su producto no se borra: queda guardado" : "Sus " + suyos.length + " productos no se borran: quedan guardados") + " en el inventario (ocultos), en «Guardados para después», para usarlos en otra sección más adelante."
+          : "Se eliminará la categoría «" + nom + "». No tiene productos, así que la página no cambia.", "Eliminar"))) return;
         try {
+          await Promise.all(suyos.map((p) => api.actualizar("productos", p.id, { categoria: GUARDADOS, visible: false, actualizado: new Date().toISOString() })));
           await api.borrarDonde("categorias", "slug", slug);
           delete CATEGORIAS_VITRINA[slug];
           if (apagadas.has(slug)) await api.borrarDonde("categorias_ocultas", "categoria", slug).catch(() => null);
@@ -2475,7 +2598,7 @@
       titulo: "Nueva categoría",
       html:
         '<form class="tl-form" novalidate>' +
-        '<p class="tl-ayuda-hoja" style="margin:0">Aparece como una fila nueva en la vitrina de guscake.cl, al final de las demás categorías, en cuanto tenga al menos un producto visible. Después puedes moverla con las flechas ↑ ↓.</p>' +
+        '<p class="tl-ayuda-hoja" style="margin:0">Aparece como una fila nueva en la vitrina de guscake.cl, al final de las demás categorías, en cuanto tenga al menos un producto visible. Después puedes moverla con las flechas ↑ ↓. Al crearla podrás sumarle productos que ya existen o crear productos nuevos.</p>' +
         '<div class="tl-fila tl-fila--cat"><label class="tl-campo"><span>Nombre *</span><input name="nombre" maxlength="40" placeholder="Ej.: Sin azúcar" required></label>' +
         '<label class="tl-campo tl-campo--emoji"><span>Emoji</span><input name="emoji" maxlength="8" placeholder="🍓" autocomplete="off"></label></div>' +
         '<div class="tl-cat-prev" aria-live="polite">Así se verá: <strong id="cat-prev">Nueva categoría</strong></div>' +
@@ -2503,8 +2626,10 @@
       if (repetida) { err.textContent = "Ya existe una categoría con ese nombre."; err.hidden = false; return; }
       try {
         await conBoton(f.querySelector("[type=submit]"), () => api.crear("categorias", { slug, nombre, emoji, orden: CAT_NUEVAS.length + 1 }));
-        toast("Categoría «" + nombre + "» creada. Agrégale productos para que aparezca en la página.");
-        m.cerrar(); alGuardar();
+        CATEGORIAS_VITRINA[slug] = nombre + (emoji ? " " + emoji : "");
+        if (CAT_NUEVAS.indexOf(slug) === -1) CAT_NUEVAS.push(slug);
+        toast("Categoría «" + nombre + "» creada");
+        m.cerrar(); alGuardar(slug);
       } catch (ex) {
         err.textContent = ex && ex.code === "23505" ? "Ya existe una categoría con ese nombre." : /categorias/i.test((ex && ex.message) || "") ? "Falta ejecutar supabase.sql (tabla «categorias»)." : errMsg(ex);
         err.hidden = false;
@@ -2512,10 +2637,82 @@
     });
   }
 
+  // Sumar productos a una categoría: copiar productos que ya existen (siguen
+  // también en su categoría), moverlos, o crear uno nuevo.
+  function formSumarCategoria(slug, productos, alGuardar) {
+    const nom = CATEGORIAS_VITRINA[slug] || slug;
+    const otros = productos.filter((p) => p.categoria !== slug);
+    const grupos = Object.keys(CATEGORIAS_VITRINA).filter((c) => c !== slug && otros.some((p) => p.categoria === c))
+      .map((c) => [c, CATEGORIAS_VITRINA[c]]).concat(otros.some((p) => !CATEGORIAS_VITRINA[p.categoria]) ? [[GUARDADOS, NOMBRE_GUARDADOS]] : []);
+    const deGrupo = (c) => otros.filter((p) => (c === GUARDADOS ? !CATEGORIAS_VITRINA[p.categoria] : p.categoria === c)).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+    const m = abrirModal({
+      titulo: "Agregar productos a " + nom,
+      ancha: true,
+      html: '<form class="tl-form" novalidate>' +
+        '<div class="tl-sumar-opc">' +
+        '<button type="button" class="tl-sumar-nuevo" data-acc="crear"><b>' + IC.mas + 'Crear un producto nuevo</b><small>Se guarda en la base de datos y puedes volver a usarlo después en otra sección.</small></button>' +
+        "</div>" +
+        '<div class="tl-campo"><span>O elige productos que ya existen</span>' +
+        '<input type="search" class="tl-sumar-buscar" placeholder="Buscar producto…" aria-label="Buscar producto"></div>' +
+        '<div class="tl-sumar-lista">' + (grupos.length ? grupos.map((g) => '<fieldset class="tl-sumar-grupo"><legend>' + esc(g[1]) + "</legend>" +
+          deGrupo(g[0]).map((p) => '<label class="tl-sumar-item" data-nombre="' + esc(sinTilde(p.nombre)) + '"><input type="checkbox" name="sel" value="' + p.id + '">' +
+            '<span class="tl-prod-foto">' + (fotoProducto(p) ? '<img src="' + esc(fotoProducto(p)) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + "</span>" +
+            "<span><strong>" + esc(p.nombre) + "</strong><small>" + esc(precioDesde(p)) + (p.visible ? "" : " · oculto") + "</small></span></label>").join("") + "</fieldset>").join("")
+          : '<div class="tl-vacio">No hay otros productos en el inventario.</div>') + "</div>" +
+        '<div class="tl-campo"><span>¿Cómo se agregan?</span><div class="tl-sumar-modo">' +
+        '<label class="tl-opcion"><input type="radio" name="modo" value="copiar" checked><span><strong>Copiar</strong><small>El producto queda en las dos categorías (se crea una copia que puedes editar aparte, p. ej. con otro precio).</small></span></label>' +
+        '<label class="tl-opcion"><input type="radio" name="modo" value="mover"><span><strong>Mover</strong><small>El producto sale de su categoría actual y pasa a ' + esc(nom) + ".</small></span></label></div></div>" +
+        '<label class="tl-opcion"><input type="checkbox" name="publicar" checked><span><strong>Publicar en la vitrina</strong><small>Desmárcalo para dejarlos listos pero ocultos hasta que quieras mostrarlos.</small></span></label>' +
+        '<div class="tl-error" hidden></div>' +
+        '<div class="tl-modal-acciones"><button type="button" class="tl-btn tl-btn--sec" data-cerrar>Ahora no</button>' +
+        '<button type="submit" class="tl-btn tl-btn--pri">Agregar seleccionados</button></div></form>',
+    });
+    const f = m.el.querySelector("form");
+    const btn = f.querySelector("[type=submit]");
+    const contar = () => { const n = f.querySelectorAll("[name=sel]:checked").length; btn.textContent = n ? "Agregar " + n + (n === 1 ? " producto" : " productos") : "Agregar seleccionados"; };
+    f.addEventListener("change", contar);
+    f.querySelector(".tl-sumar-buscar").addEventListener("input", (e) => {
+      const q = sinTilde(e.target.value.trim());
+      f.querySelectorAll(".tl-sumar-item").forEach((l) => { l.hidden = !!q && !l.dataset.nombre.includes(q); });
+      f.querySelectorAll(".tl-sumar-grupo").forEach((g) => { g.hidden = !g.querySelector(".tl-sumar-item:not([hidden])"); });
+    });
+    f.querySelector("[data-acc=crear]").addEventListener("click", () => {
+      m.cerrar();
+      EI.cat = slug;
+      formProducto(null, productos, alGuardar);
+    });
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const err = f.querySelector(".tl-error");
+      err.hidden = true;
+      const ids = Array.from(f.querySelectorAll("[name=sel]:checked")).map((x) => x.value);
+      if (!ids.length) { err.textContent = "Marca al menos un producto, o toca «Crear un producto nuevo»."; err.hidden = false; return; }
+      const modo = f.querySelector("[name=modo]:checked").value;
+      const publicar = f.publicar.checked;
+      const elegidos = productos.filter((p) => ids.indexOf(String(p.id)) > -1);
+      const base = productos.filter((p) => p.categoria === slug).reduce((mx, p) => Math.max(mx, p.orden || 0), 0);
+      try {
+        await conBoton(btn, () => Promise.all(elegidos.map((p, k) => {
+          const ahora = new Date().toISOString();
+          if (modo === "mover") return api.actualizar("productos", p.id, { categoria: slug, visible: publicar, orden: base + (k + 1) * 10, actualizado: ahora });
+          return api.crear("productos", {
+            slug: "p" + Date.now().toString(36) + k, nombre: p.nombre, categoria: slug, descripcion: p.descripcion || "", etiqueta: p.etiqueta || "",
+            opciones: p.opciones || [], hasta: p.hasta || null, orden: base + (k + 1) * 10, visible: publicar, foto: p.foto || "", imagen: p.imagen || "", actualizado: ahora,
+          });
+        })));
+        EI.cat = slug;
+        toast(elegidos.length + (elegidos.length === 1 ? " producto " : " productos ") + (modo === "mover" ? "movido" : "copiado") + (elegidos.length === 1 ? "" : "s") + " a " + nom);
+        m.cerrar(); alGuardar();
+      } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
+    });
+  }
+
   function formProducto(prod, todos, alGuardar) {
     const v = prod || { categoria: EI.cat !== "todas" ? EI.cat : "tortas", opciones: [{ label: "Precio único", price: "" }], etiqueta: "", visible: true, orden: (todos.reduce((m, p) => Math.max(m, p.orden || 0), 0) + 1) };
     const opciones = (v.opciones && v.opciones.length ? v.opciones : [{ label: "", price: "" }]).map((o) => ({ label: o.label, price: o.price, peso: o.peso || "" }));
     let fotoNueva = null;      // Blob listo para subir
+    // Una copia del producto (en otra categoría) usa la misma foto: no se borra si otro la usa.
+    const fotoCompartida = () => !!prod && todos.some((x) => x.id !== prod.id && x.foto && x.foto === prod.foto);
     let quitarFoto = false;
     const m = abrirModal({
       titulo: prod ? "Editar producto" : "Nuevo producto",
@@ -2524,7 +2721,8 @@
         '<form class="tl-form" novalidate><div class="tl-dos"><div class="tl-editor">' +
         '<label class="tl-campo"><span>Nombre *</span><input name="nombre" value="' + esc(v.nombre) + '" placeholder="Ej: Torta Tres Leches" required></label>' +
         '<div class="tl-fila"><label class="tl-campo"><span>Categoría</span><select name="categoria">' +
-        Object.keys(CATEGORIAS_VITRINA).map((c) => '<option value="' + c + '"' + (c === v.categoria ? " selected" : "") + ">" + esc(CATEGORIAS_VITRINA[c]) + "</option>").join("") + "</select></label>" +
+        Object.keys(CATEGORIAS_VITRINA).map((c) => '<option value="' + c + '"' + (c === v.categoria ? " selected" : "") + ">" + esc(CATEGORIAS_VITRINA[c]) + "</option>").join("") +
+        '<option value="' + GUARDADOS + '"' + (!CATEGORIAS_VITRINA[v.categoria] ? " selected" : "") + ">" + esc(NOMBRE_GUARDADOS) + " (no se muestra)</option></select></label>" +
         '<label class="tl-campo"><span>Etiqueta</span><select name="etiqueta">' +
         ETIQUETAS.concat(ETIQUETAS.indexOf(v.etiqueta) === -1 ? [v.etiqueta] : []).map((t) => '<option value="' + esc(t) + '"' + (t === (v.etiqueta || "") ? " selected" : "") + ">" + esc(t || "Ninguna") + "</option>").join("") + "</select></label></div>" +
         '<label class="tl-campo"><span>Descripción</span><textarea name="descripcion" placeholder="Ingredientes, relleno, cobertura…">' + esc(v.descripcion) + "</textarea></label>" +
@@ -2587,7 +2785,7 @@
       if (a === "quitar-foto") { fotoNueva = null; quitarFoto = true; pintarFoto(); }
       if (a === "borrar") {
         if (!(await confirmar("Eliminar producto", "Se borrará «" + prod.nombre + "» del inventario y desaparecerá de la vitrina. Si solo quieres ocultarlo por un tiempo, desmarca «Publicado en la vitrina»."))) return;
-        try { await api.borrar("productos", prod.id); if (prod.foto && api.borrarFoto) api.borrarFoto(prod.foto).catch(() => {}); toast("Producto eliminado"); m.cerrar(); alGuardar(); }
+        try { await api.borrar("productos", prod.id); if (prod.foto && api.borrarFoto && !fotoCompartida()) api.borrarFoto(prod.foto).catch(() => {}); toast("Producto eliminado"); m.cerrar(); alGuardar(); }
         catch (ex) { toast(errMsg(ex), true); }
       }
     });
@@ -2609,13 +2807,15 @@
         opciones: ops, hasta: d.hasta || null, orden: Math.round(num(d.orden)),
         visible: !!f.visible.checked, actualizado: new Date().toISOString(),
       };
+      // «Guardados para después»: queda en la base de datos, pero no en la página.
+      if (!CATEGORIAS_VITRINA[fila.categoria]) { fila.categoria = GUARDADOS; fila.visible = false; }
       try {
         await conBoton(f.querySelector("[type=submit]"), async () => {
           if (fotoNueva) fila.foto = await api.subirFoto(fotoNueva, slug + "-" + Date.now() + ".jpg");
           else if (quitarFoto) fila.foto = "";
           if (prod) await api.actualizar("productos", prod.id, fila);
           else await api.crear("productos", Object.assign({ slug, imagen: "" }, fila));
-          if (prod && prod.foto && (fotoNueva || quitarFoto) && api.borrarFoto) api.borrarFoto(prod.foto).catch(() => {});
+          if (prod && prod.foto && (fotoNueva || quitarFoto) && api.borrarFoto && !fotoCompartida()) api.borrarFoto(prod.foto).catch(() => {});
         });
         toast(prod ? "Producto actualizado" : "Producto agregado al inventario");
         m.cerrar(); alGuardar();
@@ -2689,7 +2889,45 @@
     avisos: { nombre: "Avisos", off: "No se muestra ninguna promoción ni decoración en guscake.cl.", on: "Las promociones y decoraciones encendidas se muestran en guscake.cl." },
     arma_torta: { nombre: "Arma tu torta", off: "El configurador y sus enlaces no aparecen en la página de Encargos.", on: "El configurador aparece en la página de Encargos." },
     banqueteria: { nombre: "Banquetería", off: "El menú no muestra Banquetería y su página avisa que está en pausa.", on: "La página de Banquetería y su cotizador están a la vista." },
+    quiz: { nombre: "Quiz", off: "El botón flotante «¿No sabes qué pedir?» no aparece en guscake.cl.", on: "El botón flotante «¿No sabes qué pedir?» aparece en guscake.cl." },
   };
+  // Tarjeta para encender o apagar toda una sección en la página.
+  function htmlSeccionWeb(clave) {
+    const info = SECCION_INFO[clave];
+    if (!info) return "";
+    const on = SEC_WEB[clave] !== false;
+    return '<div class="tl-seccion-web' + (on ? "" : " is-off") + '">' +
+      '<span class="tl-seccion-web-ico" aria-hidden="true">' + (on ? "🟢" : "⏸️") + "</span>" +
+      '<div class="tl-seccion-web-txt"><strong>Sección «' + esc(info.nombre) + "» " + (on ? "encendida" : "apagada") + " en guscake.cl</strong><small>" + esc(on ? info.on : info.off) + "</small></div>" +
+      '<label class="tl-cat-switch tl-seccion-web-sw"><input type="checkbox" role="switch" data-seccion="' + clave + '"' + (on ? " checked" : "") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (on ? "Encendida" : "Apagada") + "</span></label></div>";
+  }
+  // Galería «Tortas que hicimos»: ocasiones en el orden de la página.
+  const OCASIONES_GALERIA = ["Cumpleaños", "Bautizo", "Matrimonio", "Baby shower", "Aniversario", "Infantiles", "Otras ocasiones"];
+  const ocasionGaleria = (v) => {
+    const t = String(v || "").trim();
+    if (!t) return "Otras ocasiones";
+    return OCASIONES_GALERIA.find((o) => sinTilde(o) === sinTilde(t)) || t.charAt(0).toUpperCase() + t.slice(1);
+  };
+  // Recorta por caracteres completos (sin partir un emoji por la mitad).
+  const corto = (t, n) => { const x = Array.from(String(t || "").replace(/\s+/g, " ").trim()); return x.length > n ? x.slice(0, n - 1).join("").trim() + "…" : x.join(""); };
+  // Preguntas frecuentes: temas y las preguntas con que parte la página.
+  const TEMAS_FAQ = ["Pedidos y anticipación", "Despacho y retiro", "Conservación", "Alérgenos e ingredientes", "Pagos y cancelaciones"];
+  const EMOJI_FAQ = { "pedidos y anticipacion": "📅", "despacho y retiro": "🚚", "conservacion": "❄️", "alergenos e ingredientes": "🌾", "pagos y cancelaciones": "💳" };
+  const FAQ_INICIAL = [
+    {"categoria":"Pedidos y anticipación","pregunta":"¿Con cuánta anticipación debo encargar?","respuesta":"Te recomendamos encargar con al menos 48 horas de anticipación. Para banquetería y eventos, con al menos 3 días. Si lo necesitas antes, escríbenos por WhatsApp: según la disponibilidad del día, muchas veces podemos ayudarte.","activo":"si"},
+    {"categoria":"Pedidos y anticipación","pregunta":"¿Cómo hago un pedido?","respuesta":"Elige tus productos en la vitrina y agrégalos a «Tu boleta», arma tu torta en Encargos o cotiza tu mesa dulce en Banquetería. Al enviarnos el pedido por WhatsApp te confirmamos disponibilidad, fecha, costo de despacho y precio total. El pedido queda confirmado cuando recibimos el pago (o el abono, en los encargos personalizados).","activo":"si"},
+    {"categoria":"Pedidos y anticipación","pregunta":"¿Hacen tortas personalizadas?","respuesta":"Sí. Cuéntanos la ocasión, para cuántas personas, los sabores y la idea de decoración (puedes enviarnos fotos de referencia) en el formulario de Encargos o por WhatsApp. En nuestra galería «Tortas que hicimos» puedes ver ejemplos.","activo":"si"},
+    {"categoria":"Despacho y retiro","pregunta":"¿A qué zonas hacen despacho?","respuesta":"Despachamos en San Pedro de la Paz, Concepción y las comunas del Gran Concepción. El costo depende de la comuna y te lo informamos, junto con el precio total, antes de que pagues.","activo":"si"},
+    {"categoria":"Despacho y retiro","pregunta":"¿Puedo retirar mi pedido?","respuesta":"Sí. Puedes retirarlo en nuestra fábrica en San Pedro de la Paz (cerca del Condominio Olas), en la fecha y hora acordadas. Atendemos de lunes a sábado, de 09:00 a 19:00.","activo":"si"},
+    {"categoria":"Despacho y retiro","pregunta":"¿Qué pasa si no hay nadie para recibir el pedido?","respuesta":"Debe haber una persona para recibirlo en la dirección y el horario acordados. Si no hay nadie, coordinamos contigo una solución; un segundo despacho podría tener un costo adicional, que te informaremos antes.","activo":"si"},
+    {"categoria":"Conservación","pregunta":"¿Cómo conservo mi torta?","respuesta":"Las tortas y los productos con cremas, frutas frescas o rellenos deben mantenerse refrigerados y consumirse dentro del plazo que te indicamos al entregarlos. Sácala del refrigerador unos 15 a 20 minutos antes de servir para disfrutar mejor su sabor y textura.","activo":"si"},
+    {"categoria":"Conservación","pregunta":"¿Cómo transporto la torta sin que se dañe?","respuesta":"Llévala en su caja, sobre una superficie plana (por ejemplo, el piso del auto o el maletero) y sin inclinarla. Evita dejarla al sol o dentro del auto, y en días de calor guárdala en el refrigerador lo antes posible.","activo":"si"},
+    {"categoria":"Alérgenos e ingredientes","pregunta":"¿Sus productos tienen alérgenos?","respuesta":"Elaboramos en una cocina donde se usan gluten, leche, huevo y frutos secos, entre otros alérgenos. Aunque tomamos precauciones, no podemos garantizar la ausencia de trazas. Si tienes alguna alergia, cuéntanos al hacer tu pedido.","activo":"si"},
+    {"categoria":"Alérgenos e ingredientes","pregunta":"¿Puedo saber los ingredientes de un producto?","respuesta":"Sí. Escríbenos por WhatsApp antes de comprar y te contamos los ingredientes del producto que te interesa. Según la receta, a veces podemos adaptarla (por ejemplo, sin nueces).","activo":"si"},
+    {"categoria":"Pagos y cancelaciones","pregunta":"¿Qué medios de pago aceptan?","respuesta":"Te informamos los medios de pago disponibles y sus datos al confirmar tu pedido. GusCake nunca te pedirá claves bancarias ni datos completos de tarjetas por WhatsApp o correo.","activo":"si"},
+    {"categoria":"Pagos y cancelaciones","pregunta":"¿Puedo cambiar o cancelar mi pedido?","respuesta":"Puedes pedir cambios (fecha, sabor o decoración) según disponibilidad; si cambia el precio, te informamos la diferencia antes. Si cancelas un pedido ya pagado, devolvemos el 85% de lo pagado: el 15% cubre la reserva de la fecha, los insumos y la preparación. Si la cancelación es por una causa nuestra, devolvemos el 100%.","activo":"si"},
+    {"categoria":"Pagos y cancelaciones","pregunta":"¿Entregan boleta o factura?","respuesta":"Sí, emitimos boleta o factura por cada venta.","activo":"si"},
+  ];
   async function leerSecciones() {
     const filas = await api.leerContenido("secciones").catch(() => null);
     Object.keys(SECCION_INFO).forEach((k) => { delete SEC_WEB[k]; });
@@ -2840,6 +3078,53 @@
       ],
       camposFoto: [{ k: "foto_drive", l: "Foto", t: "foto" }],
     },
+    galeria: {
+      pestana: "Galería «Tortas que hicimos»", nuevo: "Agregar foto", agregarTxt: "Agregar foto", sinPlanilla: true, ver: "../galeria/",
+      ayuda: "Fotos reales de encargos personalizados para guscake.cl/galeria, filtrables por ocasión. En «Todas» aparecen primero las más nuevas, y las 5 últimas también se ven en la portada (desde 3 fotos).",
+      vacio: "Todavía no hay fotos. Sube la primera con «Agregar foto»: mientras la galería esté vacía, su página muestra un aviso para pedir por WhatsApp y la portada no muestra el bloque.",
+      columnas: ["ocasion", "titulo", "descripcion", "foto_drive", "activo", "creado"],
+      sw: { k: "activo", si: "Visible", no: "Oculta", etiqueta: "Visible en la página", ayuda: "Desmárcala para ocultarla sin borrarla." },
+      grupo: {
+        k: "ocasion",
+        de: (r) => ocasionGaleria(r.ocasion),
+        lista: () => OCASIONES_GALERIA.slice(0, 3),
+        vacioTxt: "Sin fotos de esta ocasión todavía.",
+      },
+      sugerencias: () => OCASIONES_GALERIA,
+      nuevaFila: (g) => ({ ocasion: g || "Cumpleaños", activo: "si", creado: hoyIso() }),
+      esFoto: () => true,
+      titulo: (r) => r.titulo || "Torta de " + ocasionGaleria(r.ocasion).toLowerCase(),
+      sub: (r) => [r.foto_drive ? "" : "Falta la foto", corto(r.descripcion, 70), esIso(r.creado) ? "Subida el " + fechaCorta(r.creado) : ""].filter(Boolean).join(" · ") || "Sin descripción",
+      camposFoto: [
+        { k: "foto_drive", l: "Foto *", t: "foto" },
+        { k: "ocasion", l: "Ocasión", t: "lista", par: 1, ayuda: "Elige una o escribe otra." },
+        { k: "titulo", l: "Título", ph: "Ej.: Torta de unicornio", par: 1 },
+        { k: "descripcion", l: "Descripción (opcional)", t: "area", ph: "Ej.: Bizcocho de vainilla con manjar y frambuesa, para 30 personas." },
+      ],
+    },
+    faq: {
+      pestana: "Preguntas frecuentes", nuevo: "Nueva pregunta", agregarTxt: "Agregar pregunta", sinPlanilla: true, ver: "../preguntas-frecuentes/",
+      ayuda: "Las preguntas y respuestas de guscake.cl/preguntas-frecuentes, agrupadas por tema. Google también las lee para mostrarlas en sus resultados.",
+      inicial: FAQ_INICIAL,
+      avisoInicial: "Estas son las preguntas que hoy muestra la página (escritas a partir de los Términos y condiciones). Revísalas: al guardar el primer cambio quedan en este panel.",
+      columnas: ["categoria", "pregunta", "respuesta", "activo"],
+      sw: { k: "activo", si: "Visible", no: "Oculta", etiqueta: "Visible en la página", ayuda: "Desmárcala para ocultarla sin borrarla." },
+      grupo: {
+        k: "categoria",
+        de: (r) => String(r.categoria || "").trim() || "Otras preguntas",
+        lista: () => TEMAS_FAQ.slice(),
+        vacioTxt: "Sin preguntas en este tema.",
+      },
+      nuevaFila: (g) => ({ categoria: g || TEMAS_FAQ[0], activo: "si" }),
+      ico: (r) => ({ emoji: EMOJI_FAQ[sinTilde(r.categoria)] || "💬" }),
+      titulo: (r) => r.pregunta || "(sin pregunta)",
+      sub: (r) => corto(r.respuesta, 90) || "Falta la respuesta",
+      campos: [
+        { k: "categoria", l: "Tema", t: "lista", ayuda: "Elige uno o escribe un tema nuevo." },
+        { k: "pregunta", l: "Pregunta *", req: true, ph: "Ej.: ¿Con cuánta anticipación debo encargar?" },
+        { k: "respuesta", l: "Respuesta *", t: "area", req: true, ph: "Escríbela como se la dirías a un cliente." },
+      ],
+    },
   };
   const EW = { hoja: "avisos" };
 
@@ -2881,7 +3166,7 @@
     let filas = leidas;
     if (!vigente()) return;
     let existe = filas !== null;
-    filas = (filas || []).map((r) => limpiarFila(hoja, r));
+    filas = (filas || (hoja.inicial ? hoja.inicial : [])).map((r) => limpiarFila(hoja, r));
     if (hoja.asegurar) filas = hoja.asegurar(filas).map((r) => limpiarFila(hoja, r));
     marcarSubtabs();
 
@@ -2917,21 +3202,13 @@
     }
 
     // Tarjeta para encender o apagar toda la sección en la página.
-    function htmlSeccion() {
-      const info = SECCION_INFO[clave];
-      if (!info) return "";
-      const on = SEC_WEB[clave] !== false;
-      return '<div class="tl-seccion-web' + (on ? "" : " is-off") + '">' +
-        '<span class="tl-seccion-web-ico" aria-hidden="true">' + (on ? "🟢" : "⏸️") + "</span>" +
-        '<div class="tl-seccion-web-txt"><strong>Sección «' + esc(info.nombre) + "» " + (on ? "encendida" : "apagada") + " en guscake.cl</strong><small>" + esc(on ? info.on : info.off) + "</small></div>" +
-        '<label class="tl-cat-switch tl-seccion-web-sw"><input type="checkbox" role="switch" data-seccion="' + clave + '"' + (on ? " checked" : "") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (on ? "Encendida" : "Apagada") + "</span></label></div>";
-    }
+    const htmlSeccion = () => htmlSeccionWeb(clave);
 
     function pintar() {
       let cuerpo;
       if (!filas.length) {
-        cuerpo = '<div class="tl-vacio">' + (existe
-          ? "No hay nada en esta sección todavía. Agrega el primero con el botón de arriba."
+        cuerpo = '<div class="tl-vacio">' + (existe || hoja.sinPlanilla
+          ? hoja.vacio || "No hay nada en esta sección todavía. Agrega el primero con el botón de arriba."
           : "Esta sección todavía se lee desde la planilla de Google. Cópiala aquí una vez y desde ese momento la página usará lo que edites en este panel.") +
           (!existe && !hoja.sinPlanilla ? '<br><button type="button" class="tl-btn tl-btn--oro" data-acc="importar" style="margin-top:12px">Copiar desde la planilla de Google</button>' : "") + "</div>";
       } else if (hoja.grupo) {
@@ -2942,16 +3219,18 @@
           lista.map((g) => {
             const items = filas.map((r, i) => [r, i]).filter((x) => grupoDe(x[0]) === g);
             return '<div class="tl-grupo-fila"><h3 class="tl-grupo">' + esc(g) + " <span>(" + items.length + ")</span></h3>" +
-              ((hoja.grupo.fijo || []).indexOf(g) !== -1 ? "" : '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="nuevo" data-grupo="' + esc(g) + '">' + IC.mas + esc((hoja.grupo.agregar || {})[g] || (g === "Galería" ? "Agregar foto" : "Agregar")) + "</button>") + "</div>" +
-              (items.length ? '<ul class="tl-lista">' + items.map((x) => itemHtml(x[0], x[1])).join("") + "</ul>" : '<p class="tl-grupo-vacio">' + esc((hoja.grupo.vacio || {})[g] || "Sin opciones.") + "</p>");
+              ((hoja.grupo.fijo || []).indexOf(g) !== -1 ? "" : '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="nuevo" data-grupo="' + esc(g) + '">' + IC.mas + esc((hoja.grupo.agregar || {})[g] || hoja.agregarTxt || (g === "Galería" ? "Agregar foto" : "Agregar")) + "</button>") + "</div>" +
+              (items.length ? '<ul class="tl-lista">' + items.map((x) => itemHtml(x[0], x[1])).join("") + "</ul>" : '<p class="tl-grupo-vacio">' + esc((hoja.grupo.vacio || {})[g] || hoja.grupo.vacioTxt || "Sin opciones.") + "</p>");
           }).join("");
       } else {
         cuerpo = '<ul class="tl-lista">' + filas.map((r, i) => itemHtml(r, i)).join("") + "</ul>";
       }
       main.innerHTML =
         '<div class="tl-head"><div><h1>' + esc(hoja.pestana) + "</h1><p>" + esc(hoja.ayuda) + "</p></div>" +
-        ((filas.length || existe) && !(hoja.grupo && hoja.grupo.agregar) ? '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + esc(hoja.nuevo) + "</button>" : "") + "</div>" +
+        '<div class="tl-head-btns">' + (hoja.ver ? '<a class="tl-btn tl-btn--sec" href="' + hoja.ver + '" target="_blank" rel="noopener">Ver en la página</a>' : "") +
+        ((filas.length || existe || hoja.sinPlanilla) && !(hoja.grupo && hoja.grupo.agregar) ? '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + esc(hoja.nuevo) + "</button>" : "") + "</div></div>" +
         htmlSeccion() +
+        (!existe && hoja.avisoInicial ? '<p class="tl-aviso-info">' + esc(hoja.avisoInicial) + "</p>" : "") +
         
         cuerpo +
         (existe || hoja.sinPlanilla ? '<p class="tl-ayuda-hoja" style="margin-top:22px">Los cambios se ven en guscake.cl al recargar la página.' + (hoja.sinPlanilla ? "" : ' <button type="button" class="tl-enlace" data-acc="importar">Volver a copiar desde la planilla</button>') + "</p>" : "");
@@ -3042,7 +3321,7 @@
         control = '<select name="' + c.k + '">' + op.map((o) => '<option value="' + esc(o[0]) + '"' + (o[0] === v || sinTilde(o[0]) === sinTilde(v) ? " selected" : "") + ">" + esc(o[1]) + "</option>").join("") + "</select>";
       } else if (c.t === "lista") {
         control = '<input name="' + c.k + '" list="dl-' + c.k + '" value="' + esc(v) + '" autocomplete="off"><datalist id="dl-' + c.k + '">' +
-          hoja.grupo.lista(filas).filter((g) => g !== "Galería").map((g) => '<option value="' + esc(g) + '">').join("") + "</datalist>";
+          (hoja.sugerencias ? hoja.sugerencias(filas) : hoja.grupo.lista(filas)).filter((g) => g !== "Galería").map((g) => '<option value="' + esc(g) + '">').join("") + "</datalist>";
       } else if (c.t === "color") {
         const hex = /^#[0-9a-f]{6}$/i.test(v) ? v : "";
         control = '<div class="tl-color"><label class="tl-switch"><input type="checkbox" data-color-auto' + (hex ? "" : " checked") + "><span>Automático</span></label>" +
@@ -3145,7 +3424,7 @@
       if (tDecor && fila[sw.k] === "si") filas = filas.map((x, j) => (j !== i && hoja.fijo(x) && esSi(x[sw.k]) ? Object.assign({}, x, { [sw.k]: "no" }) : x));
       try {
         await conBoton(f.querySelector("[type=submit]"), async () => {
-          if (fotoNueva) fila.foto_drive = await api.subirFoto(fotoNueva, "galeria-" + Date.now().toString(36) + ".jpg");
+          if (fotoNueva) fila.foto_drive = await api.subirFoto(fotoNueva, (hoja === HOJAS.galeria ? "tortas-" : "galeria-") + Date.now().toString(36) + ".jpg");
           const limpia = limpiarFila(hoja, fila);
           const nuevas = filas.slice();
           if (previa) nuevas[i] = limpia;
@@ -3162,6 +3441,441 @@
         m.cerrar();
       } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
     });
+  }
+
+  /* ------------------------------------------------------------------
+     QUIZ «¿No sabes qué pedir?»: el botón flotante de guscake.cl.
+     Resultados posibles (perfiles), preguntas con sus respuestas y los
+     textos de la portada. Se guarda en contenido «quiz»; quiz.js lo lee.
+     ------------------------------------------------------------------ */
+  const QUIZ_INICIAL = [
+    {"tipo":"config","titulo":"¿No sabes qué pedir?","lead":"","boton":"Descubrirlo ✨"},
+    {"tipo":"perfil","clave":"clasico","nombre":"Clásico de corazón","emoji":"🍯","texto":"Sabes que lo tradicional nunca falla. Eres cálido, leal y con alma de once en familia: el manjar corre por tus venas.","productos":"alfajor de amor, manjar nuez, hoja manjar, tres leches, alfajor tradicional, alfajor maicena, barquillos","activo":"si"},
+    {"tipo":"perfil","clave":"choco","nombre":"Chocolatero sin remedio","emoji":"🍫","texto":"Intenso, apasionado y sin medias tintas. Cuando algo te gusta, te gusta de verdad (y si lleva chocolate, mejor).","productos":"choco ganache, choco brownie, cookies and cream, alfajor tradicional, muffins","activo":"si"},
+    {"tipo":"perfil","clave":"frutal","nombre":"Fresco y frutal","emoji":"🍋","texto":"Luminoso y lleno de energía. Te encanta el equilibrio entre lo dulce y un toque ácido que despierta los sentidos.","productos":"pie de limon, frambuesa, maracuya, kuchen, macarons, muffins","activo":"si"},
+    {"tipo":"perfil","clave":"elegante","nombre":"Elegante y detallista","emoji":"✨","texto":"Te fijas en cada detalle y disfrutas lo bonito. Para ti, un dulce también se come con los ojos.","productos":"red velvet, frambuesa, hoja manjar, macarons","activo":"si"},
+    {"tipo":"perfil","clave":"compartir","nombre":"Alma de la fiesta","emoji":"🎉","texto":"Donde llegas hay celebración. Lo tuyo es compartir, probar un poquito de todo y que nadie se quede sin su parte.","productos":"tres leches, cookies and cream, choco ganache, box empolvados, gusbox, pastelitos premium, mix de tartas","activo":"si"},
+    {"tipo":"perfil","clave":"sureno","nombre":"Corazón sureño","emoji":"🌧️","texto":"Lluvia en la ventana, chimenea y algo rico al horno. Te gustan los sabores honestos que abrazan.","productos":"kuchen, tres leches, carrot cake, box empolvados, alfajor hojarasca","activo":"si"},
+    {"tipo":"perfil","clave":"navidad","nombre":"Espíritu navideño","emoji":"🎄","texto":"Para ti diciembre es el mejor mes del año. Luces, regalos y el aroma de las especias te hacen feliz.","productos":"carrot cake, red velvet, kuchen, pan de pascua grande, galletas jengibre, box navideno","activo":"si"},
+    {"tipo":"pregunta","pregunta":"¿Cuál es tu plan ideal para un sábado?","respuestas":"[{\"emoji\":\"🛋️\",\"texto\":\"Maratón de series con manta\",\"suma\":[\"choco\"]},{\"emoji\":\"🧺\",\"texto\":\"Picnic al aire libre\",\"suma\":[\"frutal\"]},{\"emoji\":\"🥳\",\"texto\":\"Junta con amigos hasta tarde\",\"suma\":[\"compartir\"]},{\"emoji\":\"☕\",\"texto\":\"Once con la familia\",\"suma\":[\"clasico\",\"sureno\"]}]","activo":"si"},
+    {"tipo":"pregunta","pregunta":"Elige la palabra que mejor te define","respuestas":"[{\"emoji\":\"🔥\",\"texto\":\"Intenso\",\"suma\":[\"choco\"]},{\"emoji\":\"🌿\",\"texto\":\"Fresco\",\"suma\":[\"frutal\"]},{\"emoji\":\"💎\",\"texto\":\"Detallista\",\"suma\":[\"elegante\"]},{\"emoji\":\"🤎\",\"texto\":\"Auténtico\",\"suma\":[\"clasico\"]}]","activo":"si"},
+    {"tipo":"pregunta","pregunta":"¿Qué no puede faltar en tu mesa?","respuestas":"[{\"emoji\":\"🍯\",\"texto\":\"Manjar, siempre manjar\",\"suma\":[\"clasico\"]},{\"emoji\":\"🍓\",\"texto\":\"Algo con un toque ácido\",\"suma\":[\"frutal\"]},{\"emoji\":\"🍰\",\"texto\":\"Variedad: un poquito de todo\",\"suma\":[\"compartir\"]},{\"emoji\":\"📸\",\"texto\":\"Algo lindo para la foto\",\"suma\":[\"elegante\"]},{\"emoji\":\"🎄\",\"texto\":\"Pan de pascua y galletas de jengibre\",\"suma\":[\"navidad\",\"navidad\"],\"soloSi\":\"navidad\"}]","activo":"si"},
+    {"tipo":"pregunta","pregunta":"Si fueras un lugar de Chile, serías…","respuestas":"[{\"emoji\":\"🌲\",\"texto\":\"El sur, con lluvia y chimenea\",\"suma\":[\"sureno\"]},{\"emoji\":\"🏜️\",\"texto\":\"El desierto: intenso y sorprendente\",\"suma\":[\"choco\"]},{\"emoji\":\"🏖️\",\"texto\":\"La playa en pleno verano\",\"suma\":[\"frutal\"]},{\"emoji\":\"🎨\",\"texto\":\"Valparaíso: colorido y lleno de vida\",\"suma\":[\"elegante\",\"compartir\"]}]","activo":"si"},
+  ];
+  const QZ_MAX_RESP = 6;
+  // Igual que en quiz.js: palabras con que un producto que nadie eligió se asigna solo a un resultado.
+  const QUIZ_PALABRAS = {
+    clasico: ["manjar", "hojarasca", "alfajor", "tres leches", "lucuma", "vainilla", "merengue", "milhoja", "barquillo", "maicena"],
+    choco: ["choco", "brownie", "cacao", "oreo", "cookies", "nutella", "bitter", "trufa", "ganache"],
+    frutal: ["limon", "frambuesa", "maracuya", "frutilla", "mango", "naranja", "fruta", "berries", "arandano", "pina", "durazno", "frutos rojos"],
+    elegante: ["red velvet", "macaron", "pistacho", "mousse", "frutos del bosque"],
+    compartir: ["box", "mix", "surtido", "pack", "bandeja", "cupcake", "empolvado", "pastelito", "mini"],
+    sureno: ["kuchen", "nuez", "manzana", "canela", "zanahoria", "carrot", "murta", "calafate", "miel"],
+    navidad: ["pascua", "jengibre", "navid", "pascuero", "reno"],
+  };
+  const QZ_GRANDES_INI = ["tortas", "tartas"];
+  const qzNorm = (s) => sinTilde(s).replace(/\s+/g, " ");
+  const qzActivo = (v) => (/^no$/i.test(String(v || "")) ? "no" : "si");
+  function quizDesdeFilas(filas) {
+    const src = filas && filas.length ? filas : QUIZ_INICIAL;
+    const cfg = src.find((f) => f.tipo === "config") || {};
+    const perfiles = src.filter((f) => f.tipo === "perfil" && f.clave).map((f) => ({
+      clave: String(f.clave), nombre: String(f.nombre || ""), emoji: String(f.emoji || ""), texto: String(f.texto || ""),
+      productos: String(f.productos || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean), activo: qzActivo(f.activo),
+      palabras: String(f.palabras || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean),
+    }));
+    const preguntas = src.filter((f) => f.tipo === "pregunta").map((f) => {
+      let resp = [];
+      try { resp = JSON.parse(f.respuestas || "[]"); } catch (e) { resp = []; }
+      return {
+        pregunta: String(f.pregunta || ""), activo: qzActivo(f.activo),
+        respuestas: (Array.isArray(resp) ? resp : []).map((r) => ({ emoji: String(r.emoji || ""), texto: String(r.texto || ""), suma: Array.isArray(r.suma) ? r.suma.map(String) : [], soloSi: r.soloSi ? String(r.soloSi) : "" })),
+      };
+    });
+    const grandes = String(cfg.grandes || "").split(",").map((x) => x.trim()).filter(Boolean);
+    return { config: { titulo: String(cfg.titulo || ""), lead: String(cfg.lead || ""), boton: String(cfg.boton || ""), grandes: grandes.length ? grandes : QZ_GRANDES_INI.slice() }, perfiles, preguntas };
+  }
+  function quizAFilas(q) {
+    return [{ tipo: "config", titulo: q.config.titulo, lead: q.config.lead, boton: q.config.boton, grandes: (q.config.grandes || QZ_GRANDES_INI).join(",") }]
+      .concat(q.perfiles.map((p) => { const o = { tipo: "perfil", clave: p.clave, nombre: p.nombre, emoji: p.emoji, texto: p.texto, productos: p.productos.join(", "), activo: p.activo }; if (p.palabras && p.palabras.length) o.palabras = p.palabras.join(", "); return o; }))
+      .concat(q.preguntas.map((x) => ({
+        tipo: "pregunta", pregunta: x.pregunta, activo: x.activo,
+        respuestas: JSON.stringify(x.respuestas.map((r) => { const o = { emoji: r.emoji, texto: r.texto, suma: r.suma }; if (r.soloSi) o.soloSi = r.soloSi; return o; })),
+      })));
+  }
+  // Lo que impide que la página use el quiz del panel (usa entonces el original).
+  function quizProblemas(q) {
+    const claves = q.perfiles.filter((p) => p.activo !== "no" && p.nombre).map((p) => p.clave);
+    const validas = q.preguntas.filter((x) => x.activo !== "no" && x.pregunta &&
+      x.respuestas.filter((r) => r.texto && r.suma.some((k) => claves.indexOf(k) !== -1)).length >= 2);
+    const out = [];
+    if (claves.length < 2) out.push("Se necesitan al menos 2 resultados encendidos.");
+    if (!validas.length) out.push("Se necesita al menos 1 pregunta encendida con 2 respuestas que sumen a resultados encendidos.");
+    return out;
+  }
+
+  async function vistaQuiz(main, vigente) {
+    const [leidas, prods, , , ocultasQz] = await Promise.all([
+      api.leerContenido("quiz"),
+      api.listar("productos", { orden: ["orden", "id"] }).catch(() => []),
+      leerSecciones(),
+      api.listar("categorias", { orden: ["orden", "creado"] }).then(cargarCategorias).catch(() => null),
+      api.listar("categorias_ocultas").catch(() => []),
+    ]);
+    if (!vigente()) return;
+    let existe = Array.isArray(leidas) && leidas.length > 0;
+    let q = quizDesdeFilas(existe ? leidas : null);
+    marcarSubtabs();
+    // A la venta = lo que se ve en la vitrina: publicado, no agotado y en una categoría encendida.
+    const catOff = new Set((ocultasQz || []).map((c) => c.categoria));
+    const aVenta = (prods || []).filter((p) => p.visible !== false && !p.agotado && !/^agotado$/i.test(p.etiqueta || "") && p.nombre && CATEGORIAS_VITRINA[p.categoria] && !catOff.has(p.categoria) && (p.opciones || []).some((o) => num(o.price) > 0));
+    const coincidencias = (frag) => { const f = qzNorm(frag); return f ? aVenta.filter((p) => qzNorm(p.nombre).indexOf(f) !== -1) : []; };
+    const elegidosDe = (p) => { const out = []; p.productos.forEach((fr) => coincidencias(fr).forEach((x) => { if (out.indexOf(x) === -1) out.push(x); })); return out; };
+    const palabrasDe = (p) => (p.palabras && p.palabras.length ? p.palabras : QUIZ_PALABRAS[p.clave] || []).map(qzNorm).filter(Boolean);
+    // Lo mismo que hace quiz.js: primero los elegidos y luego los que nadie eligió y calzan con sus palabras.
+    function reparto() {
+      const activos = q.perfiles.filter((p) => p.activo !== "no");
+      const reclamados = new Set();
+      activos.forEach((p) => elegidosDe(p).forEach((x) => reclamados.add(x)));
+      const auto = new Map();
+      activos.forEach((p) => {
+        const pals = palabrasDe(p);
+        auto.set(p.clave, pals.length ? aVenta.filter((x) => !reclamados.has(x) && pals.some((w) => (qzNorm(x.nombre) + " " + qzNorm(x.categoria) + " " + qzNorm(x.descripcion || "")).indexOf(w) !== -1)) : []);
+      });
+      const conAuto = new Set();
+      auto.forEach((l) => l.forEach((x) => conAuto.add(x)));
+      return { reclamados, auto, conAuto, sinResultado: aVenta.filter((x) => !reclamados.has(x) && !conAuto.has(x)) };
+    }
+    const productosDe = (p) => { const r = reparto(); return elegidosDe(p).concat((r.auto.get(p.clave) || []).filter((x) => elegidosDe(p).indexOf(x) === -1)); };
+    const copia = () => JSON.parse(JSON.stringify(q));
+
+    async function guardar(nuevo, msg) {
+      await api.guardarContenido("quiz", quizAFilas(nuevo));
+      q = nuevo; existe = true;
+      if (msg) toast(msg);
+      pintar();
+    }
+
+    function pintar() {
+      const probs = quizProblemas(q);
+      const usados = {};
+      q.preguntas.forEach((x) => { if (x.activo !== "no") x.respuestas.forEach((r) => r.suma.forEach((k) => { usados[k] = (usados[k] || 0) + 1; })); });
+      const nPreg = q.preguntas.filter((x) => x.activo !== "no").length;
+      const preguntasHtml = q.preguntas.map((x, i) => {
+        const on = x.activo !== "no";
+        return '<li class="tl-item tl-prod' + (on ? "" : " is-oculto") + '" data-q="' + i + '">' +
+          '<span class="tl-orden"><button type="button" data-acc="subir" aria-label="Subir"' + (i === 0 ? " disabled" : "") + ">" + IC.arriba + "</button>" +
+          '<button type="button" data-acc="bajar" aria-label="Bajar"' + (i === q.preguntas.length - 1 ? " disabled" : "") + ">" + IC.abajo + "</button></span>" +
+          '<button type="button" class="tl-prod-abrir" data-acc="pregunta" aria-label="Editar pregunta">' +
+          '<span class="tl-prod-ico tl-qz-num" aria-hidden="true">' + (i + 1) + "</span>" +
+          '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(x.pregunta || "(sin pregunta)") + "</span>" +
+          '<span class="tl-item-linea"><span class="tl-item-sub">' + esc(corto(x.respuestas.map((r) => (r.emoji ? r.emoji + " " : "") + r.texto).join(" · "), 110) || "Sin respuestas") + "</span></span></span></button>" +
+          '<label class="tl-switch tl-prod-vis"><input type="checkbox" data-sw="pregunta"' + (on ? " checked" : "") + "><span>" + (on ? "Encendida" : "Apagada") + "</span></label></li>";
+      }).join("");
+      const perfilesHtml = q.perfiles.map((p, i) => {
+        const on = p.activo !== "no";
+        const lista = productosDe(p);
+        const nAuto = lista.length - elegidosDe(p).length;
+        const etq = !on ? null : !usados[p.clave] ? ["Ninguna respuesta lo suma", "agotado"] : !lista.length ? ["Sin productos a la venta", "agotado"] : null;
+        const sub = lista.length
+          ? lista.length + (lista.length === 1 ? " producto a la venta" : " productos a la venta") + (nAuto > 0 ? " (" + nAuto + " automático" + (nAuto === 1 ? "" : "s") + ")" : "") + ": " + lista.slice(0, 3).map((x) => x.nombre).join(", ") + (lista.length > 3 ? "…" : "")
+          : "Ningún producto a la venta coincide";
+        return '<li class="tl-item tl-prod' + (on ? "" : " is-oculto") + '" data-p="' + i + '">' +
+          '<button type="button" class="tl-prod-abrir" data-acc="perfil" aria-label="Editar resultado">' +
+          '<span class="tl-prod-ico" aria-hidden="true">' + esc(p.emoji || "🍰") + "</span>" +
+          '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.nombre || "(sin nombre)") + "</span>" +
+          '<span class="tl-item-linea"><span class="tl-item-sub">' + esc(corto(sub, 110)) + "</span>" +
+          (etq ? '<span class="tl-etq tl-etq--' + etq[1] + '">' + esc(etq[0]) + "</span>" : "") + "</span></span></button>" +
+          '<label class="tl-switch tl-prod-vis"><input type="checkbox" data-sw="perfil"' + (on ? " checked" : "") + "><span>" + (on ? "Encendido" : "Apagado") + "</span></label></li>";
+      }).join("");
+      const c = q.config;
+      const rp = reparto();
+      const nElegidos = aVenta.filter((x) => rp.reclamados.has(x)).length;
+      const nAutoT = aVenta.filter((x) => !rp.reclamados.has(x) && rp.conAuto.has(x)).length;
+      const coberturaHtml = '<div class="tl-card tl-qz-cob">' +
+        '<h3 class="tl-grupo">Productos de la vitrina en el quiz</h3>' +
+        '<div class="tl-qz-cob-barra" role="img" aria-label="' + nElegidos + " elegidos, " + nAutoT + " automáticos y " + rp.sinResultado.length + ' sin resultado">' +
+        (aVenta.length ? '<i class="is-eleg" style="flex:' + nElegidos + '"></i><i class="is-auto" style="flex:' + nAutoT + '"></i><i class="is-sin" style="flex:' + rp.sinResultado.length + '"></i>' : "") + "</div>" +
+        '<ul class="tl-qz-cob-ley"><li><i class="is-eleg"></i><b>' + nElegidos + "</b> elegidos en un resultado</li>" +
+        '<li><i class="is-auto"></i><b>' + nAutoT + "</b> asignados solos por su nombre o descripción</li>" +
+        '<li><i class="is-sin"></i><b>' + rp.sinResultado.length + "</b> sin resultado</li></ul>" +
+        (rp.sinResultado.length
+          ? '<p class="tl-qz-cob-txt">Estos productos a la venta no salen en ningún resultado (solo aparecerían para completar). Tócalos para sumarlos a uno:</p><div class="tl-qz-cob-chips">' +
+            rp.sinResultado.map((x) => '<button type="button" class="tl-chip" data-acc="asignar" data-prod="' + x.id + '">' + IC.mas + esc(x.nombre) + "</button>").join("") + "</div>"
+          : '<p class="tl-qz-cob-txt">✅ Todos los productos a la venta (' + aVenta.length + ") pueden salir en el quiz. Los productos nuevos se asignan solos según su nombre; si quieres decidirlo tú, agrégalos en el resultado que corresponda.</p>") +
+        "</div>";
+      main.innerHTML =
+        '<div class="tl-head"><div><h1>Quiz «¿No sabes qué pedir?»</h1><p>El botón flotante de guscake.cl: unas preguntas rápidas y, según lo que responda cada persona, un resultado con 3 productos de la vitrina (2 grandes y 1 dulce más pequeño). Usa solo productos a la venta: si uno se agota o se oculta, deja de salir.</p></div>' +
+        '<div class="tl-head-btns"><a class="tl-btn tl-btn--sec" href="../#quiz" target="_blank" rel="noopener">Probar en la página</a></div></div>' +
+        htmlSeccionWeb("quiz") +
+        (!existe ? '<p class="tl-aviso-info">Este es el quiz que hoy muestra la página. Al guardar el primer cambio queda en este panel.</p>' : "") +
+        (probs.length ? '<div class="tl-aviso-error">' + esc(probs.join(" ")) + " Mientras falte, la página usa el quiz original.</div>" : "") +
+        coberturaHtml +
+        '<form class="tl-card tl-qz-textos" data-form="textos">' +
+        '<h3 class="tl-grupo">Textos y productos del resultado</h3>' +
+        '<div class="tl-form"><div class="tl-fila">' +
+        '<label class="tl-campo"><span>Título</span><input name="titulo" maxlength="40" value="' + esc(c.titulo) + '" placeholder="¿No sabes qué pedir?"><small>Se lee en el botón flotante y arriba del quiz.</small></label>' +
+        '<label class="tl-campo"><span>Botón para empezar</span><input name="boton" maxlength="30" value="' + esc(c.boton) + '" placeholder="Descubrirlo ✨"></label></div>' +
+        '<label class="tl-campo"><span>Texto de bienvenida</span><input name="lead" maxlength="160" value="' + esc(c.lead) + '" placeholder="Responde ' + nPreg + ' preguntas rápidas y descubre el dulce que va con tu personalidad."><small>Vacío = el texto de ejemplo, con el número de preguntas al día.</small></label>' +
+        '<div class="tl-campo"><span>Productos «grandes» del resultado</span><div class="tl-chips tl-chips--cats">' +
+        Object.keys(CATEGORIAS_VITRINA).map((k) => '<label class="tl-chip tl-chip-check"><input type="checkbox" name="grandes" value="' + esc(k) + '"' + ((c.grandes || QZ_GRANDES_INI).indexOf(k) !== -1 ? " checked" : "") + "><span>" + esc(CATEGORIAS_VITRINA[k]) + "</span></label>").join("") +
+        "</div><small>El resultado muestra 2 productos de estas categorías y 1 más pequeño de las demás.</small></div>" +
+        '<div class="tl-qz-textos-pie"><button type="submit" class="tl-btn tl-btn--pri tl-btn--sm">Guardar</button></div></div></form>' +
+        '<div class="tl-grupo-fila"><h3 class="tl-grupo">Preguntas <span>(' + q.preguntas.length + ")</span></h3>" +
+        '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="nueva-pregunta">' + IC.mas + "Agregar pregunta</button></div>" +
+        (q.preguntas.length ? '<ul class="tl-lista">' + preguntasHtml + "</ul>" : '<p class="tl-grupo-vacio">Sin preguntas.</p>') +
+        '<div class="tl-grupo-fila"><h3 class="tl-grupo">Resultados posibles <span>(' + q.perfiles.length + ")</span></h3>" +
+        '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="nuevo-perfil">' + IC.mas + "Agregar resultado</button></div>" +
+        (q.perfiles.length ? '<ul class="tl-lista">' + perfilesHtml + "</ul>" : '<p class="tl-grupo-vacio">Sin resultados.</p>') +
+        '<p class="tl-ayuda-hoja" style="margin-top:22px">Cada respuesta suma un punto a los resultados que tenga marcados y gana el que junte más. Los cambios se ven en guscake.cl al recargar la página. ' +
+        '<button type="button" class="tl-enlace" data-acc="restaurar">Restaurar el quiz original</button></p>';
+    }
+    pintar();
+
+    /* ---- Ventana: resultado (perfil) ---- */
+    function formPerfil(i) {
+      const previa = i != null ? q.perfiles[i] : null;
+      const p = previa || { clave: "", nombre: "", emoji: "", texto: "", productos: [], activo: "si" };
+      const frags = p.productos.slice();
+      const m = abrirModal({
+        titulo: previa ? "Editar resultado" : "Nuevo resultado",
+        html: '<form class="tl-form" novalidate>' +
+          '<div class="tl-fila tl-qz-fila-emoji"><label class="tl-campo"><span>Emoji</span><input name="emoji" maxlength="8" value="' + esc(p.emoji) + '" placeholder="🍰"></label>' +
+          '<label class="tl-campo"><span>Nombre del resultado *</span><input name="nombre" maxlength="50" value="' + esc(p.nombre) + '" placeholder="Ej.: Chocolatero sin remedio"></label></div>' +
+          '<label class="tl-campo"><span>Descripción</span><textarea name="texto" maxlength="300" placeholder="Lo que se lee al obtener este resultado.">' + esc(p.texto) + "</textarea></label>" +
+          '<div class="tl-campo"><span>Productos que recomienda</span><div class="tl-qz-frags" id="qz-frags"></div>' +
+          '<select id="qz-elegir" class="tl-qz-elegir" aria-label="Agregar un producto de la vitrina"><option value="">＋ Elegir un producto de la vitrina…</option>' +
+          Object.keys(CATEGORIAS_VITRINA).filter((k) => aVenta.some((x) => x.categoria === k)).map((k) => '<optgroup label="' + esc(CATEGORIAS_VITRINA[k]) + '">' +
+            aVenta.filter((x) => x.categoria === k).map((x) => '<option value="' + esc(x.nombre) + '">' + esc(x.nombre) + "</option>").join("") + "</optgroup>").join("") + "</select>" +
+          '<div class="tl-qz-agregar"><input id="qz-frag" maxlength="60" placeholder="O escribe parte del nombre, ej.: tres leches" autocomplete="off">' +
+          '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="frag">' + IC.mas + "Agregar</button></div>" +
+          "<small>En orden de preferencia. Basta una parte del nombre: «manjar nuez» encuentra todos los productos con ese nombre. Se muestran 2 productos grandes y 1 dulce más pequeño; si faltan, se completa con otros de la vitrina.</small></div>" +
+          '<label class="tl-campo"><span>Palabras para productos nuevos</span><input name="palabras" maxlength="200" value="' + esc((p.palabras && p.palabras.length ? p.palabras : QUIZ_PALABRAS[p.clave] || []).join(", ")) + '" placeholder="Ej.: chocolate, brownie, cacao">' +
+          "<small>Un producto que no está en la lista de ningún resultado se suma solo a este si su nombre o descripción tiene alguna de estas palabras.</small></label>" +
+          '<label class="tl-opcion"><input type="checkbox" name="__sw"' + (p.activo !== "no" ? " checked" : "") + "><span><strong>Encendido</strong><small>Apágalo para que nadie obtenga este resultado por un tiempo.</small></span></label>" +
+          '<div class="tl-error" hidden></div>' +
+          '<div class="tl-modal-acciones">' + (previa ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
+          '<button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div></form>',
+      });
+      const $fr = m.el.querySelector("#qz-frags"), $in = m.el.querySelector("#qz-frag");
+      function pintarFrags() {
+        $fr.innerHTML = frags.length ? frags.map((fr, k) => {
+          const hay = coincidencias(fr);
+          return '<span class="tl-qz-frag' + (hay.length ? "" : " is-vacio") + '" title="' + esc(hay.length ? hay.map((x) => x.nombre).join(", ") : "Ningún producto a la venta tiene ese nombre") + '">' +
+            "<b>" + esc(fr) + "</b><small>" + (hay.length ? hay.length + (hay.length === 1 ? " producto" : " productos") : "sin coincidencias") + "</small>" +
+            '<button type="button" data-quitar="' + k + '" aria-label="Quitar ' + esc(fr) + '">×</button></span>';
+        }).join("") : '<span class="tl-qz-sin">Todavía no hay productos: agrega al menos uno.</span>';
+      }
+      pintarFrags();
+      const agregar = () => {
+        const v = $in.value.trim().slice(0, 60);
+        if (!v) return;
+        if (!frags.some((x) => qzNorm(x) === qzNorm(v))) frags.push(v);
+        $in.value = ""; pintarFrags(); $in.focus();
+      };
+      $in.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); agregar(); } });
+      m.el.querySelector("#qz-elegir").addEventListener("change", (e) => {
+        const v = e.target.value;
+        if (v && !frags.some((x) => qzNorm(x) === qzNorm(v))) frags.push(v);
+        e.target.value = ""; pintarFrags();
+      });
+      m.el.addEventListener("click", async (e) => {
+        if (e.target.closest("[data-acc=frag]")) return agregar();
+        const qt = e.target.closest("[data-quitar]");
+        if (qt) { frags.splice(+qt.dataset.quitar, 1); return pintarFrags(); }
+        if (!e.target.closest("[data-acc=borrar]")) return;
+        if (!(await confirmar("Eliminar resultado", "Se borrará «" + (previa.nombre || "este resultado") + "» y se quitará de las respuestas que lo sumaban."))) return;
+        const n = copia();
+        n.perfiles.splice(i, 1);
+        n.preguntas.forEach((x) => x.respuestas.forEach((r) => { r.suma = r.suma.filter((k) => k !== previa.clave); }));
+        try { await guardar(n, "Resultado eliminado"); m.cerrar(); } catch (ex) { toast(errMsg(ex), true); }
+      });
+      const f = m.el.querySelector("form");
+      f.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const err = f.querySelector(".tl-error");
+        err.hidden = true;
+        if ($in.value.trim()) agregar();
+        const nombre = f.elements.nombre.value.trim();
+        if (!nombre) { err.textContent = "Escribe el nombre del resultado."; err.hidden = false; return; }
+        const n = copia();
+        const fila = { clave: p.clave, nombre, emoji: f.elements.emoji.value.trim() || "🍰", texto: f.elements.texto.value.trim(), productos: frags.slice(), activo: f.elements.__sw.checked ? "si" : "no" };
+        const pals = f.elements.palabras.value.split(",").map((x) => x.trim()).filter(Boolean);
+        const palsIni = QUIZ_PALABRAS[p.clave] || [];
+        // Solo se guardan si cambian respecto de las de siempre.
+        fila.palabras = pals.join(",") === palsIni.join(",") ? [] : pals;
+        if (!fila.clave) {
+          const base = sinTilde(nombre).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 24) || "resultado";
+          let k = base, c = 2;
+          while (n.perfiles.some((x) => x.clave === k)) k = base + "-" + c++;
+          fila.clave = k;
+        }
+        if (previa) n.perfiles[i] = fila; else n.perfiles.push(fila);
+        try {
+          await conBoton(f.querySelector("[type=submit]"), () => guardar(n, previa ? "Resultado guardado" : "Resultado agregado: márcalo en las respuestas que deben sumarle"));
+          m.cerrar();
+        } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
+      });
+    }
+
+    /* ---- Ventana: pregunta con sus respuestas ---- */
+    function formPregunta(i) {
+      const previa = i != null ? q.preguntas[i] : null;
+      const vacia = () => ({ emoji: "", texto: "", suma: [], soloSi: "" });
+      const resp = previa ? JSON.parse(JSON.stringify(previa.respuestas)) : [vacia(), vacia(), vacia(), vacia()];
+      while (resp.length < 2) resp.push(vacia());
+      const cats = Object.keys(CATEGORIAS_VITRINA);
+      const m = abrirModal({
+        titulo: previa ? "Editar pregunta " + (i + 1) : "Nueva pregunta",
+        ancha: true,
+        html: '<form class="tl-form" novalidate>' +
+          '<label class="tl-campo"><span>Pregunta *</span><input name="pregunta" maxlength="90" value="' + esc(previa ? previa.pregunta : "") + '" placeholder="Ej.: ¿Cuál es tu plan ideal para un sábado?"></label>' +
+          '<div class="tl-campo"><span>Respuestas</span><small style="margin:0 0 8px">De 2 a ' + QZ_MAX_RESP + '. Marca a qué resultados suma cada una (puede ser más de uno).</small><div id="qz-resp" class="tl-qz-resps"></div>' +
+          '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="resp" style="margin-top:10px">' + IC.mas + "Agregar respuesta</button></div>" +
+          '<label class="tl-opcion"><input type="checkbox" name="__sw"' + (!previa || previa.activo !== "no" ? " checked" : "") + "><span><strong>Encendida</strong><small>Apágala para saltarla sin borrarla.</small></span></label>" +
+          '<div class="tl-error" hidden></div>' +
+          '<div class="tl-modal-acciones">' + (previa ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
+          '<button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div></form>',
+      });
+      const $r = m.el.querySelector("#qz-resp");
+      // Del formulario a la lista (una respuesta que valía doble lo sigue valiendo).
+      function leer() {
+        $r.querySelectorAll("[data-r]").forEach((el) => {
+          const r = resp[+el.dataset.r];
+          r.emoji = el.querySelector("[name=emoji]").value.trim();
+          r.texto = el.querySelector("[name=texto]").value.trim();
+          const marcados = [].slice.call(el.querySelectorAll("[data-suma]:checked")).map((x) => x.value);
+          const antes = r.suma;
+          r.suma = [];
+          marcados.forEach((k) => { const n = Math.max(1, antes.filter((x) => x === k).length); for (let j = 0; j < n; j++) r.suma.push(k); });
+          r.soloSi = el.querySelector("[name=soloSi]").value;
+        });
+      }
+      function pintarResp() {
+        $r.innerHTML = resp.map((r, k) =>
+          '<div class="tl-qz-resp" data-r="' + k + '">' +
+          '<div class="tl-qz-resp-top"><input name="emoji" class="tl-qz-emoji" maxlength="8" value="' + esc(r.emoji) + '" placeholder="🙂" aria-label="Emoji de la respuesta ' + (k + 1) + '">' +
+          '<input name="texto" maxlength="70" value="' + esc(r.texto) + '" placeholder="Respuesta ' + (k + 1) + '" aria-label="Texto de la respuesta ' + (k + 1) + '">' +
+          '<button type="button" class="tl-icono-btn" data-quitar="' + k + '" aria-label="Quitar la respuesta ' + (k + 1) + '"' + (resp.length <= 2 ? " disabled" : "") + ">" + IC.basura + "</button></div>" +
+          '<div class="tl-chips tl-chips--cats tl-qz-suma">' + q.perfiles.map((p) =>
+            '<label class="tl-chip tl-chip-check' + (p.activo === "no" ? " is-off" : "") + '"><input type="checkbox" data-suma value="' + esc(p.clave) + '"' + (r.suma.indexOf(p.clave) !== -1 ? " checked" : "") + "><span>" + esc((p.emoji ? p.emoji + " " : "") + p.nombre) + "</span></label>").join("") + "</div>" +
+          '<select name="soloSi" class="tl-qz-solo" aria-label="Cuándo se muestra la respuesta ' + (k + 1) + '"><option value="">Se muestra siempre</option>' +
+          cats.map((cat) => '<option value="' + esc(cat) + '"' + (r.soloSi === cat ? " selected" : "") + ">Solo si hay productos de " + esc(CATEGORIAS_VITRINA[cat]) + "</option>").join("") +
+          (r.soloSi && cats.indexOf(r.soloSi) === -1 ? '<option value="' + esc(r.soloSi) + '" selected>Solo si hay productos de ' + esc(r.soloSi) + "</option>" : "") +
+          "</select></div>").join("");
+        m.el.querySelector("[data-acc=resp]").disabled = resp.length >= QZ_MAX_RESP;
+      }
+      pintarResp();
+      m.el.addEventListener("click", async (e) => {
+        if (e.target.closest("[data-acc=resp]")) {
+          leer(); resp.push(vacia()); pintarResp();
+          const ult = $r.querySelector("[data-r]:last-child [name=texto]");
+          if (ult) ult.focus();
+          return;
+        }
+        const qt = e.target.closest("[data-quitar]");
+        if (qt) { leer(); resp.splice(+qt.dataset.quitar, 1); return pintarResp(); }
+        if (!e.target.closest("[data-acc=borrar]")) return;
+        if (!(await confirmar("Eliminar pregunta", "Se borrará «" + (previa.pregunta || "esta pregunta") + "» del quiz. Si solo quieres saltarla por un tiempo, usa el interruptor."))) return;
+        const n = copia();
+        n.preguntas.splice(i, 1);
+        try { await guardar(n, "Pregunta eliminada"); m.cerrar(); } catch (ex) { toast(errMsg(ex), true); }
+      });
+      const f = m.el.querySelector("form");
+      f.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const err = f.querySelector(".tl-error");
+        err.hidden = true;
+        leer();
+        const pregunta = f.elements.pregunta.value.trim();
+        const listas = resp.filter((r) => r.texto);
+        const fallar = (t) => { err.textContent = t; err.hidden = false; };
+        if (!pregunta) return fallar("Escribe la pregunta.");
+        if (listas.length < 2) return fallar("Escribe al menos 2 respuestas.");
+        const sinPerfil = listas.find((r) => !r.suma.length);
+        if (sinPerfil) return fallar("Marca al menos un resultado en «" + sinPerfil.texto + "».");
+        const n = copia();
+        const fila = { pregunta, respuestas: listas, activo: f.elements.__sw.checked ? "si" : "no" };
+        if (previa) n.preguntas[i] = fila; else n.preguntas.push(fila);
+        try {
+          await conBoton(f.querySelector("[type=submit]"), () => guardar(n, previa ? "Pregunta guardada" : "Pregunta agregada"));
+          m.cerrar();
+        } catch (ex) { fallar(errMsg(ex)); }
+      });
+    }
+
+    main.onclick = async (e) => {
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      const a = b.dataset.acc;
+      const liP = b.closest("[data-p]"), liQ = b.closest("[data-q]");
+      try {
+        if (a === "perfil") formPerfil(+liP.dataset.p);
+        if (a === "nuevo-perfil") formPerfil(null);
+        if (a === "pregunta") formPregunta(+liQ.dataset.q);
+        if (a === "nueva-pregunta") formPregunta(null);
+        if (a === "asignar") {
+          const prod = aVenta.find((x) => String(x.id) === b.dataset.prod);
+          if (!prod) return;
+          const activos = q.perfiles.map((p, i) => [p, i]).filter((x) => x[0].activo !== "no");
+          const mm = abrirModal({
+            titulo: "¿En qué resultado sale «" + prod.nombre + "»?",
+            html: '<div class="tl-qz-asignar">' + activos.map((x) => '<button type="button" class="tl-btn tl-btn--sec" data-i="' + x[1] + '"><span aria-hidden="true">' + esc(x[0].emoji || "🍰") + "</span> " + esc(x[0].nombre) + "</button>").join("") + "</div>" +
+              '<div class="tl-modal-acciones"><button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button></div>',
+          });
+          mm.el.addEventListener("click", async (ev) => {
+            const bi = ev.target.closest("[data-i]");
+            if (!bi) return;
+            const n = copia();
+            n.perfiles[+bi.dataset.i].productos.push(prod.nombre);
+            try { await guardar(n, "«" + prod.nombre + "» agregado a " + n.perfiles[+bi.dataset.i].nombre); mm.cerrar(); } catch (ex) { toast(errMsg(ex), true); }
+          });
+        }
+        if (a === "subir" || a === "bajar") {
+          const i = +liQ.dataset.q, j = i + (a === "subir" ? -1 : 1);
+          if (j < 0 || j >= q.preguntas.length) return;
+          const n = copia();
+          const t = n.preguntas[i]; n.preguntas[i] = n.preguntas[j]; n.preguntas[j] = t;
+          await guardar(n, "Orden guardado");
+        }
+        if (a === "restaurar") {
+          if (!(await confirmar("Restaurar el quiz original", "Las preguntas, los resultados y los textos vuelven a ser los del quiz original. Lo que cambiaste aquí se perderá.", "Restaurar"))) return;
+          await guardar(quizDesdeFilas(null), "Quiz original restaurado");
+        }
+      } catch (ex) { toast(errMsg(ex), true); }
+    };
+    main.onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target;
+      if (f.dataset.form !== "textos") return;
+      const n = copia();
+      const grandes = [].slice.call(f.querySelectorAll("[name=grandes]:checked")).map((x) => x.value);
+      if (!grandes.length) return toast("Marca al menos una categoría de productos grandes.", true);
+      n.config = { titulo: f.elements.titulo.value.trim(), lead: f.elements.lead.value.trim(), boton: f.elements.boton.value.trim(), grandes };
+      try { await conBoton(f.querySelector("[type=submit]"), () => guardar(n, "Cambios guardados")); }
+      catch (ex) { toast(errMsg(ex), true); }
+    };
+    main.onchange = async (e) => {
+      const t = e.target;
+      if (t.dataset.seccion) {
+        const on = t.checked;
+        t.disabled = true;
+        try {
+          await guardarSeccion("quiz", on);
+          toast("Quiz " + (on ? "encendido: el botón aparece en guscake.cl" : "apagado: el botón no aparece en guscake.cl"));
+        } catch (ex) { toast(errMsg(ex), true); }
+        marcarSubtabs();
+        return pintar();
+      }
+      if (!t.dataset.sw) return;
+      const on = t.checked;
+      const n = copia();
+      if (t.dataset.sw === "perfil") n.perfiles[+t.closest("[data-p]").dataset.p].activo = on ? "si" : "no";
+      else n.preguntas[+t.closest("[data-q]").dataset.q].activo = on ? "si" : "no";
+      t.disabled = true;
+      try { await guardar(n, t.dataset.sw === "perfil" ? (on ? "Resultado encendido" : "Resultado apagado") : (on ? "Pregunta encendida" : "Pregunta apagada")); }
+      catch (ex) { t.checked = !on; t.disabled = false; toast(errMsg(ex), true); }
+    };
   }
 
   /* ------------------------------------------------------------------
@@ -3441,7 +4155,164 @@
   }
 
   /* ------------------------------------------------------------------
-     PÁGINA WEB · Cupones de descuento
+     PÁGINA WEB · Ofertas por producto (contenido «ofertas»)
+     Un producto puntual con descuento por tiempo limitado, p. ej.
+     Gusbox −10% solo hoy. La página (promo.js) las lee y muestra el
+     precio tachado; al terminar el plazo vuelve sola al precio normal.
+     ------------------------------------------------------------------ */
+  function estadoOferta(o) {
+    const h = hoyIso();
+    if (/^no$/i.test(o.activo || "")) return ["Apagada", "off"];
+    if (o.hasta && o.hasta < h) return ["Terminada", "off"];
+    if (o.desde && o.desde > h) return ["Programada", "prog"];
+    return ["Activa", "ok"];
+  }
+  // «Solo hoy», «hasta mañana», «hasta el vie 3 ene»…
+  function vigenciaOferta(o) {
+    const h = hoyIso(), man = iso(sumarDias(new Date(), 1));
+    const hasta = o.hasta ? (o.hasta === h ? "hoy" : o.hasta === man ? "mañana" : fechaCorta(o.hasta)) : "";
+    if (o.desde && o.desde > h) return "Empieza el " + fechaCorta(o.desde) + (o.hasta ? (o.hasta === o.desde ? " (solo ese día)" : " · hasta el " + fechaCorta(o.hasta)) : "");
+    if (!o.hasta) return "Sin fecha de término";
+    if (o.hasta < h) return "Terminó el " + fechaCorta(o.hasta);
+    if (o.hasta === h) return "Solo hoy, hasta las 23:59";
+    return "Hasta " + (hasta === "mañana" ? "mañana" : "el " + hasta) + " a las 23:59";
+  }
+  const precioOferta = (n, pct) => Math.round(n * (1 - pct / 100));
+  // Duraciones rápidas del formulario: [clave, texto, () => [desde, hasta]]
+  const DURACIONES_OFERTA = [
+    ["hoy", "Solo hoy", () => [hoyIso(), hoyIso()]],
+    ["manana", "Hoy y mañana", () => [hoyIso(), iso(sumarDias(new Date(), 1))]],
+    ["finde", "Hasta el domingo", () => { const d = new Date(); return [hoyIso(), iso(sumarDias(d, (7 - d.getDay()) % 7))]; }],
+    ["semana", "Una semana", () => [hoyIso(), iso(sumarDias(new Date(), 6))]],
+    ["fechas", "Elegir fechas", null],
+  ];
+
+  function seccionOfertas(ofertas, productos) {
+    const porSlug = new Map(productos.map((p) => [p.slug, p]));
+    const orden = { ok: 0, prog: 1, off: 2 };
+    const lista = ofertas.slice().sort((a, b) => orden[estadoOferta(a)[1]] - orden[estadoOferta(b)[1]] || String(b.creado || "").localeCompare(String(a.creado || "")));
+    const activas = ofertas.filter((o) => estadoOferta(o)[1] === "ok").length;
+    const terminadas = ofertas.filter((o) => estadoOferta(o)[0] === "Terminada").length;
+    return '<section class="tl-cp-sec" id="ofertas">' +
+      '<div class="tl-cp-cab"><div><h2>Ofertas por producto</h2><p>Elige un producto, el descuento y por cuánto tiempo. En guscake.cl se ve el precio normal tachado y el de oferta; al terminar vuelve solo al precio normal.</p></div>' +
+      '<span class="tl-cp-cont">' + (activas ? activas + (activas === 1 ? " activa ahora" : " activas ahora") : "Ninguna activa ahora") + "</span></div>" +
+      (lista.length ? '<ul class="tl-lista">' + lista.map((o) => {
+        const est = estadoOferta(o);
+        const p = porSlug.get(o.producto);
+        const foto = p ? fotoProducto(p) : "";
+        const pct = Math.round(num(o.porcentaje));
+        const precios = p ? (p.opciones || []).map((x) => num(x.price)).filter((n) => n > 0) : [];
+        const min = precios.length ? Math.min.apply(null, precios) : 0;
+        const aviso = !p ? "Este producto ya no existe en el inventario: la oferta no se ve."
+          : !p.visible ? "El producto está oculto en la vitrina: la oferta no se ve hasta que lo publiques."
+            : (p.agotado || /^agotado$/i.test(p.etiqueta || "")) ? "El producto está marcado como agotado." : "";
+        return '<li class="tl-item tl-cupon tl-oferta' + (est[1] === "off" ? " is-off" : "") + '" data-oferta="' + esc(o.id) + '">' +
+          '<span class="tl-oferta-foto">' + (foto ? '<img src="' + esc(foto) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + '<b>−' + pct + "%</b></span>" +
+          '<button type="button" class="tl-cupon-abrir" data-acc="editar-oferta" aria-label="Editar la oferta de ' + esc(o.nombre || (p && p.nombre) || "") + '">' +
+          '<span class="tl-item-titulo">' + esc((p && p.nombre) || o.nombre || "Producto") + '<span class="tl-estado-cupon tl-estado-cupon--' + est[1] + '">' + est[0] + "</span></span>" +
+          '<span class="tl-item-sub">' + esc(vigenciaOferta(o)) + (min ? ' · <s>' + esc(plata(min)) + "</s> → <strong>" + esc(plata(precioOferta(min, pct))) + "</strong>" + (precios.length > 1 ? " (el tamaño más chico)" : "") : "") + "</span>" +
+          (aviso && est[1] !== "off" ? '<span class="tl-oferta-aviso">' + esc(aviso) + "</span>" : "") + "</button>" +
+          '<label class="tl-switch tl-prod-vis"><input type="checkbox" data-k="oferta-activa"' + (!/^no$/i.test(o.activo || "") ? " checked" : "") + "><span>" + (!/^no$/i.test(o.activo || "") ? "Encendida" : "Apagada") + "</span></label></li>";
+      }).join("") + "</ul>" +
+        (terminadas ? '<button type="button" class="tl-enlace tl-cp-limpiar" data-acc="limpiar-ofertas">' + (terminadas === 1 ? "Borrar la oferta terminada" : "Borrar las " + terminadas + " ofertas terminadas") + "</button>" : "")
+        : '<div class="tl-vacio tl-vacio--grande"><span class="tl-vacio-ico" aria-hidden="true">🏷️</span><strong>Sin ofertas por producto</strong>Por ejemplo: <b>Gusbox con 10% de descuento solo por hoy</b>. Tócala en «Nueva oferta».</div>') +
+      "</section>";
+  }
+
+  function formOferta(o, ofertas, productos, alGuardar) {
+    const v = o || { porcentaje: 10, desde: hoyIso(), hasta: hoyIso(), activo: "si" };
+    const visibles = productos.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+    const cats = Object.keys(CATEGORIAS_VITRINA).filter((c) => visibles.some((p) => p.categoria === c));
+    const otras = visibles.filter((p) => !CATEGORIAS_VITRINA[p.categoria]);
+    const opcion = (p) => '<option value="' + esc(p.slug) + '"' + (p.slug === v.producto ? " selected" : "") + ">" + esc(p.nombre) + (p.visible ? "" : " (oculto)") + "</option>";
+    const durIni = !o ? "hoy" : "fechas";
+    const m = abrirModal({
+      titulo: o ? "Editar oferta" : "Nueva oferta por producto",
+      html: '<form class="tl-form" novalidate>' +
+        '<label class="tl-campo"><span>Producto *</span><select name="producto"><option value="">Elige un producto…</option>' +
+        cats.map((c) => '<optgroup label="' + esc(CATEGORIAS_VITRINA[c]) + '">' + visibles.filter((p) => p.categoria === c).map(opcion).join("") + "</optgroup>").join("") +
+        (otras.length ? '<optgroup label="Otros">' + otras.map(opcion).join("") + "</optgroup>" : "") +
+        "</select><small>Puede ser cualquier producto del inventario. Si tiene varios tamaños, el descuento va en todos.</small></label>" +
+        '<div class="tl-campo"><span>Descuento *</span><div class="tl-oferta-pct">' +
+        [5, 10, 15, 20, 25, 30].map((n) => '<button type="button" class="tl-chip" data-pct="' + n + '">' + n + "%</button>").join("") +
+        '<label class="tl-oferta-pct-otro"><input name="porcentaje" type="number" inputmode="numeric" min="1" max="90" step="1" value="' + esc(v.porcentaje) + '" aria-label="Porcentaje de descuento"><i>%</i></label></div></div>' +
+        '<div class="tl-campo"><span>¿Por cuánto tiempo?</span><div class="tl-chips tl-oferta-dur">' +
+        DURACIONES_OFERTA.map((x) => '<button type="button" class="tl-chip' + (x[0] === durIni ? " is-activo" : "") + '" data-dur="' + x[0] + '">' + esc(x[1]) + "</button>").join("") + "</div></div>" +
+        '<div class="tl-fila tl-oferta-fechas"><label class="tl-campo"><span>Desde</span><input name="desde" type="date" value="' + esc(v.desde || "") + '"></label>' +
+        '<label class="tl-campo"><span>Hasta (incluido, hasta las 23:59)</span><input name="hasta" type="date" value="' + esc(v.hasta || "") + '"></label></div>' +
+        '<div class="tl-oferta-prev" aria-live="polite"></div>' +
+        '<label class="tl-opcion"><input type="checkbox" name="activo"' + (!/^no$/i.test(v.activo || "") ? " checked" : "") + "><span><strong>Encendida</strong><small>Apágala para quitar la oferta de la página al instante, sin borrarla.</small></span></label>" +
+        '<div class="tl-error" hidden></div>' +
+        '<div class="tl-modal-acciones">' + (o ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
+        '<button type="submit" class="tl-btn tl-btn--pri">' + (o ? "Guardar" : "Publicar oferta") + "</button></div></form>",
+    });
+    const f = m.el.querySelector("form");
+    const prev = f.querySelector(".tl-oferta-prev");
+    const marcarPct = () => f.querySelectorAll("[data-pct]").forEach((b) => b.classList.toggle("is-activo", +b.dataset.pct === Math.round(num(f.porcentaje.value))));
+    function verPrev() {
+      marcarPct();
+      const p = productos.find((x) => x.slug === f.producto.value);
+      const pct = Math.round(num(f.porcentaje.value));
+      if (!p || !(pct > 0 && pct <= 90)) { prev.innerHTML = ""; return; }
+      const ops = (p.opciones || []).filter((x) => num(x.price) > 0).slice(0, 4);
+      const t = { desde: f.desde.value, hasta: f.hasta.value };
+      prev.innerHTML = '<strong>' + esc(p.nombre) + " −" + pct + "%</strong>" +
+        '<span class="tl-oferta-prev-lin">' + ops.map((x) => esc(x.label) + ": <s>" + esc(plata(num(x.price))) + "</s> <b>" + esc(plata(precioOferta(num(x.price), pct))) + "</b>").join("<br>") + "</span>" +
+        '<small>' + esc(vigenciaOferta(t)) + (p.visible ? "" : " · Ojo: el producto está oculto en la vitrina.") + "</small>";
+    }
+    f.addEventListener("click", (e) => {
+      const bp = e.target.closest("[data-pct]");
+      if (bp) { f.porcentaje.value = bp.dataset.pct; verPrev(); return; }
+      const bd = e.target.closest("[data-dur]");
+      if (bd) {
+        f.querySelectorAll("[data-dur]").forEach((x) => x.classList.toggle("is-activo", x === bd));
+        const d = DURACIONES_OFERTA.find((x) => x[0] === bd.dataset.dur);
+        if (d && d[2]) { const r = d[2](); f.desde.value = r[0]; f.hasta.value = r[1]; }
+        else f.hasta.focus();
+        verPrev();
+      }
+    });
+    f.addEventListener("input", (e) => {
+      if (e.target.name === "desde" || e.target.name === "hasta") f.querySelectorAll("[data-dur]").forEach((x) => x.classList.toggle("is-activo", x.dataset.dur === "fechas"));
+      verPrev();
+    });
+    f.addEventListener("change", verPrev);
+    verPrev();
+    const guardarTodo = (filas) => api.guardarContenido("ofertas", filas);
+    const borrar = f.querySelector("[data-acc=borrar]");
+    if (borrar) borrar.addEventListener("click", async () => {
+      if (!(await confirmar("Eliminar oferta", "Se eliminará la oferta de «" + (o.nombre || "este producto") + "». El producto vuelve a su precio normal en la página.", "Eliminar"))) return;
+      try { await guardarTodo(ofertas.filter((x) => x.id !== o.id)); toast("Oferta eliminada"); m.cerrar(); alGuardar(); }
+      catch (ex) { toast(errMsg(ex), true); }
+    });
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const d = leerForm(f);
+      const err = f.querySelector(".tl-error");
+      err.hidden = true;
+      const falla = (t) => { err.textContent = t; err.hidden = false; };
+      const p = productos.find((x) => x.slug === d.producto);
+      const pct = Math.round(num(d.porcentaje));
+      if (!p) return falla("Elige el producto que quieres poner en oferta.");
+      if (!(pct > 0)) return falla("Escribe el porcentaje de descuento.");
+      if (pct > 90) return falla("El descuento no puede ser mayor a 90%.");
+      if (!esIso(d.desde) || !esIso(d.hasta)) return falla("Indica desde y hasta qué día dura la oferta.");
+      if (d.hasta < d.desde) return falla("La fecha «hasta» es anterior a «desde».");
+      if (d.hasta < hoyIso()) return falla("La fecha «hasta» ya pasó. Elige hoy o un día futuro.");
+      const fila = { id: o ? o.id : "o" + Date.now().toString(36), producto: p.slug, nombre: p.nombre, porcentaje: pct, desde: d.desde, hasta: d.hasta, activo: f.activo.checked ? "si" : "no", creado: (o && o.creado) || new Date().toISOString() };
+      const choca = ofertas.find((x) => x.id !== fila.id && x.producto === p.slug && !/^no$/i.test(x.activo || "") && fila.activo === "si" && !(x.hasta < fila.desde || x.desde > fila.hasta));
+      if (choca && !(await confirmar("Ya hay otra oferta", "«" + p.nombre + "» ya tiene una oferta de " + choca.porcentaje + "% en esas fechas. Si ambas coinciden, en la página se aplica la mayor. ¿Guardar igual?", "Guardar igual"))) return;
+      const filas = o ? ofertas.map((x) => (x.id === o.id ? fila : x)) : [fila].concat(ofertas);
+      try {
+        await conBoton(f.querySelector("[type=submit]"), () => guardarTodo(filas));
+        toast(o ? "Oferta guardada" : "Oferta publicada: " + p.nombre + " −" + pct + "%");
+        m.cerrar(); alGuardar();
+      } catch (ex) { falla(errMsg(ex)); }
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     PÁGINA WEB · Cupones de descuento (misma pestaña que las ofertas)
      ------------------------------------------------------------------ */
   function estadoCupon(c, usos) {
     const h = hoyIso();
@@ -3452,15 +4323,18 @@
     return ["Activo", "ok"];
   }
   async function vistaCupones(main, vigente) {
-    const [cupones, usados] = await Promise.all([
+    const [cuponesLeidos, usados, productos, catFilas, ofertasLeidas] = await Promise.all([
       api.listar("cupones", { orden: ["-creado"] }).catch(() => null),
       api.listar("pedidos", { filtros: [["cupon", "neq", ""]] }).catch(() => []),
+      api.listar("productos", { orden: ["orden", "id"] }).catch(() => []),
+      api.listar("categorias", { orden: ["orden", "creado"] }).catch(() => null),
+      api.leerContenido("ofertas").catch(() => null),
     ]);
     if (!vigente()) return;
-    if (cupones === null) {
-      main.innerHTML = '<div class="tl-head"><div><h1>Cupones de descuento</h1></div></div><div class="tl-aviso-error">Falta ejecutar el <strong>supabase.sql</strong> actualizado (paso 2 de la guía) para crear la tabla de cupones.</div>';
-      return;
-    }
+    if (catFilas) cargarCategorias(catFilas);
+    const ofertas = (ofertasLeidas || []).filter((o) => o && o.producto);
+    const sinTablaCupones = cuponesLeidos === null;
+    const cupones = cuponesLeidos || [];
     const usos = {};
     usados.filter((p) => p.cupon && p.estado !== "cancelado").forEach((p) => {
       const u = usos[p.cupon] || (usos[p.cupon] = { n: 0, desc: 0 });
@@ -3471,8 +4345,13 @@
     const totalDesc = Object.keys(usos).reduce((s, k) => s + usos[k].desc, 0);
     const vigencia = (c) => (c.desde || c.hasta) ? ((c.desde ? "desde " + fechaCorta(c.desde) : "") + (c.hasta ? " hasta " + fechaCorta(c.hasta) : "")).trim() : "Sin fecha de término";
     main.innerHTML =
-      '<div class="tl-head"><div><h1>Cupones de descuento</h1><p>Códigos que el cliente escribe en la boleta de guscake.cl para obtener un descuento. También puedes aplicarlos al anotar un pedido.</p></div>' +
-      '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo cupón</button></div>" +
+      '<div class="tl-head"><div><h1>Cupones y ofertas</h1><p>Los descuentos de guscake.cl: <strong>ofertas</strong> en productos puntuales por tiempo limitado y <strong>cupones</strong> que el cliente escribe en la boleta.</p></div>' +
+      '<div class="tl-head-acc"><button type="button" class="tl-btn tl-btn--oro" data-acc="nueva-oferta">' + IC.mas + "Nueva oferta</button>" +
+      '<button type="button" class="tl-btn tl-btn--sec" data-acc="nuevo">' + IC.mas + "Nuevo cupón</button></div></div>" +
+      '<nav class="tl-cp-saltos" aria-label="Ir a"><a href="#ofertas" data-salto="ofertas">🏷️ Ofertas por producto</a><a href="#cupones" data-salto="cupones">🎟️ Cupones de descuento</a></nav>' +
+      seccionOfertas(ofertas, productos) +
+      '<section class="tl-cp-sec" id="cupones"><div class="tl-cp-cab"><div><h2>Cupones de descuento</h2><p>Códigos que el cliente escribe en la boleta de guscake.cl para obtener un descuento. También puedes aplicarlos al anotar un pedido.</p></div></div>' +
+      (sinTablaCupones ? '<div class="tl-aviso-error">Falta ejecutar el <strong>supabase.sql</strong> actualizado (paso 2 de la guía) para crear la tabla de cupones.</div></section>' :
       '<div class="tl-metricas">' +
       '<div class="tl-metrica tl-metrica--oscura"><span>Cupones activos</span><strong data-contar>' + activos + "</strong></div>" +
       '<div class="tl-metrica"><span>Veces usados</span><strong data-contar>' + totalUsos + "</strong></div>" +
@@ -3489,10 +4368,24 @@
           '<button type="button" class="tl-icono-btn" data-acc="copiar" aria-label="Copiar el código ' + esc(c.codigo) + '" title="Copiar código">' + IC.copiar + "</button>" +
           '<label class="tl-switch tl-prod-vis"><input type="checkbox" data-k="activo"' + (c.activo ? " checked" : "") + "><span>" + (c.activo ? "Encendido" : "Apagado") + "</span></label></li>";
       }).join("") + "</ul>"
-        : '<div class="tl-vacio tl-vacio--grande"><span class="tl-vacio-ico" aria-hidden="true">🎟️</span><strong>Aún no hay cupones</strong>Crea uno, por ejemplo <b>VERANO10</b> con 10% de descuento, y compártelo en tus redes.</div>');
+        : '<div class="tl-vacio tl-vacio--grande"><span class="tl-vacio-ico" aria-hidden="true">🎟️</span><strong>Aún no hay cupones</strong>Crea uno, por ejemplo <b>VERANO10</b> con 10% de descuento, y compártelo en tus redes.</div>') + "</section>");
     main.onclick = async (e) => {
+      const salto = e.target.closest("[data-salto]");
+      if (salto) { e.preventDefault(); const sec = document.getElementById(salto.dataset.salto); if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
       const b = e.target.closest("[data-acc]");
       if (!b) return;
+      const lo = b.closest("[data-oferta]");
+      const of = lo && ofertas.find((x) => x.id === lo.dataset.oferta);
+      if (b.dataset.acc === "nueva-oferta") return formOferta(null, ofertas, productos, navegar);
+      if (b.dataset.acc === "editar-oferta" && of) return formOferta(of, ofertas, productos, navegar);
+      if (b.dataset.acc === "limpiar-ofertas") {
+        const quedan = ofertas.filter((o) => estadoOferta(o)[0] !== "Terminada");
+        if (!(await confirmar("Borrar ofertas terminadas", "Se borrarán " + (ofertas.length - quedan.length) + " ofertas cuya fecha ya pasó. Las demás no cambian.", "Borrar"))) return;
+        try { await api.guardarContenido("ofertas", quedan); toast("Ofertas terminadas borradas"); navegar(); }
+        catch (ex) { toast(errMsg(ex), true); }
+        return;
+      }
+      if (b.dataset.acc === "nuevo" && sinTablaCupones) return toast("Falta ejecutar el supabase.sql actualizado (paso 2 de la guía).", true);
       const li = b.closest("[data-id]");
       const c = li && cupones.find((x) => String(x.id) === li.dataset.id);
       if (b.dataset.acc === "nuevo") return formCupon(null, 0, navegar);
@@ -3503,6 +4396,16 @@
       }
     };
     main.onchange = async (e) => {
+      if (e.target.dataset.k === "oferta-activa") {
+        const o = ofertas.find((x) => x.id === e.target.closest("[data-oferta]").dataset.oferta);
+        const valor = e.target.checked;
+        if (!o) return;
+        e.target.disabled = true;
+        const filas = ofertas.map((x) => (x === o ? Object.assign({}, x, { activo: valor ? "si" : "no" }) : x));
+        try { await api.guardarContenido("ofertas", filas); toast("Oferta de «" + (o.nombre || "producto") + "» " + (valor ? "encendida" : "apagada: el producto vuelve a su precio normal")); navegar({ silencioso: true }); }
+        catch (ex) { e.target.checked = !valor; e.target.disabled = false; toast(errMsg(ex), true); }
+        return;
+      }
       if (e.target.dataset.k !== "activo") return;
       const li = e.target.closest("[data-id]");
       const c = cupones.find((x) => String(x.id) === li.dataset.id);
@@ -3858,7 +4761,7 @@
         "<small>Durante el reparto, elige «Mi ubicación actual» para recalcular lo que queda.</small></label>" +
         '<div class="tl-ruta-opciones"><label class="tl-switch"><input type="checkbox" id="rt-horas"' + (ER.horas ? " checked" : "") + "><span>Respetar las horas de entrega</span></label>" +
         (partida ? '<label class="tl-switch"><input type="checkbox" id="rt-volver"' + (ER.volver ? " checked" : "") + "><span>Volver a la pastelería al final</span></label>" : "") + "</div>" +
-        (!partida ? '<div class="tl-aviso">Guarda la dirección de la pastelería en <a href="#/ajustes">Ajustes</a> para calcular la ruta desde ahí.</div>' : "") +
+        (!partida ? '<div class="tl-aviso">Guarda la dirección de la pastelería en <a href="#/web/ajustes">Ajustes</a> para calcular la ruta desde ahí.</div>' : "") +
         "</div></section>" +
         (!orden.length
           ? '<div class="tl-vacio">' + (vivos.length ? "No quedan despachos por entregar este día con ubicación en el mapa." : "No hay despachos para este día.") + "</div>"
@@ -4148,7 +5051,7 @@
     main.innerHTML =
       '<div class="tl-head"><div><h1>Mi perfil</h1><p class="tl-perfil-sub">' + esc(S.user.email) + " " + chipRol(S.perfil.rol) + "</p></div></div>" +
       '<ul class="tl-lista tl-nav-solo-movil-bloque" style="margin-bottom:14px">' +
-      '<li><a class="tl-item tl-mas-item" href="#/ajustes">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes</span><span class="tl-item-sub">Cálculo, avisos de entregas y partida de la ruta</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
+      '<li><a class="tl-item tl-mas-item" href="#/web/ajustes">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes</span><span class="tl-item-sub">Cálculo, avisos de entregas y partida de la ruta</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
       (esAdmin() ? '<li class="tl-mas-sep">' + iconoRol("admin") + "Administrador</li>" +
       '<li><a class="tl-item tl-mas-item tl-mas-item--admin" href="#/control">' + IC.control.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Panel de control</span><span class="tl-item-sub">Actividad del equipo y quién está conectado</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
       '<li><a class="tl-item tl-mas-item tl-mas-item--admin" href="#/control/usuarios">' + IC.usuarios.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Usuarios</span><span class="tl-item-sub">Quién puede entrar a Administración</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" : "") +
@@ -4166,9 +5069,9 @@
       '<button type="submit" class="tl-btn tl-btn--sec">Cambiar contraseña</button></form></section>' +
       "</div><div>" +
       '<section class="tl-card" id="card-avisos"><h2>Avisos de entregas</h2>' +
-      '<p class="tl-ayuda-hoja" style="margin:0 0 12px">Te avisamos antes de cada entrega pendiente. Cuándo, se elige en <a href="#/ajustes">Ajustes</a>.</p>' +
+      '<p class="tl-ayuda-hoja" style="margin:0 0 12px">Te avisamos antes de cada entrega pendiente. Cuándo, se elige en <a href="#/web/ajustes">Ajustes</a>.</p>' +
       ((S.ajustes && (S.ajustes.avisos_correos || []).length)
-        ? '<div class="tl-aviso"><strong>Por correo:</strong> llegan a ' + S.ajustes.avisos_correos.map(esc).join(", ") + '. ' + (esAdmin() ? 'Se cambia en <a href="#/ajustes">Ajustes</a>.' : "Lo define el administrador.") + "</div>"
+        ? '<div class="tl-aviso"><strong>Por correo:</strong> llegan a ' + S.ajustes.avisos_correos.map(esc).join(", ") + '. ' + (esAdmin() ? 'Se cambia en <a href="#/web/ajustes">Ajustes</a>.' : "Lo define el administrador.") + "</div>"
         : '<label class="tl-opcion"><input type="checkbox" id="av-correo"' + (p.aviso_correo === false ? "" : " checked") + '><span><strong>Por correo</strong><small>' + esc(S.user.email) + "</small></span></label>") +
       '<div id="av-push" class="tl-push"></div>' +
       '<button type="button" class="tl-btn tl-btn--sec tl-btn--full" data-acc="probar-aviso" style="margin-top:10px">Enviar un aviso de prueba</button>' +
@@ -4431,30 +5334,225 @@
   }
 
   /* ------------------------------------------------------------------
+     PANEL DE CONTROL · Resumen: cómo va el mes, lo que necesita atención
+     y el estado de guscake.cl, en una sola pantalla.
+     ------------------------------------------------------------------ */
+  async function vistaResumen(main, vigente) {
+    const hoy = new Date(), hIso = hoyIso();
+    const y = hoy.getFullYear(), m = hoy.getMonth();
+    const ini = primerDia(y, m), finMes = ultimoDia(y, m);
+    const prevD = new Date(y, m - 1, 1);
+    const iniPrev = primerDia(prevD.getFullYear(), prevD.getMonth());
+    // El mes anterior se compara «a la fecha»: del 1 al mismo día.
+    const hastaPrev = iso(new Date(prevD.getFullYear(), prevD.getMonth(), Math.min(hoy.getDate(), new Date(y, m, 0).getDate())));
+    const en7 = iso(sumarDias(hoy, 6));
+    const leer = (k) => api.leerContenido(k).catch(() => null);
+    const [pedidos, abiertos, webNuevos, perfiles, productos, cupones, avisos, bloqueos, galeria, faq, quiz, historial, , ofertas] = await Promise.all([
+      api.listar("pedidos", { filtros: [["fecha_entrega", "gte", iniPrev], ["fecha_entrega", "lte", en7 > finMes ? en7 : finMes]] }),
+      api.listar("pedidos", { filtros: [["estado", "in", ["pendiente", "preparacion", "listo"]]] }),
+      api.listar("pedidos", { filtros: [["origen", "eq", "web"], ["web_revisado", "eq", false]] })
+        .then((l) => l.filter((p) => p.origen === "web" && p.web_revisado === false && p.estado !== "cancelado")).catch(() => []),
+      api.listar("perfiles", { orden: ["nombre"] }),
+      api.listar("productos", { orden: ["orden", "id"] }).catch(() => []),
+      api.listar("cupones", { orden: ["-creado"] }).catch(() => null),
+      leer("avisos"), leer("bloqueos"), leer("galeria"), leer("faq"), leer("quiz"),
+      api.listar("actividad", { orden: ["-creado"], limite: 5 }).catch(() => null),
+      leerSecciones().catch(() => null),
+      leer("ofertas"),
+    ]);
+    if (!vigente()) return;
+
+    const vivos = (l) => l.filter((p) => p.estado !== "cancelado");
+    const suma = (l) => l.reduce((s, p) => s + (p.total || 0), 0);
+    const entre = (a, b) => vivos(pedidos).filter((p) => p.fecha_entrega >= a && p.fecha_entrega <= b);
+    const mesA = entre(ini, hIso), mesP = entre(iniPrev, hastaPrev);
+    const ventas = suma(mesA), ventasP = suma(mesP);
+    const ticket = mesA.length ? Math.round(ventas / mesA.length) : 0;
+    const ticketP = mesP.length ? Math.round(ventasP / mesP.length) : 0;
+    const agendado = suma(entre(iso(sumarDias(hoy, 1)), finMes));
+    const porCobrar = abiertos.reduce((s, p) => s + saldo(p), 0);
+    const conSaldo = abiertos.filter((p) => saldo(p) > 0).length;
+    const mesTxt = mesNombre(y, m).split(" ")[0];
+    const mesPrevTxt = mesNombre(prevD.getFullYear(), prevD.getMonth()).split(" ")[0];
+    const vis = productos.filter((p) => p.visible);
+    const plural = (n, uno, varios) => n + " " + (n === 1 ? uno : varios);
+
+    // ---- Lo que necesita atención (de lo más urgente a lo menos) ----
+    const aten = [];
+    const add = (nivel, emoji, texto, href, btn) => aten.push({ nivel, emoji, texto, href, btn });
+    if (webNuevos.length) add("alta", "🛎️", plural(webNuevos.length, "pedido de la página sin revisar", "pedidos de la página sin revisar"), "#/inicio", "Revisar");
+    const atrasados = abiertos.filter((p) => p.fecha_entrega && p.fecha_entrega < hIso);
+    if (atrasados.length) add("alta", "⏰", plural(atrasados.length, "pedido atrasado", "pedidos atrasados") + ": su fecha de entrega ya pasó y siguen abiertos", "#/inicio", "Ver");
+    const hoyImpagos = abiertos.filter((p) => p.fecha_entrega === hIso && saldo(p) > 0);
+    if (hoyImpagos.length) add("media", "💳", plural(hoyImpagos.length, "entrega de hoy", "entregas de hoy") + " con saldo por cobrar (" + plata(hoyImpagos.reduce((s, p) => s + saldo(p), 0)) + ")", "#/inicio", "Ver");
+    const esperan = perfiles.filter((p) => !p.activo);
+    if (esperan.length) add("media", "👤", plural(esperan.length, "persona espera", "personas esperan") + " acceso al panel", "#/control/usuarios", "Autorizar");
+    const sinFoto = vis.filter((p) => !String(p.foto || "").trim() && !String(p.imagen || "").trim());
+    const sinPrecio = vis.filter((p) => !(p.opciones || []).some((o) => num(o.price) > 0));
+    if (sinPrecio.length) add("media", "🏷️", plural(sinPrecio.length, "producto de la vitrina sin precio", "productos de la vitrina sin precio"), "#/web/productos", "Corregir");
+    if (sinFoto.length) add("baja", "📷", plural(sinFoto.length, "producto de la vitrina sin foto", "productos de la vitrina sin foto"), "#/web/productos", "Ver");
+    const en7Iso = iso(sumarDias(hoy, 7));
+    const porVencer = (cupones || []).filter((c) => estadoCupon(c, 0)[1] === "ok" && c.hasta && c.hasta <= en7Iso);
+    const ofHoy = (ofertas || []).filter((o) => o && o.producto && estadoOferta(o)[1] === "ok" && o.hasta === hIso);
+    if (ofHoy.length) add("baja", "🏷️", plural(ofHoy.length, "oferta termina", "ofertas terminan") + " hoy a las 23:59 (" + ofHoy.slice(0, 3).map((o) => o.nombre).join(", ") + ")", "#/web/cupones", "Ver");
+    if (porVencer.length) add("baja", "🎟️", plural(porVencer.length, "cupón vence", "cupones vencen") + " en los próximos 7 días (" + porVencer.slice(0, 3).map((c) => c.codigo).join(", ") + ")", "#/web/cupones", "Ver");
+    const fotosGal = (galeria || []).filter((f) => !/^no$/i.test(f.activo || "") && f.foto_drive).length;
+    if (!fotosGal) add("baja", "🖼️", "La galería «Tortas que hicimos» todavía no tiene fotos", "#/web/galeria", "Subir fotos");
+    else if (fotosGal < 3) add("baja", "🖼️", "La galería tiene " + plural(fotosGal, "foto", "fotos") + ": con 3 o más también se muestra en la portada", "#/web/galeria", "Agregar");
+    if (faq === null) add("baja", "❓", "Revisa las preguntas frecuentes: hoy se muestran las escritas a partir de los Términos", "#/web/faq", "Revisar");
+
+    // ---- Próximos 7 días ----
+    const finBloqueo = (b) => (esIso(b.hasta) && b.hasta >= b.desde ? b.hasta : b.desde);
+    const bloqs = (bloqueos || []).filter((b) => esIso(b.desde));
+    const bloqueadoEn = (f) => bloqs.some((b) => f >= b.desde && f <= finBloqueo(b));
+    const dias = [];
+    for (let k = 0; k < 7; k++) {
+      const d = sumarDias(hoy, k), f = iso(d);
+      const l = vivos(pedidos).filter((p) => p.fecha_entrega === f);
+      dias.push({ f, d, n: l.length, total: suma(l), bloqueado: bloqueadoEn(f) });
+    }
+    const maxN = Math.max(1, ...dias.map((x) => x.n));
+    const total7 = dias.reduce((s, x) => s + x.n, 0);
+
+    // ---- Estado de guscake.cl ----
+    const vigenteAviso = (r) => esSi(r.activo) && !(esIso(r.desde) && r.desde > hIso) && !(esIso(r.hasta) && r.hasta < hIso);
+    const avs = avisos || [];
+    const off = (k) => SEC_WEB[k] === false;
+    const deco = avs.find((r) => (tipoAviso(r) === "navidad" || tipoAviso(r) === "anonuevo") && vigenteAviso(r));
+    const decoNav = !avisos && navidadPorFecha(hoy);
+    const promo = avs.find((r) => tipoAviso(r) === "promo" && vigenteAviso(r) && num(r.porcentaje) > 0 && r.categorias);
+    const agotados = vis.filter((p) => p.agotado).length;
+    const cupActivos = (cupones || []).filter((c) => estadoCupon(c, 0)[1] === "ok").length;
+    const ofActivas = (ofertas || []).filter((o) => o && o.producto && estadoOferta(o)[1] === "ok");
+    const faqVis = faq ? faq.filter((f) => !/^no$/i.test(f.activo || "") && f.pregunta && f.respuesta).length : 0;
+    const proxBloq = bloqs.filter((b) => finBloqueo(b) >= hIso).sort((a, b) => a.desde.localeCompare(b.desde))[0];
+    const estado = [
+      ["🎄", "Decoración", off("avisos") ? "Sección de avisos apagada" : deco ? (tipoAviso(deco) === "navidad" ? "Navidad encendida" : "Año Nuevo encendido") : decoNav ? "Navidad encendida" : "Sin decoración", deco || decoNav ? "ok" : "off", "#/web/avisos"],
+      ["🏷️", "Promoción", off("avisos") ? "Apagada con la sección de avisos" : promo ? promo.porcentaje + "% · " + (promo.titulo || "Promoción especial") + (esIso(promo.hasta) ? " · hasta " + fechaCorta(promo.hasta) : "") : "Ninguna activa", promo && !off("avisos") ? "ok" : "off", "#/web/avisos"],
+      ["🧁", "Vitrina", plural(vis.length, "producto a la vista", "productos a la vista") + (agotados ? " · " + plural(agotados, "agotado", "agotados") : ""), vis.length ? (sinPrecio.length ? "alerta" : "ok") : "alerta", "#/web/productos"],
+      ["🎟️", "Cupones", cupones === null ? "Falta ejecutar supabase.sql" : cupActivos ? plural(cupActivos, "cupón activo", "cupones activos") : "Ninguno activo", cupActivos ? "ok" : "off", "#/web/cupones"],
+      ["🏷️", "Ofertas por producto", ofActivas.length ? ofActivas.slice(0, 2).map((o) => (o.nombre || "Producto") + " −" + o.porcentaje + "%").join(", ") + (ofActivas.length > 2 ? " y " + (ofActivas.length - 2) + " más" : "") : "Ninguna activa", ofActivas.length ? "ok" : "off", "#/web/cupones"],
+      ["🍰", "Quiz", off("quiz") ? "Apagado" : quiz && quiz.length ? "Encendido · editado en el panel" : "Encendido · quiz original", off("quiz") ? "off" : "ok", "#/web/quiz"],
+      ["🖼️", "Galería", fotosGal ? plural(fotosGal, "foto visible", "fotos visibles") + (fotosGal >= 3 ? " · también en la portada" : "") : "Sin fotos todavía", fotosGal >= 3 ? "ok" : "alerta", "#/web/galeria"],
+      ["❓", "Preguntas frecuentes", faq ? plural(faqVis, "pregunta visible", "preguntas visibles") : "Las de la página, sin revisar", faq ? "ok" : "alerta", "#/web/faq"],
+      ["🎂", "Arma tu torta", off("arma_torta") ? "Apagado" : "Encendido", off("arma_torta") ? "off" : "ok", "#/web/arma_torta"],
+      ["🥂", "Banquetería", off("banqueteria") ? "En pausa" : "Encendida", off("banqueteria") ? "off" : "ok", "#/web/banqueteria"],
+      ["📅", "Próximo día bloqueado", proxBloq ? (finBloqueo(proxBloq) === proxBloq.desde ? fechaCorta(proxBloq.desde) : fechaCorta(proxBloq.desde) + " al " + fechaCorta(finBloqueo(proxBloq))) + (proxBloq.desde <= hIso ? " · hoy no se reciben pedidos" : "") : "Ninguno programado", proxBloq && proxBloq.desde <= hIso ? "alerta" : "ok", "#/web/bloqueos"],
+    ];
+    const ESTADO_TXT = { ok: "Activo", off: "Apagado", alerta: "Revisar" };
+
+    const h = hoy.getHours();
+    const saludo = h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches";
+    const nombre = String((S.perfil && S.perfil.nombre) || "").trim().split(/\s+/)[0];
+    const paraHoy = vivos(pedidos).filter((p) => p.fecha_entrega === hIso).length;
+    const altas = aten.filter((a) => a.nivel === "alta").length;
+    const ico = (n) => IC[n].replace("<svg", '<svg width="22" height="22"');
+    const kpi = (label, valor, delta, extra, href, oscura, cls) =>
+      '<a class="tl-metrica tl-rs-kpi' + (oscura ? " tl-metrica--oscura" : "") + '" href="' + href + '"><span>' + esc(label) + "</span><strong" + (cls ? ' class="' + cls + '"' : "") + ">" + valor + "</strong>" + (delta || "") + (extra ? '<small class="tl-delta">' + esc(extra) + "</small>" : "") + "</a>";
+
+    main.innerHTML =
+      '<section class="tl-rs-hola">' +
+      '<div><h1>' + esc(saludo + (nombre ? ", " + nombre : "")) + '</h1><p>' + esc(fechaLarga(hIso).replace(/^./, (c) => c.toUpperCase())) + " · " +
+      esc(aten.length ? (altas ? plural(altas, "asunto urgente", "asuntos urgentes") + " y " + plural(aten.length - altas, "pendiente más", "pendientes más") : plural(aten.length, "cosa por revisar", "cosas por revisar")) : "Todo al día") + "</p></div>" +
+      '<div class="tl-rs-hola-chips">' +
+      '<a href="#/inicio"><strong>' + paraHoy + "</strong>" + (paraHoy === 1 ? "entrega hoy" : "entregas hoy") + "</a>" +
+      '<a href="#/inicio"><strong>' + abiertos.length + "</strong>" + (abiertos.length === 1 ? "pedido abierto" : "pedidos abiertos") + "</a>" +
+      '<a href="#/control/actividad"><strong id="rs-conectados">' + (S.conectados ? listaConectados().length : "–") + "</strong>conectados</a>" +
+      "</div></section>" +
+
+      '<div class="tl-metricas tl-rs-kpis">' +
+      kpi("Vendido en " + mesTxt, esc(plata(ventas)), deltaHtml(ventas, ventasP, mesPrevTxt + " a la fecha"), agendado ? "+ " + plata(agendado) + " agendado este mes" : "", "#/reportes/mes", true) +
+      kpi("Pedidos del mes", String(mesA.length), deltaHtml(mesA.length, mesP.length, mesPrevTxt + " a la fecha"), "", "#/reportes/mes") +
+      kpi("Ticket promedio", esc(plata(ticket)), deltaHtml(ticket, ticketP, mesPrevTxt), "", "#/reportes/mes") +
+      kpi("Por cobrar", esc(plata(porCobrar)), "", conSaldo ? plural(conSaldo, "pedido abierto con saldo", "pedidos abiertos con saldo") : "Todo cobrado", "#/inicio", false, porCobrar ? "tl-neg" : "") +
+      "</div>" +
+
+      '<div class="tl-dos tl-rs-dos"><div class="tl-rs-col">' +
+      '<section class="tl-card"><h2>Necesita tu atención' + (aten.length ? ' <span class="tl-rs-n">' + aten.length + "</span>" : "") + "</h2>" +
+      (aten.length
+        ? '<ul class="tl-rs-aten">' + aten.map((a) =>
+          '<li class="tl-rs-aten-' + a.nivel + '"><span class="tl-rs-aten-ico" aria-hidden="true">' + a.emoji + "</span>" +
+          '<span class="tl-rs-aten-txt">' + esc(a.texto) + '<small>' + (a.nivel === "alta" ? "Urgente" : a.nivel === "media" ? "Importante" : "Cuando puedas") + "</small></span>" +
+          '<a class="tl-btn tl-btn--sec tl-btn--sm" href="' + a.href + '">' + esc(a.btn) + "</a></li>").join("") + "</ul>"
+        : '<div class="tl-rs-ok"><span aria-hidden="true">✨</span><strong>Todo al día</strong><small>Sin pedidos atrasados, sin pedidos web por revisar y la vitrina completa.</small></div>') +
+      "</section>" +
+
+      '<section class="tl-card"><h2>Próximos 7 días <span class="tl-rs-sub">' + esc(plural(total7, "pedido", "pedidos")) + " · " + esc(plata(dias.reduce((s, x) => s + x.total, 0))) + "</span></h2>" +
+      '<div class="tl-rs-semana" role="list">' + dias.map((x, k) => {
+        const etq = k === 0 ? "Hoy" : k === 1 ? "Mañana" : x.d.toLocaleDateString("es-CL", { weekday: "short" }).replace(".", "");
+        const tip = fechaLarga(x.f) + ": " + (x.bloqueado ? "día bloqueado · " : "") + plural(x.n, "pedido", "pedidos") + (x.total ? " · " + plata(x.total) : "");
+        return '<a class="tl-rs-dia' + (k === 0 ? " is-hoy" : "") + (x.bloqueado ? " is-bloq" : "") + '" href="#/inicio" role="listitem" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
+          '<span class="tl-rs-dia-n">' + (x.n || "") + "</span>" +
+          '<span class="tl-rs-dia-barra"><i style="height:' + (x.n ? Math.max(8, (x.n / maxN) * 100) : 0).toFixed(1) + '%"></i></span>' +
+          '<span class="tl-rs-dia-etq">' + esc(etq) + "<small>" + x.d.getDate() + "</small></span>" +
+          (x.bloqueado ? '<span class="tl-rs-dia-bloq">Bloqueado</span>' : "") + "</a>";
+      }).join("") + "</div></section>" +
+
+      "</div>" +
+
+      '<div class="tl-rs-col">' +
+      '<section class="tl-card"><h2>Estado de guscake.cl</h2><ul class="tl-rs-estado">' + estado.map((e) =>
+        '<li><a href="' + e[4] + '"><span class="tl-rs-estado-ico" aria-hidden="true">' + e[0] + "</span>" +
+        '<span class="tl-rs-estado-txt"><strong>' + esc(e[1]) + "</strong><small>" + esc(e[2]) + "</small></span>" +
+        '<span class="tl-rs-punto tl-rs-punto--' + e[3] + '">' + ESTADO_TXT[e[3]] + "</span></a></li>").join("") + "</ul>" +
+      '<p class="tl-ayuda-hoja" style="margin:12px 0 0"><a href="../" target="_blank" rel="noopener">Abrir guscake.cl ↗</a></p></section>' +
+
+      '<section class="tl-card"><h2>Actividad reciente</h2>' +
+      (historial && historial.length
+        ? '<ul class="tl-feed">' + historial.map((e) =>
+          '<li class="tl-feed-item"><span class="tl-avatar">' + esc(inicialDe(e.nombre)) + "</span>" +
+          '<span class="tl-feed-txt"><span><strong>' + esc(e.nombre) + "</strong> " + esc(e.texto) + "</span><small>" + esc(haceCuanto(e.creado)) + "</small></span></li>").join("") + "</ul>"
+        : '<p class="tl-ayuda-hoja" style="margin:0">' + (historial === null ? "Para guardar el historial, vuelve a ejecutar supabase.sql (guía, paso 2)." : "Todavía no hay actividad.") + "</p>") +
+      '<a class="tl-btn tl-btn--sec tl-btn--full" href="#/control/actividad" style="margin-top:12px">Ver toda la actividad</a></section>' +
+      '<section class="tl-card"><h2>Accesos rápidos</h2><div class="tl-atajos">' +
+      '<a href="#/inicio">' + ico("pedidos") + "<strong>Nuevo pedido</strong><small>Agenda y entregas</small></a>" +
+      '<a href="#/web/cupones">' + ico("web") + "<strong>Ofertas</strong><small>Descuento a un producto</small></a>" +
+      '<a href="#/web/galeria">' + ico("web") + "<strong>Galería</strong><small>Subir fotos de encargos</small></a>" +
+      '<a href="#/web/ajustes">' + ico("ajustes") + "<strong>Ajustes</strong><small>Precios, avisos y ruta</small></a>" +
+      '<a href="#/reportes/mes">' + ico("reportes") + "<strong>Reporte del mes</strong><small>PDF o Excel en un clic</small></a>" +
+      '<a href="https://analytics.google.com/" target="_blank" rel="noopener">' + ico("control") + "<strong>Visitas</strong><small>Google Analytics</small></a>" +
+      "</div></section>" +
+      "</div></div>";
+
+    const alCambiar = () => { const el = document.getElementById("rs-conectados"); if (el && S.conectados) el.textContent = listaConectados().length; };
+    document.addEventListener("gc:presencia", alCambiar);
+    alSalirVista = () => document.removeEventListener("gc:presencia", alCambiar);
+  }
+
+  /* ------------------------------------------------------------------
      PANEL DE CONTROL (solo admin): quién está conectado y actividad
      ------------------------------------------------------------------ */
+  const TIPOS_ACT = [["", "Todo"], ["pedidos", "Pedidos"], ["web", "Página web"], ["dinero", "Gastos y costos"], ["equipo", "Equipo"], ["conexion", "Conexiones"]];
+  function tipoActividad(e) {
+    const t = String(e.texto || "");
+    if (e.tipo === "conexion" || /se ha conectado/.test(t)) return "conexion";
+    if (/pedido/.test(t)) return "pedidos";
+    if (/página|vitrina|categoría|inventario|cupón/.test(t)) return "web";
+    if (/gasto|insumo|receta|ajustes/.test(t)) return "dinero";
+    return "equipo";
+  }
+  const ECT = { persona: "", tipo: "", buscar: "", mas: false };   // filtros de la actividad (se conservan al recargar)
   async function vistaControl(main, vigente) {
     const [perfiles, abiertos, historial] = await Promise.all([
       api.listar("perfiles", { orden: ["nombre"] }),
       api.listar("pedidos", { filtros: [["estado", "in", ["pendiente", "preparacion", "listo"]]] }),
       // null = falta ejecutar supabase.sql (tabla «actividad»)
-      api.listar("actividad", { orden: ["-creado"], limite: 40 }).catch(() => null),
+      api.listar("actividad", { orden: ["-creado"], limite: ECT.mas ? 200 : 40 }).catch(() => null),
     ]);
     if (!vigente()) return;
-    const hIso = hoyIso();
-    const activos = perfiles.filter((p) => p.activo).length;
-    const pend = perfiles.length - activos;
-    const paraHoy = abiertos.filter((p) => p.fecha_entrega === hIso).length;
-    const porCobrar = abiertos.reduce((s, p) => s + saldo(p), 0);
-    const rutaTxt = (r) => (RUTAS[r] ? RUTAS[r].titulo : "Inicio");
-    const ico = (n) => IC[n].replace("<svg", '<svg width="22" height="22"');
+    const tope = () => (ECT.mas ? 200 : 40);
+    const pend = perfiles.filter((p) => !p.activo).length;
+    const rutaTxt = (r) => { const k = RUTAS[r] ? r : ALIAS[r] ? ALIAS[r].split("/")[0] : ""; return RUTAS[k] ? RUTAS[k].titulo : "Inicio"; };
+    void abiertos;
 
     // Actividad: lo guardado en la base + las conexiones vistas en esta sesión.
     const idsGuardados = new Set((historial || []).map((h) => h.id));
     let eventos = (historial || []).map((h) => ({ id: h.id, nombre: h.nombre, texto: h.texto, creado: h.creado, usuario: h.usuario }))
       .concat(S.eventos.filter((e) => !e.id || !idsGuardados.has(e.id)))
       .sort((a, b) => String(b.creado).localeCompare(String(a.creado)))
-      .slice(0, 40);
+      .slice(0, tope());
+    let hayMas = !ECT.mas && historial !== null && historial.length >= 40;
+    const personas = () => Array.from(new Set(perfiles.map((p) => p.nombre || p.email).concat(eventos.map((e) => e.nombre)).filter(Boolean))).sort((a, b) => a.localeCompare(b, "es"));
 
     main.innerHTML =
       '<div class="tl-head"><div><h1>Actividad del equipo</h1><p>Quién está conectado y qué ha cambiado cada persona.</p></div>' +
@@ -4464,37 +5562,94 @@
       '<div class="tl-ctl-hero-num"><span class="tl-envivo">En vivo</span><strong id="ctl-n">–</strong><span id="ctl-n-txt">conectados ahora</span></div>' +
       '<div class="tl-ctl-hero-gente" id="ctl-conectados"></div></section>' +
 
-      '<div class="tl-ctl-stats">' +
-      '<a class="tl-ctl-stat" href="#/inicio"><span class="tl-ctl-stat-ico">' + ico("pedidos") + "</span>" +
-      '<span><small>Pedidos abiertos</small><strong>' + abiertos.length + "</strong><em>" + (paraHoy ? paraHoy + " para entregar hoy" : "Nada para hoy") + "</em></span></a>" +
-      '<a class="tl-ctl-stat" href="#/inicio"><span class="tl-ctl-stat-ico">' + ico("cobro") + "</span>" +
-      '<span><small>Por cobrar</small><strong class="' + (porCobrar ? "tl-neg" : "") + '">' + plata(porCobrar) + "</strong><em>En pedidos abiertos</em></span></a>" +
-      '<a class="tl-ctl-stat' + (pend ? " tl-ctl-stat--alerta" : "") + '" href="#/control/usuarios"><span class="tl-ctl-stat-ico">' + ico("usuarios") + "</span>" +
-      '<span><small>Equipo con acceso</small><strong>' + activos + "</strong><em>" + (pend ? pend + (pend === 1 ? " persona espera" : " personas esperan") + " acceso →" : "Nadie esperando acceso") + "</em></span></a></div>" +
+      (pend ? '<a class="tl-aviso tl-ctl-pend" href="#/control/usuarios">' + IC.usuarios + "<span><strong>" + (pend === 1 ? "1 persona espera" : pend + " personas esperan") + " acceso.</strong> Autorízalas en Usuarios →</span></a>" : "") +
 
       '<div class="tl-dos">' +
       '<section class="tl-card"><h2>Actividad reciente</h2>' +
       '<p class="tl-ayuda-hoja" style="margin:-4px 0 12px">Cada vez que alguien agrega, cambia o elimina algo, aparece aquí y te llega un aviso flotante.</p>' +
       (historial === null ? '<div class="tl-aviso" style="margin-bottom:10px">Para guardar el historial, vuelve a ejecutar <strong>supabase.sql</strong> en Supabase (guía, paso 2). Mientras tanto solo se ven las conexiones de ahora.</div>' : "") +
-      '<ul class="tl-feed" id="ctl-feed"></ul></section>' +
-      "<div>" +
-      '<section class="tl-card"><h2>Equipo</h2><ul class="tl-lista tl-equipo" id="ctl-equipo"></ul></section>' +
-      '<section class="tl-card"><h2>Accesos rápidos</h2><div class="tl-atajos">' +
-      '<a href="#/control/usuarios">' + ico("usuarios") + "<strong>Usuarios</strong><small>Autorizar y cambiar roles</small></a>" +
-      '<a href="#/ajustes">' + ico("ajustes") + "<strong>Ajustes</strong><small>Precios, avisos y ruta</small></a>" +
-      '<a href="#/web">' + ico("web") + "<strong>Página web</strong><small>Avisos, arma tu torta…</small></a>" +
-      '<a href="https://analytics.google.com/" target="_blank" rel="noopener">' + ico("control") + "<strong>Visitas</strong><small>Google Analytics</small></a>" +
-      "</div></section></div></div>";
+      '<div class="tl-act-filtros">' +
+      '<div class="tl-chips tl-chips--envolver" id="act-tipos" role="group" aria-label="Tipo de actividad">' + TIPOS_ACT.map((t) =>
+        '<button type="button" class="tl-chip' + (ECT.tipo === t[0] ? " is-activo" : "") + '" data-tipo="' + t[0] + '" aria-pressed="' + (ECT.tipo === t[0]) + '">' + esc(t[1]) + "</button>").join("") + "</div>" +
+      '<div class="tl-act-fila"><select id="act-persona" aria-label="Persona"></select>' +
+      '<input id="act-buscar" type="text" inputmode="search" autocomplete="off" placeholder="Buscar en la actividad…" aria-label="Buscar en la actividad" value="' + esc(ECT.buscar) + '"></div></div>' +
+      '<p class="tl-act-cuenta" id="act-cuenta" aria-live="polite"></p>' +
+      '<ul class="tl-feed" id="ctl-feed"></ul>' +
+      '<button type="button" class="tl-btn tl-btn--sec tl-btn--full" id="act-mas" style="margin-top:12px" hidden>Ver actividad más antigua</button></section>' +
+      '<section class="tl-card"><h2>Equipo</h2><ul class="tl-lista tl-equipo" id="ctl-equipo"></ul></section></div>';
 
     const $feed = document.getElementById("ctl-feed");
-    function pintarFeed() {
-      $feed.innerHTML = eventos.length
-        ? eventos.map((e) =>
-          '<li class="tl-feed-item' + (e.tipo === "conexion" ? " is-conexion" : "") + '"><span class="tl-avatar">' + esc(inicialDe(e.nombre)) + "</span>" +
-          '<span class="tl-feed-txt"><span><strong>' + esc(e.nombre) + "</strong> " + esc(e.texto) + "</span>" +
-          "<small>" + esc(haceCuanto(e.creado)) + " · " + esc(horaCorta(e.creado)) + "</small></span></li>").join("")
-        : '<li class="tl-vacio">Todavía no hay actividad. Aquí verás lo que el equipo agregue o cambie.</li>';
+    const $persona = document.getElementById("act-persona");
+    const $mas = document.getElementById("act-mas");
+    function pintarPersonas() {
+      const lista = personas();
+      if (ECT.persona && lista.indexOf(ECT.persona) === -1) lista.push(ECT.persona);
+      $persona.innerHTML = '<option value="">Todo el equipo</option>' + lista.map((n) => '<option' + (n === ECT.persona ? " selected" : "") + ">" + esc(n) + "</option>").join("");
     }
+    const diaTxt = (f) => {
+      const h = hoyIso();
+      if (f === h) return "Hoy";
+      if (f === iso(sumarDias(new Date(), -1))) return "Ayer";
+      return fechaLarga(f).replace(/^./, (c) => c.toUpperCase());
+    };
+    function pintarFeed() {
+      const q = sinTilde(ECT.buscar);
+      const lista = eventos.filter((e) =>
+        (!ECT.tipo || tipoActividad(e) === ECT.tipo) &&
+        (!ECT.persona || e.nombre === ECT.persona) &&
+        (!q || sinTilde(e.nombre + " " + e.texto).indexOf(q) !== -1));
+      const filtrando = ECT.tipo || ECT.persona || q;
+      document.getElementById("act-cuenta").textContent = filtrando
+        ? (lista.length === 1 ? "1 movimiento" : lista.length + " movimientos") + " de " + eventos.length + " · "
+        : "";
+      if (filtrando) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "tl-enlace"; b.dataset.acc = "limpiar"; b.textContent = "Quitar filtros";
+        document.getElementById("act-cuenta").appendChild(b);
+      }
+      let dia = "";
+      $feed.innerHTML = lista.length
+        ? lista.map((e) => {
+          const d = e.creado ? iso(new Date(e.creado)) : "";
+          const cab = d && d !== dia ? '<li class="tl-feed-dia">' + esc(diaTxt(d)) + "</li>" : "";
+          if (d) dia = d;
+          return cab + '<li class="tl-feed-item' + (tipoActividad(e) === "conexion" ? " is-conexion" : "") + '"><span class="tl-avatar">' + esc(inicialDe(e.nombre)) + "</span>" +
+            '<span class="tl-feed-txt"><span><strong>' + esc(e.nombre) + "</strong> " + esc(e.texto) + "</span>" +
+            "<small>" + esc(haceCuanto(e.creado)) + " · " + esc(horaCorta(e.creado)) + "</small></span></li>";
+        }).join("")
+        : '<li class="tl-vacio">' + (filtrando ? "Nada coincide con los filtros." : "Todavía no hay actividad. Aquí verás lo que el equipo agregue o cambie.") + "</li>";
+      $mas.hidden = !hayMas;
+    }
+    pintarPersonas();
+    main.onclick = async (e) => {
+      const chip = e.target.closest("[data-tipo]");
+      if (chip) {
+        ECT.tipo = chip.dataset.tipo;
+        main.querySelectorAll("[data-tipo]").forEach((b) => { const on = b === chip; b.classList.toggle("is-activo", on); b.setAttribute("aria-pressed", String(on)); });
+        return pintarFeed();
+      }
+      if (e.target.closest("[data-acc=limpiar]")) {
+        ECT.tipo = ""; ECT.persona = ""; ECT.buscar = "";
+        document.getElementById("act-buscar").value = "";
+        main.querySelectorAll("[data-tipo]").forEach((b) => { const on = !b.dataset.tipo; b.classList.toggle("is-activo", on); b.setAttribute("aria-pressed", String(on)); });
+        pintarPersonas();
+        return pintarFeed();
+      }
+      if (e.target === $mas) {
+        try {
+          const todo = await conBoton($mas, () => api.listar("actividad", { orden: ["-creado"], limite: 200 }));
+          ECT.mas = true; hayMas = false;
+          const ids = new Set(todo.map((h) => h.id));
+          eventos = todo.map((h) => ({ id: h.id, nombre: h.nombre, texto: h.texto, creado: h.creado, usuario: h.usuario }))
+            .concat(eventos.filter((x) => !x.id || !ids.has(x.id)))
+            .sort((a, b) => String(b.creado).localeCompare(String(a.creado))).slice(0, 200);
+          pintarPersonas();
+          pintarFeed();
+        } catch (ex) { toast(errMsg(ex), true); }
+      }
+    };
+    $persona.addEventListener("change", () => { ECT.persona = $persona.value; pintarFeed(); });
+    document.getElementById("act-buscar").addEventListener("input", (e) => { ECT.buscar = e.target.value; pintarFeed(); });
 
     let espera = 0;
     function pintarConectados() {
@@ -4534,7 +5689,7 @@
     const alCambiar = () => pintarConectados();
     const alActividad = (ev) => {
       eventos.unshift(ev.detail);
-      eventos = eventos.slice(0, 40);
+      eventos = eventos.slice(0, tope());
       pintarFeed();
     };
     const reloj = setInterval(() => { espera++; if (!S.conectados) pintarConectados(); }, 1000);

@@ -14,8 +14,20 @@
 // tartas) y, como tercera opción, uno de menor valor (dulces pequeños, cajas…).
 // Si a un perfil le faltan productos de algún tipo, se completa con los de los
 // perfiles que quedaron más cerca y, al final, con cualquiera de la vitrina.
-const QUIZ_CATEGORIAS_GRANDES = ["tortas", "tartas"];
-const QUIZ_PERFILES = {
+let QUIZ_CATEGORIAS_GRANDES = ["tortas", "tartas"];
+// Productos nuevos que no aparecen en la lista de ningún resultado: se asignan
+// solos según palabras de su nombre, descripción o categoría. Así todo lo que
+// está a la venta puede salir en el quiz sin tener que agregarlo a mano.
+const QUIZ_PALABRAS = {
+  clasico:   ["manjar", "hojarasca", "alfajor", "tres leches", "lucuma", "vainilla", "merengue", "milhoja", "barquillo", "maicena"],
+  choco:     ["choco", "brownie", "cacao", "oreo", "cookies", "nutella", "bitter", "trufa", "ganache"],
+  frutal:    ["limon", "frambuesa", "maracuya", "frutilla", "mango", "naranja", "fruta", "berries", "arandano", "pina", "durazno", "frutos rojos"],
+  elegante:  ["red velvet", "macaron", "pistacho", "mousse", "frutos del bosque"],
+  compartir: ["box", "mix", "surtido", "pack", "bandeja", "cupcake", "empolvado", "pastelito", "mini"],
+  sureno:    ["kuchen", "nuez", "manzana", "canela", "zanahoria", "carrot", "murta", "calafate", "miel"],
+  navidad:   ["pascua", "jengibre", "navid", "pascuero", "reno"],
+};
+let QUIZ_PERFILES = {
   clasico:   { nombre: "Clásico de corazón",      emoji: "🍯", texto: "Sabes que lo tradicional nunca falla. Eres cálido, leal y con alma de once en familia: el manjar corre por tus venas.", productos: ["alfajor de amor", "manjar nuez", "hoja manjar", "tres leches", "alfajor tradicional", "alfajor maicena", "barquillos"] },
   choco:     { nombre: "Chocolatero sin remedio", emoji: "🍫", texto: "Intenso, apasionado y sin medias tintas. Cuando algo te gusta, te gusta de verdad (y si lleva chocolate, mejor).", productos: ["choco ganache", "choco brownie", "cookies and cream", "alfajor tradicional", "muffins"] },
   frutal:    { nombre: "Fresco y frutal",         emoji: "🍋", texto: "Luminoso y lleno de energía. Te encanta el equilibrio entre lo dulce y un toque ácido que despierta los sentidos.", productos: ["pie de limon", "frambuesa", "maracuya", "kuchen", "macarons", "muffins"] },
@@ -28,7 +40,7 @@ const QUIZ_PERFILES = {
 // ---------- Preguntas (edita aquí) ----------
 // Cada respuesta suma 1 punto a los perfiles de "suma". Una respuesta con
 // soloSi: "navidad" aparece solo si hay productos de esa categoría a la venta.
-const QUIZ_PREGUNTAS = [
+let QUIZ_PREGUNTAS = [
   {
     pregunta: "¿Cuál es tu plan ideal para un sábado?",
     respuestas: [
@@ -68,6 +80,46 @@ const QUIZ_PREGUNTAS = [
   },
 ];
 
+// ---------- Textos de la portada del quiz ----------
+let QUIZ_TEXTOS = { titulo: "¿No sabes qué pedir?", lead: "", boton: "Descubrirlo ✨" };
+
+// ---------- Lo que se edita en Administración → Página web → Quiz ----------
+// Si el panel tiene el quiz guardado, reemplaza los perfiles, las preguntas y
+// los textos de arriba. Si falta algo esencial (menos de 2 perfiles o ninguna
+// pregunta válida), la página sigue usando lo escrito en este archivo.
+function aplicarQuizPanel(filas) {
+  if (!Array.isArray(filas) || !filas.length) return;
+  const activa = (f) => !/^no$/i.test(f.activo || "");
+  const perfiles = {};
+  filas.filter((f) => f.tipo === "perfil" && activa(f) && f.clave && f.nombre).forEach((f) => {
+    perfiles[f.clave] = {
+      nombre: f.nombre, emoji: f.emoji || "🍰", texto: f.texto || "",
+      productos: String(f.productos || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean),
+      palabras: String(f.palabras || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean),
+    };
+  });
+  const preguntas = filas.filter((f) => f.tipo === "pregunta" && activa(f) && f.pregunta).map((f) => {
+    let resp = [];
+    try { resp = JSON.parse(f.respuestas || "[]"); } catch (_) { resp = []; }
+    resp = (Array.isArray(resp) ? resp : []).map((r) => ({
+      emoji: String(r.emoji || "").trim() || "✨",
+      texto: String(r.texto || "").trim(),
+      suma: (Array.isArray(r.suma) ? r.suma : []).filter((k) => perfiles[k]),
+      soloSi: r.soloSi ? String(r.soloSi) : undefined,
+    })).filter((r) => r.texto && r.suma.length);
+    return { pregunta: f.pregunta, respuestas: resp };
+  }).filter((q) => q.respuestas.length >= 2);
+  if (Object.keys(perfiles).length < 2 || !preguntas.length) return;
+  QUIZ_PERFILES = perfiles;
+  QUIZ_PREGUNTAS = preguntas;
+  const cfg = filas.find((f) => f.tipo === "config") || {};
+  QUIZ_TEXTOS = { titulo: cfg.titulo || QUIZ_TEXTOS.titulo, lead: cfg.lead || "", boton: cfg.boton || QUIZ_TEXTOS.boton };
+  const grandes = String(cfg.grandes || "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (grandes.length) QUIZ_CATEGORIAS_GRANDES = grandes;
+  window.dispatchEvent(new Event("gc:quiz"));
+}
+if (window.GC_SITIO && GC_SITIO.quiz) GC_SITIO.quiz().then(aplicarQuizPanel).catch(() => {});
+
 (function initQuiz() {
   // ---------- Botón flotante + ventana ----------
   // El quiz no ocupa espacio en la página: es un botón pequeño sobre el de
@@ -79,7 +131,7 @@ const QUIZ_PREGUNTAS = [
     <button type="button" class="quiz-fab-open" aria-haspopup="dialog" aria-label="¿No sabes qué pedir? Haz el quiz">
       <span class="quiz-fab-emoji" aria-hidden="true">🍰</span>
       <span class="quiz-fab-text" aria-hidden="true">
-        <strong>¿No sabes qué pedir?</strong>
+        <strong>${QUIZ_TEXTOS.titulo}</strong>
       </span>
     </button>
     <button type="button" class="quiz-fab-close" aria-label="Ocultar el quiz">×</button>`;
@@ -146,16 +198,32 @@ const QUIZ_PREGUNTAS = [
 
   const onSale = (x) => x.tagVariant !== "agotado" && !x.soon && x.prices && x.prices.length;
 
-  // Productos de un perfil que están a la venta, en el orden de su lista.
+  // Productos elegidos a mano en algún resultado (por parte de su nombre).
+  const elegidosDe = (perfil) => {
+    const out = [];
+    (perfil.productos || []).forEach(frag => {
+      const f = norm(frag);
+      if (f) list().filter(x => onSale(x) && norm(x.name).includes(f)).forEach(p => { if (!out.includes(p)) out.push(p); });
+    });
+    return out;
+  };
+  // Palabras del perfil (las del panel o las de QUIZ_PALABRAS para los resultados de siempre).
+  const palabrasDe = (key) => {
+    const p = QUIZ_PERFILES[key] || {};
+    return (p.palabras && p.palabras.length ? p.palabras : QUIZ_PALABRAS[key] || []).map(norm).filter(Boolean);
+  };
+  // Productos de un perfil que están a la venta: primero los de su lista, en
+  // orden, y después los que nadie eligió pero calzan con sus palabras.
   function productsFor(key) {
     const perfil = QUIZ_PERFILES[key];
     if (!perfil) return [];
-    const out = [];
-    perfil.productos.forEach(frag => {
-      const f = norm(frag);
-      list().filter(x => onSale(x) && norm(x.name).includes(f)).forEach(p => {
-        if (!out.includes(p)) out.push(p);
-      });
+    const out = elegidosDe(perfil);
+    const reclamados = new Set();
+    Object.keys(QUIZ_PERFILES).forEach(k => elegidosDe(QUIZ_PERFILES[k]).forEach(p => reclamados.add(p)));
+    const pals = palabrasDe(key);
+    if (pals.length) list().filter(x => onSale(x) && !reclamados.has(x)).forEach(p => {
+      const txt = norm(p.name) + " " + norm(p.category) + " " + norm(p.desc);
+      if (pals.some(w => txt.includes(w)) && !out.includes(p)) out.push(p);
     });
     return out;
   }
@@ -204,9 +272,9 @@ const QUIZ_PREGUNTAS = [
       <div class="quiz-screen quiz-intro">
         <div class="quiz-floaters" aria-hidden="true"><span>🍫</span><span>🍋</span><span>🧁</span><span>🎉</span><span>✨</span></div>
         <p class="eyebrow">Quiz GusCake</p>
-        <h2 class="quiz-title">¿No sabes qué pedir?</h2>
-        <p class="quiz-lead">Responde 4 preguntas rápidas y descubre el dulce que va con tu personalidad.</p>
-        <button type="button" class="btn btn-primary quiz-start">Descubrirlo ✨</button>
+        <h2 class="quiz-title">${esc(QUIZ_TEXTOS.titulo)}</h2>
+        <p class="quiz-lead">${esc(QUIZ_TEXTOS.lead || "Responde " + QUIZ_PREGUNTAS.length + (QUIZ_PREGUNTAS.length === 1 ? " pregunta rápida" : " preguntas rápidas") + " y descubre el dulce que va con tu personalidad.")}</p>
+        <button type="button" class="btn btn-primary quiz-start">${esc(QUIZ_TEXTOS.boton)}</button>
       </div>`;
   }
 
@@ -377,4 +445,10 @@ const QUIZ_PREGUNTAS = [
   });
 
   renderIntro();   // se dibuja la portada; la ventana se abre con el botón
+  // Cuando llega el quiz del panel: se actualizan el botón y la portada (si nadie empezó a jugar).
+  window.addEventListener("gc:quiz", () => {
+    const t = fab.querySelector(".quiz-fab-text strong");
+    if (t) t.textContent = QUIZ_TEXTOS.titulo;
+    if (card.querySelector(".quiz-intro")) renderIntro();
+  });
 })();

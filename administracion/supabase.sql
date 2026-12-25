@@ -316,7 +316,7 @@ grant select on public.contenido to anon;
 -- en la página) y «vitrina» (el orden de las categorías de la vitrina).
 alter table public.contenido drop constraint if exists contenido_clave_check;
 alter table public.contenido add constraint contenido_clave_check
-  check (clave in ('avisos', 'arma_torta', 'banqueteria', 'secciones', 'vitrina', 'bloqueos'));
+  check (clave in ('avisos', 'arma_torta', 'banqueteria', 'secciones', 'vitrina', 'bloqueos', 'galeria', 'faq', 'quiz', 'ofertas'));
 -- Las «ventanas al entrar» ya no existen: en Avisos quedan solo las
 -- decoraciones de temporada y las promociones con descuento.
 update public.contenido

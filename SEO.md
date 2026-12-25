@@ -24,6 +24,16 @@ locales como *"pastelería San Pedro de la Paz"*, *"tortas por encargo Concepci�
 - Dirección + teléfono + horario (NAP) visibles en el pie de todas las páginas,
   dentro de una etiqueta `<address>`.
 
+- **Datos estructurados ampliados** (para aparecer con precio y horario):
+  - Portada: `@graph` con `WebSite` y `Bakery` (horario, dirección, teléfono,
+    zona de despacho, moneda CLP, menú, mapa).
+  - Productos: al cargar la vitrina se agrega un `ItemList` de `Product` con su
+    `Offer` en CLP (precio o rango de precios, disponible / agotado) y la foto.
+  - Galería: `CollectionPage` + `ImageGallery` con las fotos publicadas.
+  - Preguntas frecuentes: `FAQPage` (se actualiza con lo que edites en el panel).
+  - Migas de pan (`BreadcrumbList`) en las páginas nuevas.
+- Páginas nuevas en `sitemap.xml`: `galeria/`, `preguntas-frecuentes/`,
+  `banqueteria-catering/` y `cursos-online/`. Enlazadas en el menú y el pie.
 - Dominio `https://guscake.cl/` ya aplicado en `index.html`, `mayoristas.html`,
   `robots.txt` y `sitemap.xml`.
 
@@ -79,9 +89,12 @@ Es lo que hace aparecer el negocio en el **mapa** y en el recuadro lateral.
 1. Entra a <https://search.google.com/search-console>.
 2. Agrega la propiedad con tu dominio y verifícala.
 3. En **Sitemaps**, envía `sitemap.xml`.
-4. Usa **Inspección de URL → Solicitar indexación** para `index.html` y
-   `mayoristas.html`.
-5. Revísala cada 2 semanas para ver por qué palabras apareces y corregir errores.
+4. Usa **Inspección de URL → Solicitar indexación** para la portada,
+   `galeria/` y `preguntas-frecuentes/`.
+5. Comprueba los datos estructurados con la **Prueba de resultados enriquecidos**
+   (<https://search.google.com/test/rich-results>) en la portada y en
+   `preguntas-frecuentes/`.
+6. Revísala cada 2 semanas para ver por qué palabras apareces y corregir errores.
 
 ---
 
@@ -90,8 +103,8 @@ Es lo que hace aparecer el negocio en el **mapa** y en el recuadro lateral.
 - Escribe la ciudad y la especialidad de forma natural en los textos:
   *"pastelería artesanal en San Pedro de la Paz"*, *"despachamos a todo el Gran
   Concepción"*, etc. (ya se agregó en varias partes, se puede reforzar más).
-- Idealmente, una sección o página con **preguntas frecuentes** (zonas de reparto,
-  anticipación de pedidos, formas de pago, personalización de tortas).
+- ✅ Ya existe la página de **preguntas frecuentes** y la **galería** «Tortas que
+  hicimos»: súbele fotos con título y ocasión (cada foto es contenido nuevo).
 - Un **blog** ayuda mucho a largo plazo: 1 artículo al mes tipo *"Cómo elegir la
   torta para un cumpleaños"*, *"Diferencia entre hojarasca y milhojas"*. Cada
   artículo es una puerta de entrada más desde Google.

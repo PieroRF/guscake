@@ -274,13 +274,37 @@ const fotoAttrs = (p) =>
 // precio pasa a ser el rebajado y el normal queda
 // en "regular" (se muestra tachado). Así el carrito, el total, el quiz y el
 // mensaje de WhatsApp usan solos el precio con descuento.
+// Las ofertas por producto (GC_PROMO.ofertas) mandan sobre la promoción de
+// categoría: un producto en oferta usa su propio porcentaje.
 function aplicarPromo(list) {
-  if (!(window.GC_PROMO && GC_PROMO.activa)) return;
-  list.filter(p => GC_PROMO.aplica(p.category)).forEach(p => (p.prices || []).forEach(opt => {
-    if (opt.regular || !(opt.price > 0)) return;   // ya aplicado
-    opt.regular = opt.price;
-    opt.price = GC_PROMO.precio(opt.price);
-  }));
+  if (!(window.GC_PROMO && GC_PROMO.hay && GC_PROMO.hay())) return;
+  list.forEach(p => {
+    const pct = GC_PROMO.pctDe(p);
+    if (!(pct > 0)) return;
+    (p.prices || []).forEach(opt => {
+      if (opt.regular || !(opt.price > 0)) return;   // ya aplicado
+      opt.regular = opt.price;
+      opt.price = Math.round(opt.price * (1 - pct / 100));
+    });
+  });
+}
+// Oferta propia de un producto o de una línea de la boleta (null si no tiene).
+const ofertaDe = (x) => (window.GC_PROMO && GC_PROMO.oferta ? GC_PROMO.oferta(x.id) : null);
+// Textos de los descuentos que lleva la boleta (para la nota del total y WhatsApp).
+function notasDescuento(items, largo) {
+  const notas = [];
+  const conOferta = items.filter(it => ofertaDe(it));
+  const vistos = new Set();
+  conOferta.forEach(it => {
+    if (vistos.has(it.id)) return;
+    vistos.add(it.id);
+    const o = ofertaDe(it);
+    notas.push(largo ? `oferta ${it.name} −${o.porcentaje}% (${o.hasta})` : `${it.name} −${o.porcentaje}%`);
+  });
+  if (window.GC_PROMO && GC_PROMO.activa && items.some(it => !ofertaDe(it) && GC_PROMO.aplica(it.category))) {
+    notas.push(largo ? `${GC_PROMO.porcentaje}% de descuento en ${GC_PROMO.nombre} (${GC_PROMO.fechasCortas})` : `${GC_PROMO.porcentaje}% de descuento en ${GC_PROMO.nombre}`);
+  }
+  return notas;
 }
 function precioVitrina(opt) {
   if (opt.regular && opt.regular > opt.price) {
@@ -556,6 +580,7 @@ function cardHTML(p, selected = defaultOption(p)) {
     <article class="product-card${isAgotado ? " product-card--agotado" : ""}${isEncargo ? " product-card--encargo" : ""}" data-id="${p.id}">
       <div class="product-media">
         ${p.tag ? `<span class="product-tag${p.tagVariant ? ` product-tag--${p.tagVariant}` : ""}">${p.tag}</span>` : ""}
+        ${ofertaDe(p) && !isAgotado ? `<span class="product-oferta" title="Oferta ${ofertaDe(p).hasta}">Oferta −${ofertaDe(p).porcentaje}%<small>${ofertaDe(p).hasta}</small></span>` : ""}
         <img src="${p.img}" alt="${p.name}" class="product-photo"${fotoAttrs(p)}
              onerror="${FOTO_ONERROR}">
         <span class="product-emoji-fallback">${p.emoji}</span>
@@ -905,8 +930,9 @@ function renderCart() {
   if (cuponCarrito && !desc && total < (cuponCarrito.minimo || 0)) mensajeCupon(`El cupón ${cuponCarrito.codigo} aplica en compras desde ${clp(cuponCarrito.minimo)}.`);
   else if (cuponCarrito && desc) mensajeCupon(`Cupón ${cuponCarrito.codigo} aplicado: ${cuponCarrito.tipo === "monto" ? clp(cuponCarrito.valor) : cuponCarrito.valor + "%"} de descuento.`, true);
   // La nota aparece solo si la boleta tiene algún producto con descuento.
-  cartTotal.innerHTML = window.GC_PROMO && keys.some(k => GC_PROMO.aplica(cart[k].category))
-    ? `${clp(total - desc)}<small class="promo-cart-nota">Incluye ${GC_PROMO.porcentaje}% de descuento en ${GC_PROMO.nombre}</small>`
+  const notas = notasDescuento(keys.map(k => cart[k]), false);
+  cartTotal.innerHTML = notas.length
+    ? `${clp(total - desc)}<small class="promo-cart-nota">Incluye ${notas.join(" · ")}</small>`
     : clp(total - desc);
 }
 
@@ -1149,8 +1175,9 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
   const descuento = descuentoCupon(subtotalPedido);
   const totalPedido = subtotalPedido - descuento;
   const cuponTxt = descuento ? ` — Cupón ${cuponCarrito.codigo}: −${clp(descuento)}. Total: ${clp(totalPedido)}` : "";
-  const promoTxt = window.GC_PROMO && items.some(it => GC_PROMO.aplica(it.category))
-    ? ` — Con el ${GC_PROMO.porcentaje}% de descuento en ${GC_PROMO.nombre} (${GC_PROMO.fechasCortas}). Total: ${clp(totalPedido)}`
+  const notasPromo = notasDescuento(items, true);
+  const promoTxt = notasPromo.length
+    ? ` — Con ${notasPromo.join(" y ")}. Total: ${clp(totalPedido)}`
     : "";
   const nombre = campoCarrito("nombre").value.trim();
   const telefono = campoCarrito("telefono").value.trim();
@@ -1774,6 +1801,74 @@ Promise.all([loadProducts().catch(() => {}), promoLista.catch(() => {})]).then((
   // Aviso para otros scripts (quiz.js) de que la lista de productos ya es la definitiva.
   window.__gcProductsReady = true;
   window.dispatchEvent(new Event("gc:products"));
+  datosGoogleProductos();
 });
+
+// ---------- Datos estructurados de los productos (para Google) ----------
+// Cada producto de la vitrina con su precio en pesos y si está disponible.
+// Google lee este bloque y puede mostrar el precio en los resultados.
+function datosGoogleProductos() {
+  try {
+    const base = "https://guscake.cl/";
+    const abs = (u) => (!u ? "" : /^https?:\/\//i.test(u) ? u : base + String(u).replace(/^\.?\//, ""));
+    const items = PRODUCTS
+      .filter((p) => p && p.name && p.prices && p.prices.length && !p.soon)
+      .map((p) => {
+        const precios = p.prices.map((o) => Math.round(Number(o.price) || 0)).filter((n) => n > 0);
+        if (!precios.length) return null;
+        const disponibilidad = p.tagVariant === "agotado" ? "https://schema.org/OutOfStock" : "https://schema.org/InStock";
+        const oferta = precios.length > 1
+          ? { "@type": "AggregateOffer", priceCurrency: "CLP", lowPrice: Math.min(...precios), highPrice: Math.max(...precios), offerCount: precios.length, availability: disponibilidad }
+          : { "@type": "Offer", priceCurrency: "CLP", price: precios[0], availability: disponibilidad, url: base + "#vitrina" };
+        oferta.seller = { "@id": base + "#negocio" };
+        return {
+          "@type": "Product",
+          name: p.name,
+          description: p.desc || ("Pastelería artesanal GusCake: " + p.name),
+          image: abs(p.img) || base + "img/og-image.png",
+          brand: { "@type": "Brand", name: "GusCake" },
+          category: p.category || "Pastelería",
+          offers: oferta,
+        };
+      })
+      .filter(Boolean)
+      .slice(0, 60);
+    if (!items.length) return;
+    let el = document.getElementById("ld-productos");
+    if (!el) { el = document.createElement("script"); el.type = "application/ld+json"; el.id = "ld-productos"; document.head.appendChild(el); }
+    el.textContent = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: "Catálogo GusCake",
+      itemListElement: items.map((item, i) => ({ "@type": "ListItem", position: i + 1, item })),
+    });
+  } catch (_) { /* los datos para Google nunca deben romper la página */ }
+}
+
+// ---------- «Tortas que hicimos» en la portada ----------
+// Las 6 fotos más nuevas de Administración → Página web → Galería.
+(function galeriaPortada() {
+  const sec = document.getElementById("tortas-que-hicimos");
+  const grid = document.getElementById("galeriaPortada");
+  if (!sec || !grid || !window.GC_SITIO || !GC_SITIO.galeria) return;
+  const slug = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  GC_SITIO.galeria().then((filas) => {
+    const fotos = (filas || []).map((f, i) => Object.assign({ i }, f))
+      .sort((a, b) => String(b.creado || "").localeCompare(String(a.creado || "")) || a.i - b.i)
+      .slice(0, 5);   // 5 fotos: la grande + 4 chicas llenan la grilla en PC y celular
+    if (fotos.length < 3) return;   // con menos de 3 fotos no luce: queda solo la página de la galería
+    grid.innerHTML = fotos.map((f, k) => {
+      const raw = String(f.ocasion || "").trim();
+      const oca = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "Otras ocasiones";
+      const tit = String(f.titulo || "").trim();
+      return `<a class="galeria-portada-item" href="galeria/#${slug(oca)}" style="--i:${k}">
+        <img src="${escapeHTML(GC_SITIO.foto(f.foto_drive, k === 0 ? 1200 : 700))}" alt="${escapeHTML((tit || "Torta") + " — " + oca)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">
+        <span class="galeria-portada-info"><span>${escapeHTML(oca)}</span>${tit ? `<strong>${escapeHTML(tit)}</strong>` : ""}</span>
+      </a>`;
+    }).join("");
+    grid.dataset.n = fotos.length;
+    sec.hidden = false;
+  }).catch(() => {});
+})();
 // Las «ventanas al entrar» ya no existen: solo se muestran las decoraciones de
 // temporada y la ventana de la promoción con descuento (promo.js).

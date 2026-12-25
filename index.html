@@ -78,7 +78,19 @@
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
+  "@graph": [
+  {
+  "@type": "WebSite",
+  "@id": "https://guscake.cl/#sitio",
+  "name": "GusCake",
+  "alternateName": "Gus Cake Pastelería",
+  "url": "https://guscake.cl/",
+  "inLanguage": "es-CL",
+  "publisher": { "@id": "https://guscake.cl/#negocio" }
+  },
+  {
   "@type": "Bakery",
+  "@id": "https://guscake.cl/#negocio",
   "name": "GusCake",
   "legalName": "GUSCAKES BY GUSTAVO RIQUELME F. SPA",
   "taxID": "78.548.604-8",
@@ -89,8 +101,16 @@
   "url": "https://guscake.cl/",
   "telephone": "+56920679622",
   "priceRange": "$$",
+  "currenciesAccepted": "CLP",
   "servesCuisine": "Pastelería artesanal",
-  "areaServed": "San Pedro de la Paz, Concepción y Gran Concepción",
+  "menu": "https://guscake.cl/#vitrina",
+  "hasMap": "https://www.google.com/maps?q=-36.8590584,-73.1474327",
+  "areaServed": [
+    { "@type": "City", "name": "San Pedro de la Paz" },
+    { "@type": "City", "name": "Concepción" },
+    { "@type": "AdministrativeArea", "name": "Gran Concepción" }
+  ],
+  "knowsAbout": ["Tortas personalizadas", "Tortas de cumpleaños", "Tortas para bautizo", "Tortas de matrimonio", "Alfajores artesanales", "Banquetería"],
   "address": {
     "@type": "PostalAddress",
     "addressLocality": "San Pedro de la Paz",
@@ -112,8 +132,11 @@
     "https://www.instagram.com/guscake_cl/",
     "https://www.tiktok.com/@gustaavojrf"
   ]
+  }
+  ]
 }
 </script>
+<!-- Los productos de la vitrina (con precio) se agregan como datos estructurados al cargar: script.js → datosGoogleProductos -->
 
 <!-- El splash de bienvenida se muestra solo la primera vez por sesión -->
 <script>
@@ -190,6 +213,7 @@
       <a href="#nosotros">Historia</a>
       <a href="#vitrina">Catálogo</a>
       <a href="encargos/">Encargos</a>
+      <a href="galeria/">Galería</a>
       <a href="cursos-online/">Cursos</a>
       <a href="banqueteria-catering/">Banquetería</a>
       <a href="mayoristas.html" class="nav-stack">Precios<br>Mayoristas</a>
@@ -210,6 +234,8 @@
     <a href="#nosotros">Historia</a>
     <a href="#vitrina">Catálogo</a>
     <a href="encargos/">Encargos</a>
+    <a href="galeria/">Galería</a>
+    <a href="preguntas-frecuentes/">Preguntas frecuentes</a>
     <a href="cursos-online/">Cursos</a>
     <a href="banqueteria-catering/">Banquetería</a>
     <a href="mayoristas.html" class="nav-stack">Precios Mayoristas</a>
@@ -371,6 +397,22 @@
     </div>
   </section>
 
+  <!-- TORTAS QUE HICIMOS: fotos de Administración → Página web → Galería.
+       Se muestra solo si hay fotos (script.js → galeriaPortada). -->
+  <section class="galeria-portada" id="tortas-que-hicimos" hidden>
+    <div class="wrap">
+      <div class="galeria-portada-head">
+        <div>
+          <p class="eyebrow">Encargos personalizados</p>
+          <h2>Tortas que hicimos</h2>
+          <p class="galeria-portada-sub">Cumpleaños, bautizos, matrimonios… cada una, hecha a mano para una celebración real.</p>
+        </div>
+        <a class="btn btn-ghost" href="galeria/">Ver toda la galería</a>
+      </div>
+      <div class="galeria-portada-grid" id="galeriaPortada"></div>
+    </div>
+  </section>
+
   <!-- UBICACION -->
   <section class="ubicacion" id="ubicacion">
     <div class="wrap ubicacion-grid">
@@ -464,6 +506,11 @@
 
     <p class="footer-tagline">Hecho con harina, tiempo y paciencia.</p>
 
+    <nav class="footer-links" aria-label="Más de GusCake">
+      <a href="encargos/">Encargos</a>
+      <a href="galeria/">Tortas que hicimos</a>
+      <a href="preguntas-frecuentes/">Preguntas frecuentes</a>
+    </nav>
     <address class="footer-nap">
       Pastelería artesanal en San Pedro de la Paz, Biobío · <a href="https://wa.me/56920679622">+56 9 2067 9622</a> · Lun a Sáb 09:00–19:00
     </address>

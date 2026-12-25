@@ -10,6 +10,11 @@
 // (una vez por visita). Al terminar el plazo, la página abierta se recarga
 // sola para volver a los precios normales.
 //
+// OFERTAS POR PRODUCTO (Administración → Página web → Cupones y ofertas):
+// un producto puntual con su propio porcentaje y fechas (p. ej. Gusbox −10%
+// solo hoy). Funcionan aunque la sección Avisos esté apagada. Si un producto
+// tiene oferta propia, manda esa y no se suma a la promoción de categoría.
+//
 // script.js espera a GC_PROMO.listo antes de calcular los precios.
 // ==========================================================
 (function () {
@@ -33,6 +38,16 @@
     fin: 0,
     precio: (n) => (PROMO.activa && n > 0 ? Math.round(n * (1 - PROMO.porcentaje / 100)) : n),
     aplica: (categoria) => PROMO.activa && PROMO.categorias.includes(categoria),
+    // Ofertas por producto vigentes: slug del producto → { porcentaje, hasta, fin }.
+    ofertas: {},
+    oferta: (id) => PROMO.ofertas[id] || null,
+    // Porcentaje de descuento de un producto ({id, category}); 0 si no tiene.
+    pctDe: (p) => {
+      const o = p && PROMO.ofertas[p.id];
+      if (o) return o.porcentaje;
+      return p && PROMO.aplica(p.category) ? PROMO.porcentaje : 0;
+    },
+    hay: () => PROMO.activa || Object.keys(PROMO.ofertas).length > 0,
   };
   window.GC_PROMO = PROMO;
 
@@ -48,10 +63,43 @@
     }) || null;
   }
 
+  // Ofertas por producto encendidas y vigentes ahora. También devuelve el
+  // próximo momento en que algo cambia (empieza o termina una oferta).
+  let proximoCambio = 0;
+  function leerOfertas(filas) {
+    const ahora = Date.now();
+    const mapa = {};
+    (filas || []).forEach((r) => {
+      if (/^no$/i.test(r.activo || "") || !r.producto) return;
+      const pct = Math.round(Number(r.porcentaje));
+      if (!(pct > 0 && pct < 100)) return;
+      const desde = fecha(r.desde, false), hasta = fecha(r.hasta, true);
+      if (desde && ahora < desde.getTime()) {
+        if (!proximoCambio || desde.getTime() < proximoCambio) proximoCambio = desde.getTime();
+        return;
+      }
+      if (hasta && ahora > hasta.getTime()) return;
+      const fin = hasta ? hasta.getTime() + 1000 : 0;
+      if (fin && (!proximoCambio || fin < proximoCambio)) proximoCambio = fin;
+      const previa = mapa[r.producto];
+      if (previa && previa.porcentaje >= pct) return;   // si hay dos, gana la mayor
+      mapa[r.producto] = {
+        porcentaje: pct,
+        nombre: r.nombre || "",
+        fin,
+        hasta: hasta ? (hasta.toDateString() === new Date().toDateString() ? "solo hoy" : "hasta el " + hasta.getDate() + "/" + (hasta.getMonth() + 1)) : "por tiempo limitado",
+      };
+    });
+    return mapa;
+  }
+
   PROMO.listo = (async () => {
     const sitio = window.GC_SITIO;
     if (!sitio) return PROMO;
     const c = await sitio.contenido;
+    PROMO.ofertas = leerOfertas(c.ofertas);
+    if (Object.keys(PROMO.ofertas).length) document.documentElement.classList.add("con-ofertas");
+    recargarAlCambiar();
     if (c.estado && c.estado.avisos === false) return PROMO;
     const r = elegir(c.avisos);
     if (!r) return PROMO;
@@ -73,6 +121,16 @@
     iniciar();
     return PROMO;
   })().catch(() => PROMO);
+
+  // Cuando empieza o termina una oferta por producto, la página se recarga sola.
+  function recargarAlCambiar() {
+    if (!proximoCambio) return;
+    const falta = proximoCambio - Date.now();
+    if (falta < 2147483647) setTimeout(() => location.reload(), Math.max(0, falta) + 1500);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && Date.now() >= proximoCambio) location.reload();
+    });
+  }
 
   function iniciar() {
     document.documentElement.classList.add("promo-dia");

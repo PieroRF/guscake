@@ -3,10 +3,9 @@
 Es la zona de gestión interna de la pastelería. Tiene:
 
 - **Inicio** (incluye los pedidos): resumen del día, el **calendario de pedidos** en grande, el detalle del día elegido, la pestaña **Pendientes** y, abajo, cuadros pequeños con las **próximas entregas** (hoy, mañana, resto de la semana y atrasados). Desde aquí se crean y editan los pedidos.
-- **Costos:** insumos con su precio de compra y recetas. Calcula el precio sugerido de cada producto.
-- **Gastos:** gastos por mes y por categoría.
-- **Página web:** todo lo que se ve en guscake.cl, en pestañas: **Productos** (la vitrina: precios, fotos, disponible/agotado, categorías), **Avisos**, **Arma tu torta** y **Banquetería**.
-- **Ajustes:** valor hora, gastos fijos, ganancia, redondeo, avisos y partida de la ruta.
+- **Costos y gastos**, en dos pestañas: **Costos** (insumos con su precio de compra y recetas; calcula el precio sugerido de cada producto) y **Gastos** (gastos por mes y por categoría).
+- **Página web:** todo lo que se ve en guscake.cl, en pestañas: **Productos** (la vitrina: precios, fotos, disponible/agotado, categorías), **Avisos**, **Cupones y ofertas**, **Días bloqueados**, **Arma tu torta**, **Banquetería**, **Galería**, **Preguntas frecuentes**, **Quiz** y **Ajustes** (valor hora, gastos fijos, ganancia, redondeo, avisos de entregas y partida de la ruta).
+- Las direcciones antiguas (#/cobro, #/gastos, #/ajustes) siguen funcionando: llevan a su nueva pestaña.
 - **Mi perfil:** nombre, teléfono, notificaciones y cambio de contraseña.
 - **Panel de control** (solo el administrador, en color morado): pestañas **Actividad** (quién está conectado y qué cambió el equipo) y **Usuarios** (autorizar personas, cambiar su rol o quitarles el acceso).
 
@@ -105,11 +104,10 @@ El servicio de correo que trae Supabase **solo envía a los miembros de tu cuent
 Mientras no hagas este paso, usa **Crear la cuenta yo**.
 
 ### 10. Panel de control (administrador)
-En **Panel de control** (en el celular: **Más → Panel de control**) ves:
-- **Conectados ahora**, en vivo: quién tiene abierto el panel, en qué sección está y desde qué dispositivo.
-- Pedidos abiertos (y cuántos son para hoy), saldo por cobrar y personas que esperan acceso.
-- **Actividad reciente:** cada cosa que el equipo agrega, cambia o elimina (pedidos, insumos, recetas, gastos, productos, ajustes, su perfil). Se guarda 60 días.
-- **Equipo:** quién está conectado ahora y cuándo entró por última vez cada persona.
+En **Panel de control** (en el celular: **Más → Panel de control**) hay tres pestañas:
+- **Resumen:** saludo con las entregas de hoy, pedidos abiertos y conectados; lo vendido en el mes, pedidos, ticket promedio y saldo por cobrar (comparados con el mes anterior a la misma fecha); **Necesita tu atención** (pedidos web sin revisar, atrasados, entregas de hoy con saldo, personas esperando acceso, productos sin foto o sin precio, cupones que vencen en 7 días, galería y preguntas frecuentes por revisar); **Próximos 7 días** (pedidos por día y días bloqueados); **Estado de guscake.cl** (decoración, promoción, vitrina, cupones, quiz, galería, preguntas frecuentes, Arma tu torta, Banquetería y próximo día bloqueado, cada uno con su enlace), la actividad reciente y accesos rápidos.
+- **Actividad:** **conectados ahora**, en vivo (quién tiene abierto el panel, en qué sección y desde qué dispositivo) y todo lo que el equipo agrega, cambia o elimina, agrupado por día. Se filtra por tipo (pedidos, página web, gastos y costos, equipo, conexiones), por persona y con un buscador; «Ver actividad más antigua» trae hasta 200 movimientos. Se guarda 60 días.
+- **Usuarios:** quién puede entrar y con qué rol.
 
 **Avisos flotantes:** mientras tienes Administración abierta, cada vez que alguien del equipo se conecta o cambia algo aparece arriba una ventana del tipo «Gustavo Riquelme se ha conectado» o «Gustavo Riquelme agregó un pedido». Desaparece sola a los 3 segundos. Solo los ve el administrador, y no aparecen por tus propios cambios.
 
@@ -140,10 +138,10 @@ Los avisos los manda una función de Supabase que un reloj automático despierta
 ### 14. Notificaciones en el celular (cada persona, en cada celular)
 - **iPhone (iOS 16.4 o más nuevo):** en Safari abre `https://www.guscake.cl/administracion/`, toca **Compartir → Agregar a inicio** y abre Administración **desde ese ícono**. Luego **Mi perfil → Activar notificaciones** y acepta el permiso.
 - **Android o computador:** **Mi perfil → Activar notificaciones** y acepta el permiso.
-- Cuándo se avisa (1 día antes, 2 horas antes, etc.) se elige en **Ajustes → Avisos de entregas**. Los correos se pueden apagar por persona en **Mi perfil**.
+- Cuándo se avisa (1 día antes, 2 horas antes, etc.) se elige en **Página web → Ajustes → Avisos de entregas**. Los correos se pueden apagar por persona en **Mi perfil**.
 
 ### 15. Elegir a qué correos llegan los avisos (administrador)
-En **Ajustes → Avisos de entregas → Enviar los correos de aviso a**, escribe un correo y pulsa **Agregar** (puedes poner varios). Luego pulsa **Guardar avisos**.
+En **Página web → Ajustes → Avisos de entregas → Enviar los correos de aviso a**, escribe un correo y pulsa **Agregar** (puedes poner varios). Luego pulsa **Guardar avisos**.
 - Si la lista tiene correos, **todos** los avisos por correo (entregas y pedidos nuevos de la página) llegan solo a esos correos.
 - Si la lista está vacía, cada persona del equipo los recibe en su propio correo (salvo quien los apagó en Mi perfil).
 - Solo el administrador puede cambiar la lista. El pastelero la ve, pero no la puede modificar.
@@ -153,15 +151,24 @@ En **Ajustes → Avisos de entregas → Enviar los correos de aviso a**, escribe
 ---
 
 ## Página web: avisos, decoraciones y secciones
+> **Galería, Preguntas frecuentes, Quiz y Ofertas por producto necesitan el supabase.sql actualizado.** Vuelve a ejecutarlo completo en Supabase (paso 2); no borra datos. Si no, al guardar aparece «Falta ejecutar el supabase.sql actualizado».
+
 Todo se maneja en **Página web**, sin tocar la planilla ni el código.
 
 - **Avisos** tiene dos grupos (las ventanas que aparecían al entrar ya no existen):
   - **Decoraciones de temporada**: *Navidad* (la misma de siempre) y *Año Nuevo* (fuegos artificiales, confeti, letrero con el año). Se enciende una a la vez: al encender una, la otra se apaga. Puedes ponerles fechas «desde / hasta». Mientras no se guarde nada en Avisos, la Navidad sigue sus fechas de siempre (1 de noviembre al 1 de enero).
   - **Promociones con descuento**: porcentaje, categorías con descuento y fechas. La vitrina muestra el precio tachado, la boleta aplica el descuento y aparece la ventana con la cuenta regresiva.
-- Arriba de **Avisos**, **Arma tu torta** y **Banquetería** hay un interruptor que enciende o apaga **toda la sección** en guscake.cl. La pestaña apagada lleva la marca «apagada». Si apagas Banquetería, desaparece del menú y su página avisa que está en pausa.
-- **Cupones**: crea códigos de descuento (por ejemplo VERANO10) por porcentaje o monto fijo, con compra mínima, fechas y límite de usos. El cliente lo escribe en la boleta de guscake.cl y se valida en el momento. Cada cupón muestra si está activo, programado o vencido, y cuántas veces se usó. También puedes elegir un cupón al anotar un pedido.
+- Arriba de **Avisos**, **Arma tu torta**, **Banquetería** y **Quiz** hay un interruptor que enciende o apaga **toda la sección** en guscake.cl. La pestaña apagada lleva la marca «apagada». Si apagas Banquetería, desaparece del menú y su página avisa que está en pausa.
+- **Cupones y ofertas** tiene dos partes:
+  - **Ofertas por producto**: «Nueva oferta» → eliges cualquier producto del inventario, el descuento (5 %, 10 %… o el que escribas) y cuánto dura (*Solo hoy*, *Hoy y mañana*, *Hasta el domingo*, *Una semana* o *Elegir fechas*; el último día vale hasta las 23:59). Antes de publicar ves cómo quedan los precios de cada tamaño. En guscake.cl el producto muestra la cinta «Oferta −10 % · solo hoy», el precio normal tachado y el rebajado; la boleta y el WhatsApp llevan el descuento. Al terminar, la página vuelve sola al precio normal. El interruptor de cada oferta la apaga al instante sin borrarla; tócala para editarla o eliminarla, y «Borrar las ofertas terminadas» limpia la lista. Una oferta por producto manda sobre la promoción de su categoría (no se suman) y funciona aunque la sección Avisos esté apagada. Si el producto está oculto o agotado, el panel lo advierte.
+  - **Cupones**: crea códigos de descuento (por ejemplo VERANO10) por porcentaje o monto fijo, con compra mínima, fechas y límite de usos. El cliente lo escribe en la boleta de guscake.cl y se valida en el momento. Cada cupón muestra si está activo, programado o vencido, y cuántas veces se usó. También puedes elegir un cupón al anotar un pedido.
 - **Días bloqueados**: toca un día del calendario (o un feriado sugerido) para cerrarlo, con un motivo. Esos días no se pueden elegir en la boleta, Arma tu torta ni Banquetería, y aparecen marcados con 🔒 en el calendario de Inicio. Desde el panel sí puedes anotar un pedido ese día (te avisa).
-- **Productos**: con las flechas ↑ ↓ cambias el orden de las **categorías** en la vitrina (por ejemplo, Navidad al final) y el de los **productos** dentro de cada una. Si no mueves los productos de una categoría, se ordenan por precio como siempre; «Volver a ordenar por precio» deshace el orden manual.
+- **Galería** («Tortas que hicimos», guscake.cl/galeria): sube fotos reales de encargos desde el celular (o pega un enlace de Drive) con su ocasión (cumpleaños, bautizo, matrimonio, baby shower… o una que escribas), título y descripción. En la página se filtran por ocasión, se abren en grande y tienen el botón «Quiero una así» por WhatsApp. Las 5 más nuevas también aparecen en la portada, desde que haya 3 fotos visibles. El interruptor de cada foto la oculta sin borrarla.
+- **Preguntas frecuentes** (guscake.cl/preguntas-frecuentes): preguntas y respuestas agrupadas por tema. Las que trae la página se escribieron a partir de los Términos y condiciones: **revísalas**; al guardar el primer cambio quedan todas en el panel. Google también las lee (datos estructurados).
+- **Quiz** (botón flotante «¿No sabes qué pedir?»): interruptor para encenderlo o apagarlo, el cuadro **Productos de la vitrina en el quiz** (cuántos productos a la venta están elegidos en un resultado, cuántos se asignan solos por su nombre o descripción, y cuáles no salen en ninguno: tócalos para sumarlos a un resultado), los textos del botón y la bienvenida, qué categorías cuentan como productos «grandes» del resultado, las preguntas (con ↑ ↓ para ordenarlas; cada respuesta suma a uno o más resultados y puede mostrarse solo si hay productos de una categoría) y los resultados posibles, con los productos que recomienda cada uno (elígelos de la lista de la vitrina o escribe una parte del nombre; el panel avisa si no coincide con ningún producto a la venta) y las **palabras para productos nuevos**: un producto que no está en la lista de ningún resultado se suma solo al que tenga una de esas palabras en su nombre o descripción. El quiz solo recomienda productos a la venta (publicados, no agotados y en una categoría encendida). «Probar en la página» abre el quiz y «Restaurar el quiz original» vuelve al de fábrica. Si falta lo mínimo (2 resultados y 1 pregunta válidos), la página usa el quiz original.
+- **Productos**: los cuadros de arriba (**En la vitrina**, **Ocultos o apagados**, **Agotados** y **Total**) se pueden tocar para ver solo esa lista; «Ver todos» (o tocar otra vez el cuadro) quita el filtro. Los productos con una oferta activa llevan la marca «Oferta −X %».
+- **Categorías nuevas**: al crear una («Nueva categoría») se abre **Agregar productos**: puedes **crear un producto nuevo** o elegir productos que ya existen y **copiarlos** (quedan también en su categoría; la copia se edita aparte) o **moverlos**, publicados u ocultos. El botón «Agregar productos» de cada categoría creada por el equipo vuelve a abrir esa ventana. Todo producto queda guardado en la base de datos: si eliminas una categoría que tiene productos, no se borran; pasan ocultos a **Guardados para después 📦** (al final de la lista y como filtro), listos para usarlos en una sección futura con «Elegir categoría». Al crear o editar un producto también puedes elegir directamente «Guardados para después».
+- **Productos (orden)**: con las flechas ↑ ↓ cambias el orden de las **categorías** en la vitrina (por ejemplo, Navidad al final) y el de los **productos** dentro de cada una. Si no mueves los productos de una categoría, se ordenan por precio como siempre; «Volver a ordenar por precio» deshace el orden manual.
 
 ## Pedidos con productos de la vitrina
 Al anotar un pedido eliges los productos de la lista de la vitrina (con su tamaño y precio), con el botón **− / +** para la cantidad. Si el producto no existe, **Producto nuevo** permite escribirlo con su observación y, si quieres, guardarlo también en Productos (queda oculto en la vitrina). El total se calcula solo (productos − cupón + despacho). Si eliges **Despacho**, aparece el campo **Costo del despacho** y se suma al total. Con «Cobrar otro monto» puedes poner un total distinto: el panel avisa que los valores no coinciden y pide una **observación obligatoria** del cambio de precio, que queda visible en el detalle del pedido. Los pedidos de la página web también llegan con su lista de productos.
@@ -203,7 +210,7 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 
 ## Ruta del día
 En **Inicio → Ruta del día** (o desde el aviso en Inicio) se ordenan los despachos del día para hacer el menor recorrido posible, respetando las horas comprometidas.
-- Primero guarda la dirección de la pastelería en **Ajustes → Partida de la ruta del día**.
+- Primero guarda la dirección de la pastelería en **Página web → Ajustes → Partida de la ruta del día**.
 - Puedes elegir la hora de salida, partir desde tu ubicación actual (útil a mitad del reparto) y volver a la pastelería al final.
 - **Google Maps** abre la ruta completa con todas las paradas en orden (si hay más de 10, se divide en tramos). **Waze** y **Mapas de iPhone** navegan a un destino a la vez: cada parada tiene sus botones, y arriba está siempre la siguiente.
 - **Compartir ruta** manda la lista ordenada (dirección, teléfono y lo que hay que cobrar) por WhatsApp a quien reparte.
