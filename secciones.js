@@ -57,11 +57,11 @@
   // Lectura única del contenido del panel. null en una clave = aún no existe
   // en el panel (la página usa su comportamiento de siempre).
   async function leer() {
-    const vacio = { avisos: null, secciones: null, vitrina: null };
+    const vacio = { avisos: null, secciones: null, vitrina: null, bloqueos: null };
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 5000);
     try {
-      const res = await fetch(URL_BASE + "/rest/v1/contenido?clave=in.(avisos,secciones,vitrina)&select=clave,filas", {
+      const res = await fetch(URL_BASE + "/rest/v1/contenido?clave=in.(avisos,secciones,vitrina,bloqueos)&select=clave,filas", {
         headers: { apikey: CLAVE }, signal: ctrl.signal, cache: "no-store",
       });
       if (!res.ok) return vacio;
@@ -79,7 +79,9 @@
     }
   }
 
+  let bloqueos = [];
   const contenido = leer().then((c) => {
+    bloqueos = (c.bloqueos || []).filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.desde || "") && !/^no$/i.test(b.activo || ""));
     const estado = {};
     (c.secciones || []).forEach((f) => {
       if (SECCIONES.indexOf(f.clave) !== -1) estado[f.clave] = !/^no$/i.test(f.activo || "");
@@ -96,5 +98,27 @@
     contenido,
     // ¿La sección está encendida? (por defecto sí)
     encendida: (s) => contenido.then((c) => c.estado[s] !== false),
+    // Días bloqueados desde el panel: si ese día (AAAA-MM-DD) no se reciben pedidos, devuelve el aviso.
+    avisoBloqueo(iso) {
+      const m = this.bloqueo(iso);
+      return m === null ? "" : "Ese día no recibimos pedidos" + (m ? " (" + m + ")" : "") + ". Elige otra fecha, por favor.";
+    },
+    bloqueo(iso) {
+      const b = bloqueos.find((x) => iso >= x.desde && iso <= (/^\d{4}-\d{2}-\d{2}$/.test(x.hasta || "") ? x.hasta : x.desde));
+      return b ? (b.motivo || "") : null;
+    },
+    // Revisa un cupón de descuento. Responde {codigo, tipo, valor, minimo} o {error}.
+    async validarCupon(codigo) {
+      try {
+        const res = await fetch(URL_BASE + "/rest/v1/rpc/validar_cupon", {
+          method: "POST",
+          headers: { apikey: CLAVE, "Content-Type": "application/json" },
+          body: JSON.stringify({ codigo: String(codigo || "").trim() }),
+        });
+        const j = await res.json().catch(() => null);
+        if (!res.ok) return { error: (j && j.message && !/function|schema|permission/i.test(j.message)) ? j.message : "No pudimos revisar el cupón. Intenta de nuevo." };
+        return j;
+      } catch (_) { return { error: "No pudimos revisar el cupón. Revisa tu conexión." }; }
+    },
   };
 })();

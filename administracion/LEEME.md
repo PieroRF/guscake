@@ -155,12 +155,20 @@ En **Ajustes → Avisos de entregas → Enviar los correos de aviso a**, escribe
 ## Página web: avisos, decoraciones y secciones
 Todo se maneja en **Página web**, sin tocar la planilla ni el código.
 
-- **Avisos** tiene tres grupos:
+- **Avisos** tiene dos grupos (las ventanas que aparecían al entrar ya no existen):
   - **Decoraciones de temporada**: *Navidad* (la misma de siempre) y *Año Nuevo* (fuegos artificiales, confeti, letrero con el año). Se enciende una a la vez: al encender una, la otra se apaga. Puedes ponerles fechas «desde / hasta». Mientras no se guarde nada en Avisos, la Navidad sigue sus fechas de siempre (1 de noviembre al 1 de enero).
-  - **Promociones con descuento**: porcentaje, categorías con descuento y fechas. La vitrina muestra el precio tachado, la boleta aplica el descuento y aparece la ventana con la cuenta regresiva. Mientras hay una promoción, las ventanas normales esperan.
-  - **Ventanas al entrar**: las ventanas de siempre (título, texto, botón, colores y botones de Instagram/TikTok), ahora con el mismo diseño de letrero.
+  - **Promociones con descuento**: porcentaje, categorías con descuento y fechas. La vitrina muestra el precio tachado, la boleta aplica el descuento y aparece la ventana con la cuenta regresiva.
 - Arriba de **Avisos**, **Arma tu torta** y **Banquetería** hay un interruptor que enciende o apaga **toda la sección** en guscake.cl. La pestaña apagada lleva la marca «apagada». Si apagas Banquetería, desaparece del menú y su página avisa que está en pausa.
+- **Cupones**: crea códigos de descuento (por ejemplo VERANO10) por porcentaje o monto fijo, con compra mínima, fechas y límite de usos. El cliente lo escribe en la boleta de guscake.cl y se valida en el momento. Cada cupón muestra si está activo, programado o vencido, y cuántas veces se usó. También puedes elegir un cupón al anotar un pedido.
+- **Días bloqueados**: toca un día del calendario (o un feriado sugerido) para cerrarlo, con un motivo. Esos días no se pueden elegir en la boleta, Arma tu torta ni Banquetería, y aparecen marcados con 🔒 en el calendario de Inicio. Desde el panel sí puedes anotar un pedido ese día (te avisa).
 - **Productos**: con las flechas ↑ ↓ cambias el orden de las **categorías** en la vitrina (por ejemplo, Navidad al final) y el de los **productos** dentro de cada una. Si no mueves los productos de una categoría, se ordenan por precio como siempre; «Volver a ordenar por precio» deshace el orden manual.
+
+## Pedidos con productos de la vitrina
+Al anotar un pedido eliges los productos de la lista de la vitrina (con su tamaño y precio), con el botón **− / +** para la cantidad. Si el producto no existe, **Producto nuevo** permite escribirlo con su observación y, si quieres, guardarlo también en Productos (queda oculto en la vitrina). El total se calcula solo (con el descuento del cupón), pero puedes cambiarlo a mano. Los pedidos de la página web también llegan con su lista de productos.
+
+## Reportes
+- **Reporte del mes**: ventas, gastos, resultado, ticket promedio, lo cobrado y lo por cobrar, comparado con el mes anterior; ventas por semana, lo más vendido, gastos por categoría y la lista de pedidos. Se descarga en **PDF** (botón «Descargar PDF», elige «Guardar como PDF») o en **Excel**. También está en el botón «Reporte del mes» de Inicio.
+- **Ranking de productos**: lo más vendido por unidades o por ingresos, por período y categoría, con podio, ventas por categoría y productos visibles que nadie pidió. Los pedidos antiguos (anotados como texto, por ejemplo «2x Torta Tres Leches») se cuentan leyendo ese texto; los nuevos usan la lista exacta de productos.
 
 ## Datos siempre al día
 El panel se actualiza solo: cuando alguien agrega o cambia un pedido, gasto, insumo, receta o producto (en cualquier equipo), la pantalla abierta se vuelve a cargar en unos segundos, sin perder el lugar. Si hay una ventana abierta o estás escribiendo, espera a que termines. Al volver a la app en el celular, también trae lo último. En el pedido, el **saldo por cobrar** se calcula mientras escribes el total y el abono.

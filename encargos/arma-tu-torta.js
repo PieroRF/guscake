@@ -698,6 +698,10 @@ const TORTA_RESPALDO = [
           fechaHint.textContent = "Los domingos no hacemos entregas. Elige otro día, por favor.";
           fechaHint.classList.add("is-error");
           fechaInput.value = "";
+        } else if (window.GC_SITIO && GC_SITIO.avisoBloqueo && GC_SITIO.avisoBloqueo(v)) {
+          fechaHint.textContent = GC_SITIO.avisoBloqueo(v);
+          fechaHint.classList.add("is-error");
+          fechaInput.value = "";
         } else {
           state.fecha = v;
         }
@@ -750,6 +754,7 @@ const TORTA_RESPALDO = [
         direccion,
         total: total(),
         notas: "Precio estimado por la página; confirmar con el cliente.",
+        items: [{ slug: "arma-tu-torta", nombre: "Torta armada en la web", opcion: tamano.label, precio: total(), cantidad: 1 }],
       });
       track("arma_torta_enviar", { currency: "CLP", value: total(), tamano: tamano.label });
       window.open(`https://wa.me/${A.whatsapp}?text=${encodeURIComponent(lineas.join("\n"))}`, "_blank", "noopener");

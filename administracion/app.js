@@ -69,8 +69,40 @@
   }
 
   let toastTimer = 0;
+  const sinMovimiento = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // Entrada de cada pantalla: las tarjetas aparecen en cascada y las cifras cuentan hasta su valor.
+  function animarEntrada(raiz) {
+    raiz.classList.remove("tl-entra"); void raiz.offsetWidth; raiz.classList.add("tl-entra");
+    if (sinMovimiento()) return;
+    raiz.querySelectorAll(".tl-metricas, .tl-lista, .tl-podio, .tl-rk, .tl-proximas, .tl-dos").forEach((g) => {
+      Array.from(g.children).slice(0, 14).forEach((el, k) => { el.style.setProperty("--i", k); el.classList.add("tl-escalon"); });
+    });
+    raiz.querySelectorAll(".tl-metrica strong").forEach(contarHasta);
+  }
+  function contarHasta(el) {
+    const t = el.children.length === 1 && el.firstElementChild.tagName === "SPAN" ? el.firstElementChild : el.children.length ? null : el;
+    if (!t) return;
+    const txt = t.textContent.trim();
+    const m = txt.match(/^(-?)\$?(\d[\d.]*)$/);
+    if (!m) return;
+    const dinero = txt.indexOf("$") !== -1;
+    const fin = (m[1] ? -1 : 1) * Number(m[2].replace(/\./g, ""));
+    if (!isFinite(fin) || Math.abs(fin) < 3) return;
+    const t0 = performance.now(), dur = 700;
+    const paso = (ahora) => {
+      const k = Math.min(1, (ahora - t0) / dur), v = Math.round(fin * (1 - Math.pow(1 - k, 3)));
+      t.textContent = dinero ? plata(v) : String(v);
+      if (k < 1 && t.isConnected) requestAnimationFrame(paso); else t.textContent = txt;
+    };
+    requestAnimationFrame(paso);
+  }
+  const ESQUELETO = '<div class="tl-esqueleto" role="status" aria-label="Cargando"><div class="tl-esq tl-esq--tit"></div><div class="tl-esq tl-esq--sub"></div>' +
+    '<div class="tl-esq-grid"><div class="tl-esq tl-esq--card"></div><div class="tl-esq tl-esq--card"></div><div class="tl-esq tl-esq--card"></div><div class="tl-esq tl-esq--card"></div></div>' +
+    '<div class="tl-esq tl-esq--bloque"></div><div class="tl-esq tl-esq--bloque tl-esq--corto"></div></div>';
+
   function toast(texto, error) {
     $toast.textContent = texto;
+    $toast.classList.remove("is-visible"); void $toast.offsetWidth;
     $toast.classList.toggle("is-error", !!error);
     $toast.classList.add("is-visible");
     clearTimeout(toastTimer);
@@ -119,6 +151,8 @@
     cerrar: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
     basura: svg('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
     whatsapp: svg('<path d="M4 20l1.3-3.9A8 8 0 1112 20a8 8 0 01-4-1.1L4 20z"/><path d="M9 9.5c.3 1.8 1.8 3.8 3.9 4.6.6.2 1.3-.2 1.6-.7l.3-.5-1.6-1-.7.6c-.8-.3-1.6-1.1-1.9-1.9l.6-.7-1-1.6-.5.3c-.5.3-.8.9-.7 1.4z"/>'),
+    copiar: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>'),
+    reportes: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
     tel: svg('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/>'),
   };
 
@@ -275,12 +309,20 @@
       '<div class="tl-modal-head"><h2>' + esc(o.titulo) + '</h2><button type="button" class="tl-icono-btn" data-cerrar aria-label="Cerrar">' + IC.cerrar + "</button></div>" +
       o.html + "</div>";
     const previo = document.activeElement;
+    let cerrado = false;
     const cerrar = () => {
-      fondo.remove();
+      if (cerrado) return;
+      cerrado = true;
       document.removeEventListener("keydown", tecla);
-      if (!$modalRoot.children.length) document.body.style.overflow = "";
-      if (previo && previo.focus) previo.focus();
-      if (!$modalRoot.children.length && refrescoPendiente) setTimeout(refrescar, 150);
+      const fin = () => {
+        fondo.remove();
+        if (!$modalRoot.children.length) document.body.style.overflow = "";
+        if (previo && previo.focus && previo.isConnected) previo.focus();
+        if (!$modalRoot.children.length && refrescoPendiente) setTimeout(refrescar, 150);
+      };
+      if (sinMovimiento()) return fin();
+      fondo.classList.add("is-cerrando");
+      setTimeout(fin, 170);
     };
     const tecla = (e) => { if (e.key === "Escape" && fondo === $modalRoot.lastElementChild) cerrar(); };
     fondo.addEventListener("click", (e) => {
@@ -445,8 +487,18 @@
       tabs: [
         ["productos", "Productos", vistaInventario],
         ["avisos", "Avisos", vistaHoja("avisos")],
+        ["cupones", "Cupones", vistaCupones],
+        ["bloqueos", "Días bloqueados", vistaBloqueos],
         ["arma_torta", "Arma tu torta", vistaHoja("arma_torta")],
         ["banqueteria", "Banquetería", vistaHoja("banqueteria")],
+      ],
+    },
+    reportes: {
+      titulo: "Reportes",
+      texto: "Cómo va el negocio: el resumen del mes y los productos que más se venden.",
+      tabs: [
+        ["mes", "Reporte del mes", vistaReporte],
+        ["ranking", "Ranking de productos", vistaRanking],
       ],
     },
     control: {
@@ -469,7 +521,7 @@
         '<nav class="tl-subtabs" aria-label="' + esc(g.titulo) + '">' + g.tabs.map((x) =>
           '<a href="#/' + clave + "/" + x[0] + '"' + (x === sub ? ' class="is-activo" aria-current="page"' : "") + ">" + esc(x[1]) + "</a>").join("") +
         "</nav></div>" +
-        '<div class="tl-sub"></div>';
+        '<div class="tl-sub">' + ESQUELETO.replace('<div class="tl-esq tl-esq--tit"></div><div class="tl-esq tl-esq--sub"></div>', "") + "</div>";
       document.title = sub[1] + " · " + g.titulo + " · Administración GusCake";
       if (clave === "web") leerSecciones().then(() => { if (vigente()) marcarSubtabs(); });
       await sub[2](main.querySelector(".tl-sub"), vigente);
@@ -492,6 +544,7 @@
     inicio: { titulo: "Inicio", icono: "inicio", vista: vistaInicio },
     cobro: { titulo: "Costos", icono: "cobro", vista: vistaCobro },
     gastos: { titulo: "Gastos", icono: "gastos", vista: vistaGastos },
+    reportes: { titulo: "Reportes", icono: "reportes", vista: vistaGrupo("reportes") },
     web: { titulo: "Página web", icono: "web", vista: vistaGrupo("web") },
     ruta: { titulo: "Ruta del día", icono: "pedidos", vista: vistaRuta, oculta: true },
     ajustes: { titulo: "Ajustes", icono: "ajustes", vista: vistaAjustes, pc: true },
@@ -576,9 +629,10 @@
      Actividad del equipo: cada cambio queda anotado y el administrador
      lo ve al instante en una ventana flotante (3 segundos).
      ------------------------------------------------------------------ */
-  const HOJAS_NOMBRE = { avisos: "Avisos", arma_torta: "Arma tu torta", banqueteria: "Banquetería", secciones: "secciones encendidas", vitrina: "orden de la vitrina" };
+  const HOJAS_NOMBRE = { avisos: "Avisos", arma_torta: "Arma tu torta", banqueteria: "Banquetería", secciones: "secciones encendidas", vitrina: "orden de la vitrina", bloqueos: "días bloqueados" };
   const ACT_TABLAS = {
     pedidos: ["agregó un pedido", "modificó un pedido", "eliminó un pedido"],
+    cupones: ["creó un cupón de descuento", "modificó un cupón de descuento", "eliminó un cupón de descuento"],
     insumos: ["agregó un producto a insumos", "modificó un insumo", "eliminó un insumo"],
     recetas: ["agregó una receta", "modificó una receta", "eliminó una receta"],
     gastos: ["registró un gasto", "modificó un gasto", "eliminó un gasto"],
@@ -641,9 +695,10 @@
      u otro equipo), la pantalla abierta se vuelve a cargar sola.
      ------------------------------------------------------------------ */
   const TABLAS_DE = {
-    inicio: ["pedidos", "gastos"], ruta: ["pedidos"], gastos: ["gastos"],
+    inicio: ["pedidos", "gastos", "contenido"], ruta: ["pedidos"], gastos: ["gastos"],
     cobro: ["insumos", "recetas", "receta_insumos", "ajustes", "productos"],
-    web: ["productos", "categorias", "categorias_ocultas", "contenido"],
+    web: ["productos", "categorias", "categorias_ocultas", "contenido", "cupones", "pedidos"],
+    reportes: ["pedidos", "gastos", "productos"],
     ajustes: ["ajustes"],
   };
   let ultimaEscritura = 0, refrescoPendiente = false, timerRefresco = null, canalCambios = null, ocultoDesde = 0;
@@ -836,9 +891,10 @@
     }
     main.style.minHeight = "";
     main.onclick = main.oninput = main.onchange = null;
-    main.innerHTML = '<div class="tl-cargando" style="min-height:40vh"><span class="tl-spinner"></span>Cargando…</div>';
+    main.innerHTML = ESQUELETO;
     try {
       await RUTAS[ruta].vista(main, () => token === navToken);
+      if (token === navToken) animarEntrada(main);
     } catch (e) {
       if (token !== navToken) return;
       main.innerHTML = '<div class="tl-error">' + esc(errMsg(e)) + "</div>";
@@ -908,7 +964,12 @@
             '<button type="button" class="tl-btn tl-btn--oro tl-btn--sm tl-btn--full" data-acc="revisado" style="margin-top:10px">✓ Marcar como revisado</button></div>'
           : "") +
         '<dl class="tl-desglose">' +
-        fila("Producto", esc(p.producto)) +
+        (Array.isArray(p.items) && p.items.length
+          ? '<div class="tl-ver-items"><span class="tl-ver-items-tit">Productos</span><ul>' + p.items.map((it) =>
+              '<li><span class="tl-ver-cant">' + (it.cantidad || 1) + '×</span><span class="tl-ver-nom">' + esc(it.nombre) + (it.opcion ? " <small>" + esc(it.opcion) + "</small>" : "") +
+              (it.nota ? '<em>' + esc(it.nota) + "</em>" : "") + "</span>" + (it.precio ? '<span class="tl-num">' + plata(it.precio * (it.cantidad || 1)) + "</span>" : "") + "</li>").join("") + "</ul></div>"
+          : fila("Producto", esc(p.producto))) +
+        (p.cupon ? fila("Cupón", esc(p.cupon) + (p.descuento ? " · −" + plata(p.descuento) : "")) : "") +
         fila("Entrega", esc(fechaLarga(p.fecha_entrega)) + (p.hora_entrega ? " · " + esc(hora(p.hora_entrega)) : "")) +
         fila("Modalidad", esDespacho ? "Despacho a domicilio" : "Retiro en tienda") +
         fila("Dirección", esc(p.direccion)) +
@@ -974,8 +1035,83 @@
     });
   }
 
-  function formPedido(p, fechaPorDefecto, alGuardar) {
+  // Datos para el formulario de pedidos: productos de la vitrina, cupones y días
+  // bloqueados. Se guardan unos segundos para abrir el formulario al tiro.
+  let cacheCatalogo = null;
+  async function cargarCatalogo(forzar) {
+    if (!forzar && cacheCatalogo && Date.now() - cacheCatalogo.t < 30000) return cacheCatalogo;
+    const [productos, categorias, cupones, bloqueos] = await Promise.all([
+      api.listar("productos", { orden: ["orden", "id"] }).catch(() => []),
+      api.listar("categorias", { orden: ["orden", "creado"] }).catch(() => null),
+      api.listar("cupones").catch(() => null),
+      api.leerContenido ? api.leerContenido("bloqueos").catch(() => null) : null,
+    ]);
+    cargarCategorias(categorias);
+    cacheCatalogo = { t: Date.now(), productos, cupones, bloqueos: bloqueos || [] };
+    return cacheCatalogo;
+  }
+  // ¿Ese día está bloqueado? Devuelve la fila del bloqueo o null.
+  function bloqueoDe(fecha, bloqueos) {
+    return (bloqueos || []).find((b) => esIso(b.desde) && !/^no$/i.test(b.activo || "") && fecha >= b.desde && fecha <= (esIso(b.hasta) ? b.hasta : b.desde)) || null;
+  }
+  // Descuento de un cupón sobre un monto.
+  function descuentoDe(c, monto) {
+    if (!c || monto <= 0 || monto < (c.minimo || 0)) return 0;
+    return c.tipo === "monto" ? Math.min(c.valor, monto) : Math.round(monto * c.valor / 100);
+  }
+  const cuponVigente = (c) => c && c.activo && !(c.desde && c.desde > hoyIso()) && !(c.hasta && c.hasta < hoyIso());
+  const textoCupon = (c) => c.codigo + " · " + (c.tipo === "monto" ? plata(c.valor) : c.valor + "%") + (c.minimo ? " desde " + plata(c.minimo) : "");
+  const resumenItems = (items) => items.map((it) => (it.cantidad > 1 ? it.cantidad + "× " : "") + it.nombre + (it.opcion && !/^precio único$/i.test(it.opcion) ? " (" + it.opcion + ")" : "")).join(", ");
+
+  async function formPedido(p, fechaPorDefecto, alGuardar) {
+    let cat;
+    try { cat = await cargarCatalogo(); } catch (e) { cat = { productos: [], cupones: null, bloqueos: [] }; }
     const v = p || { fecha_entrega: fechaPorDefecto || hoyIso(), entrega: "retiro", estado: "pendiente", pago: "pendiente" };
+    // Catálogo: cada producto con cada uno de sus tamaños.
+    const ordenCats = Object.keys(CATEGORIAS_VITRINA);
+    const CAT = [];
+    cat.productos.slice().sort((a, b) => (ordenCats.indexOf(a.categoria) - ordenCats.indexOf(b.categoria)) || ((a.orden || 0) - (b.orden || 0)))
+      .forEach((pr) => (pr.opciones && pr.opciones.length ? pr.opciones : [{ label: "", price: 0 }]).forEach((o) => {
+        CAT.push({ pid: pr.id, slug: pr.slug, nombre: pr.nombre, opcion: o.label || "", precio: num(o.price) || 0, categoria: pr.categoria, oculto: !pr.visible, unica: (pr.opciones || []).length <= 1 });
+      }));
+    const idxDe = (it) => CAT.findIndex((c) => it.pid != null && String(c.pid) === String(it.pid) && c.opcion === (it.opcion || ""));
+    let items = Array.isArray(v.items) && v.items.length
+      ? v.items.map((it) => Object.assign({}, it, { cantidad: Math.max(1, Math.round(num(it.cantidad)) || 1), precio: Math.round(num(it.precio)) || 0, nuevo: it.pid == null }))
+      : v.producto ? [{ nombre: v.producto, precio: v.total || 0, cantidad: 1, nuevo: true, legado: true }] : [{ cantidad: 1 }];
+    const cupones = (cat.cupones || []).filter((c) => cuponVigente(c) || c.codigo === v.cupon);
+    const opcionesCat = (sel) => {
+      let html = '<option value="">Elige un producto…</option>', grupo = null;
+      CAT.forEach((c, i) => {
+        if (c.categoria !== grupo) { if (grupo !== null) html += "</optgroup>"; grupo = c.categoria; html += '<optgroup label="' + esc(CATEGORIAS_VITRINA[c.categoria] || c.categoria) + '">'; }
+        const tam = c.unica && /^(precio único)?$/i.test(c.opcion) ? "" : " · " + c.opcion;
+        html += '<option value="' + i + '"' + (i === sel ? " selected" : "") + ">" + esc(c.nombre + tam + (c.precio ? " — " + plata(c.precio) : "") + (c.oculto ? " (oculto)" : "")) + "</option>";
+      });
+      return html + (grupo !== null ? "</optgroup>" : "");
+    };
+    const catsSelect = (actual) => Object.keys(CATEGORIAS_VITRINA).map((k) => '<option value="' + esc(k) + '"' + (k === actual ? " selected" : "") + ">" + esc(CATEGORIAS_VITRINA[k]) + "</option>").join("");
+    function filaItem(it, k) {
+      const i = it.nuevo ? -1 : idxDe(it);
+      const perdido = !it.nuevo && i === -1 && it.nombre;   // producto que ya no está en la vitrina
+      return '<div class="tl-it' + (it.nuevo ? " tl-it--nuevo" : "") + '" data-k="' + k + '">' +
+        '<div class="tl-it-fila">' +
+        (it.nuevo
+          ? '<span class="tl-it-badge">' + (it.legado ? "Producto" : "Nuevo") + '</span><input class="tl-it-nombre" data-f="nombre" placeholder="Nombre del producto" value="' + esc(it.nombre || "") + '" aria-label="Nombre del producto">'
+          : '<select class="tl-it-sel" data-f="sel" aria-label="Producto">' + opcionesCat(i) + (perdido ? '<option value="x" selected>' + esc(it.nombre + (it.opcion ? " · " + it.opcion : "") + " (ya no está en la vitrina)") + "</option>" : "") + "</select>") +
+        '<div class="tl-cant" role="group" aria-label="Cantidad">' +
+        '<button type="button" data-acc="it-menos" aria-label="Uno menos"' + (it.cantidad <= 1 ? " disabled" : "") + ">−</button>" +
+        '<input data-f="cantidad" type="number" inputmode="numeric" min="1" max="999" value="' + (it.cantidad || 1) + '" aria-label="Cantidad">' +
+        '<button type="button" data-acc="it-mas" aria-label="Uno más">+</button></div></div>' +
+        '<div class="tl-it-fila tl-it-fila--2">' +
+        '<label class="tl-it-precio"><span>$</span><input data-f="precio" type="number" inputmode="numeric" min="0" step="1" placeholder="Precio c/u" value="' + (it.precio || "") + '" aria-label="Precio por unidad"></label>' +
+        '<input class="tl-it-nota" data-f="nota" placeholder="Observación (sabor, mensaje…)" value="' + esc(it.nota || "") + '" aria-label="Observación">' +
+        '<strong class="tl-it-sub tl-num" data-sub>' + (it.precio ? plata(it.precio * (it.cantidad || 1)) : "") + "</strong>" +
+        '<button type="button" class="tl-icono-btn tl-it-quitar" data-acc="it-quitar" aria-label="Quitar producto" title="Quitar">' + IC.basura + "</button></div>" +
+        (it.nuevo && !it.legado
+          ? '<div class="tl-it-guardar"><label><input type="checkbox" data-f="guardar"' + (it.guardar ? " checked" : "") + '> Guardarlo también en Productos (queda oculto en la vitrina)</label>' +
+            '<select data-f="categoria" aria-label="Categoría"' + (it.guardar ? "" : " hidden") + ">" + catsSelect(it.categoria || "tortas") + "</select></div>"
+          : "") +
+        "</div>";
+    }
     const sel = (nombre, opciones, actual) =>
       '<select name="' + nombre + '">' + Object.keys(opciones).map((k) => '<option value="' + k + '"' + (k === actual ? " selected" : "") + ">" + esc(opciones[k]) + "</option>").join("") + "</select>";
     const m = abrirModal({
@@ -984,10 +1120,18 @@
         '<form class="tl-form" novalidate>' +
         '<label class="tl-campo"><span>Cliente *</span><input name="cliente" value="' + esc(v.cliente) + '" autocomplete="off" required></label>' +
         '<label class="tl-campo"><span>Teléfono / WhatsApp</span><input name="telefono" type="tel" inputmode="tel" placeholder="9 1234 5678" value="' + esc(v.telefono) + '"></label>' +
-        '<label class="tl-campo"><span>Producto *</span><input name="producto" placeholder="Ej: Torta tres leches 20 personas" value="' + esc(v.producto) + '" required></label>' +
+        '<div class="tl-campo tl-items-campo"><span>Productos *</span>' +
+        '<div class="tl-items" data-items></div>' +
+        '<div class="tl-items-acc"><button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="it-agregar">' + IC.mas + "Agregar producto</button>" +
+        '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="it-nuevo">' + IC.mas + "Producto nuevo</button></div>" +
+        '<small class="tl-items-ayuda">Elige de la vitrina para llevar la cuenta de lo vendido. Si no está, usa «Producto nuevo».</small></div>' +
+        (cupones.length ? '<label class="tl-campo"><span>Cupón de descuento</span><select name="cupon"><option value="">Sin cupón</option>' +
+          cupones.map((c) => '<option value="' + esc(c.codigo) + '"' + (c.codigo === v.cupon ? " selected" : "") + ">" + esc(textoCupon(c)) + "</option>").join("") + "</select></label>" : "") +
+        '<div class="tl-items-total" data-items-total aria-live="polite"></div>' +
         '<label class="tl-campo"><span>Detalle para el cliente</span><textarea name="detalle" placeholder="Sabor, decoración, mensaje…">' + esc(v.detalle) + "</textarea></label>" +
         '<div class="tl-fila"><label class="tl-campo"><span>Fecha de entrega *</span><input name="fecha_entrega" type="date" value="' + esc(v.fecha_entrega) + '" required></label>' +
         '<label class="tl-campo"><span>Hora</span><input name="hora_entrega" type="time" value="' + esc(hora(v.hora_entrega)) + '"></label></div>' +
+        '<p class="tl-fecha-bloqueada" data-bloqueo hidden></p>' +
         '<div class="tl-fila"><label class="tl-campo"><span>Retiro o despacho</span>' + sel("entrega", { retiro: "Retiro en tienda", delivery: "Despacho" }, v.entrega) + "</label>" +
         '<label class="tl-campo"><span>Estado del pedido</span>' + sel("estado", ESTADOS, v.estado) + "</label></div>" +
         '<div class="tl-campo" data-dir><span>Dirección de despacho</span>' +
@@ -1033,9 +1177,101 @@
     const verAbono = () => { abono.hidden = f.pago.value === "pagado"; verSaldo(); };
     f.entrega.addEventListener("change", verDir);
     f.pago.addEventListener("change", verAbono);
-    f.total.addEventListener("input", verSaldo);
     f.abono.addEventListener("input", verSaldo);
-    verDir(); verAbono();
+
+    // ----- Productos del pedido -----
+    const $items = f.querySelector("[data-items]");
+    const $tot = f.querySelector("[data-items-total]");
+    const cuponSel = () => (f.cupon ? cupones.find((c) => c.codigo === f.cupon.value) || null : null);
+    const subtotal = () => items.reduce((s, it) => s + (it.precio || 0) * (it.cantidad || 1), 0);
+    const calculado = () => subtotal() - descuentoDe(cuponSel(), subtotal());
+    // El total se calcula solo, salvo que lo escribas a mano.
+    let totalManual = !!p && Math.round(num(p.total)) !== calculado();
+    function pintarItems() { $items.innerHTML = items.map(filaItem).join(""); pintarTotal(); }
+    function pintarTotal() {
+      const sub = subtotal(), c = cuponSel(), desc = descuentoDe(c, sub), unidades = items.reduce((s, it) => s + (it.nombre ? it.cantidad || 1 : 0), 0);
+      if (!totalManual) f.total.value = sub - desc || "";
+      $tot.innerHTML = (unidades ? "<span>" + unidades + (unidades === 1 ? " producto" : " productos") + "</span>" : "<span>Sin productos</span>") +
+        (sub ? "<span>Subtotal <b class='tl-num'>" + plata(sub) + "</b></span>" : "") +
+        (c ? (desc ? "<span class='tl-pos'>Cupón " + esc(c.codigo) + " <b class='tl-num'>−" + plata(desc) + "</b></span>" : "<span class='tl-neg'>El cupón " + esc(c.codigo) + " aplica desde " + plata(c.minimo) + "</span>") : "") +
+        "<span class='tl-items-tot'>Total <b class='tl-num'>" + plata(Math.round(num(f.total.value))) + "</b></span>" +
+        (totalManual && sub ? "<button type='button' class='tl-enlace' data-acc='it-auto'>Usar el total calculado (" + plata(sub - desc) + ")</button>" : "");
+      verSaldo();
+    }
+    function leerFila(el) {
+      const it = items[+el.closest("[data-k]").dataset.k];
+      return it;
+    }
+    $items.addEventListener("input", (e) => {
+      const fld = e.target.dataset.f;
+      if (!fld) return;
+      const it = leerFila(e.target), fila = e.target.closest("[data-k]");
+      if (fld === "cantidad") it.cantidad = Math.max(1, Math.min(999, Math.round(num(e.target.value)) || 1));
+      if (fld === "precio") it.precio = Math.max(0, Math.round(num(e.target.value)));
+      if (fld === "nombre") it.nombre = e.target.value;
+      if (fld === "nota") it.nota = e.target.value;
+      if (fld === "cantidad" || fld === "precio") {
+        fila.querySelector("[data-sub]").textContent = it.precio ? plata(it.precio * it.cantidad) : "";
+        fila.querySelector("[data-acc=it-menos]").disabled = it.cantidad <= 1;
+        pintarTotal();
+      }
+    });
+    $items.addEventListener("change", (e) => {
+      const fld = e.target.dataset.f;
+      if (!fld) return;
+      const it = leerFila(e.target);
+      if (fld === "sel") {
+        const c = CAT[+e.target.value];
+        if (!c) { if (e.target.value === "") Object.assign(it, { pid: null, slug: "", nombre: "", opcion: "", precio: 0 }); }
+        else Object.assign(it, { pid: c.pid, slug: c.slug, nombre: c.nombre, opcion: c.opcion, precio: c.precio });
+        pintarItems();
+        const fila = $items.querySelector('[data-k="' + items.indexOf(it) + '"] [data-f="nota"]');
+        if (fila && c && window.matchMedia("(min-width: 900px)").matches) fila.focus();
+      }
+      if (fld === "cantidad") e.target.value = it.cantidad;
+      if (fld === "guardar") { it.guardar = e.target.checked; e.target.closest(".tl-it-guardar").querySelector("[data-f=categoria]").hidden = !it.guardar; }
+      if (fld === "categoria") it.categoria = e.target.value;
+    });
+    $items.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      const it = leerFila(b);
+      if (b.dataset.acc === "it-menos" || b.dataset.acc === "it-mas") {
+        it.cantidad = Math.max(1, Math.min(999, (it.cantidad || 1) + (b.dataset.acc === "it-mas" ? 1 : -1)));
+        const fila = b.closest("[data-k]");
+        fila.querySelector("[data-f=cantidad]").value = it.cantidad;
+        fila.querySelector("[data-sub]").textContent = it.precio ? plata(it.precio * it.cantidad) : "";
+        fila.querySelector("[data-acc=it-menos]").disabled = it.cantidad <= 1;
+        fila.querySelector(".tl-cant input").classList.remove("is-pulso"); void fila.offsetWidth;
+        fila.querySelector(".tl-cant input").classList.add("is-pulso");
+        pintarTotal();
+      }
+      if (b.dataset.acc === "it-quitar") {
+        items.splice(items.indexOf(it), 1);
+        if (!items.length) items.push({ cantidad: 1 });
+        pintarItems();
+      }
+    });
+    f.querySelector(".tl-items-acc").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      items.push(b.dataset.acc === "it-nuevo" ? { cantidad: 1, nuevo: true } : { cantidad: 1 });
+      pintarItems();
+      const ult = $items.lastElementChild;
+      if (ult) { ult.classList.add("is-nueva"); const c = ult.querySelector(b.dataset.acc === "it-nuevo" ? "[data-f=nombre]" : "[data-f=sel]"); if (c) c.focus(); }
+    });
+    $tot.addEventListener("click", (e) => { if (e.target.closest("[data-acc=it-auto]")) { totalManual = false; pintarTotal(); } });
+    f.total.addEventListener("input", () => { totalManual = true; pintarTotal(); });
+    if (f.cupon) f.cupon.addEventListener("change", pintarTotal);
+    // Aviso si la fecha está bloqueada (se puede guardar igual).
+    const $bloq = f.querySelector("[data-bloqueo]");
+    const verBloqueo = () => {
+      const b = bloqueoDe(f.fecha_entrega.value, cat.bloqueos);
+      $bloq.hidden = !b;
+      if (b) $bloq.textContent = "⚠️ Este día está bloqueado" + (b.motivo ? " (" + b.motivo + ")" : "") + ": la página no recibe pedidos. Puedes guardarlo igual.";
+    };
+    f.fecha_entrega.addEventListener("change", verBloqueo);
+    pintarItems(); verDir(); verAbono(); verBloqueo();
 
     // Geocodificación automática: al terminar de escribir la dirección (o con «Ubicar»).
     async function ubicar(forzar) {
@@ -1059,11 +1295,13 @@
       const d = leerForm(f);
       const err = f.querySelector(".tl-error");
       err.hidden = true;
-      if (!d.cliente || !d.producto || !d.fecha_entrega) { err.textContent = "Completa cliente, producto y fecha de entrega."; err.hidden = false; return; }
+      const lista = items.filter((it) => String(it.nombre || "").trim()).map((it) => Object.assign({}, it, { nombre: String(it.nombre).trim(), nota: String(it.nota || "").trim() }));
+      if (!d.cliente || !lista.length || !d.fecha_entrega) { err.textContent = !lista.length ? "Agrega al menos un producto (elígelo de la lista o usa «Producto nuevo»)." : "Completa cliente y fecha de entrega."; err.hidden = false; return; }
+      if (items.some((it) => it.nuevo && !String(it.nombre || "").trim() && (it.precio || it.nota))) { err.textContent = "Escribe el nombre del producto nuevo."; err.hidden = false; return; }
       const despacho = d.entrega === "delivery";
       if (despacho && !d.direccion) { err.textContent = "Escribe la dirección de despacho."; err.hidden = false; return; }
       const fila = {
-        cliente: d.cliente, telefono: d.telefono, producto: d.producto, detalle: d.detalle,
+        cliente: d.cliente, telefono: d.telefono, producto: resumenItems(lista).slice(0, 300), detalle: d.detalle,
         fecha_entrega: d.fecha_entrega, hora_entrega: d.hora_entrega || null,
         entrega: d.entrega, direccion: despacho ? d.direccion : "",
         lat: despacho && d.lat !== "" ? Number(d.lat) : null,
@@ -1075,8 +1313,28 @@
       };
       if (p && p.origen === "web") fila.web_revisado = true;
       if (fila.abono > fila.total && fila.total > 0) { err.textContent = "El abono no puede ser mayor que el total."; err.hidden = false; return; }
+      const c = cuponSel();
+      fila.cupon = c ? c.codigo : "";
+      fila.descuento = descuentoDe(c, subtotal());
       try {
-        await conBoton(f.querySelector("[type=submit]"), () => (p ? api.actualizar("pedidos", p.id, fila) : api.crear("pedidos", fila)));
+        await conBoton(f.querySelector("[type=submit]"), async () => {
+          // Productos nuevos que se pidieron guardar en la vitrina (ocultos).
+          const ordenMax = cat.productos.reduce((mx, x) => Math.max(mx, x.orden || 0), 0);
+          for (let k = 0; k < lista.length; k++) {
+            const it = lista[k];
+            if (!it.nuevo || !it.guardar || it.pid != null) continue;
+            const slug = "p" + Date.now().toString(36) + k;
+            const creado = await api.crear("productos", { slug, nombre: it.nombre, categoria: it.categoria || "tortas", opciones: [{ label: "Precio único", price: it.precio || 0 }], etiqueta: "", visible: false, orden: ordenMax + 1 + k, imagen: "" });
+            Object.assign(it, { pid: creado && creado.id != null ? creado.id : null, slug, nuevo: false });
+            cacheCatalogo = null;
+          }
+          fila.items = lista.map((it) => ({ pid: it.pid != null ? it.pid : null, slug: it.slug || "", nombre: it.nombre.slice(0, 120), opcion: String(it.opcion || "").slice(0, 80), precio: it.precio || 0, cantidad: it.cantidad || 1, nota: it.nota.slice(0, 200) }));
+          try { return await (p ? api.actualizar("pedidos", p.id, fila) : api.crear("pedidos", fila)); }
+          catch (ex) {
+            if (/items|cupon|descuento/i.test((ex && ex.message) || "")) throw { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía) para guardar los productos del pedido." };
+            throw ex;
+          }
+        });
         toast(p ? "Pedido actualizado" : "Pedido agregado");
         m.cerrar(); alGuardar(fila.fecha_entrega);
       } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
@@ -1111,12 +1369,13 @@
     const calDesde = primerDia(EP.y, EP.m), calHasta = ultimoDia(EP.y, EP.m);
     const desde = [calDesde, primerDia(y, mm), hIso].sort()[0];
     const hasta = [calHasta, ultimoDia(y, mm), semana].sort()[2];
-    const [pedidos, abiertos, gastos, nuevosWeb] = await Promise.all([
+    const [pedidos, abiertos, gastos, nuevosWeb, bloqueosIni] = await Promise.all([
       api.listar("pedidos", { filtros: [["fecha_entrega", "gte", desde], ["fecha_entrega", "lte", hasta]], orden: ["fecha_entrega", "hora_entrega"] }),
       api.listar("pedidos", { filtros: [["estado", "in", ABIERTOS]], orden: ["fecha_entrega", "hora_entrega"] }),
       api.listar("gastos", { filtros: [["fecha", "gte", primerDia(y, mm)], ["fecha", "lte", ultimoDia(y, mm)]] }),
       api.listar("pedidos", { filtros: [["origen", "eq", "web"], ["web_revisado", "eq", false]], orden: ["-creado"] })
         .then((l) => l.filter((p) => p.origen === "web" && p.web_revisado === false)).catch(() => []),
+      api.leerContenido ? api.leerContenido("bloqueos").catch(() => null) : null,
     ]);
     if (!vigente()) return;
 
@@ -1165,11 +1424,12 @@
         const f = iso(new Date(EP.y, EP.m, d));
         const lista = (porDia[f] || []).filter((p) => p.estado !== "cancelado");
         const nivel = Math.min(lista.length, 5); // 0 = sin pedidos … 5 = 5 o más (color más intenso)
-        const cls = ["tl-dia", nivel ? "tl-dia--n" + nivel : "", f === hIso ? "is-hoy" : "", f === EP.sel ? "is-sel" : ""].join(" ");
+        const bloq = bloqueoDe(f, bloqueosIni);
+        const cls = ["tl-dia", nivel ? "tl-dia--n" + nivel : "", f === hIso ? "is-hoy" : "", f === EP.sel ? "is-sel" : "", bloq ? "is-bloqueado" : ""].join(" ");
         const cuenta = { pagado: 0, abonado: 0, nopagado: 0 };
         lista.forEach((p) => { cuenta[estadoPago(p)]++; });
         const resumenPago = Object.keys(cuenta).filter((k) => cuenta[k]).map((k) => cuenta[k] + " " + PAGO_TXT[k].toLowerCase()).join(", ");
-        celdas += '<button type="button" class="' + cls + '" data-dia="' + f + '" aria-label="' + esc(fechaLarga(f)) + (lista.length ? ", " + lista.length + " pedido(s): " + resumenPago : "") + '">' +
+        celdas += '<button type="button" class="' + cls + '" data-dia="' + f + '"' + (bloq ? ' title="' + esc("Día bloqueado" + (bloq.motivo ? ": " + bloq.motivo : "")) + '"' : "") + ' aria-label="' + esc(fechaLarga(f)) + (bloq ? ", día bloqueado" : "") + (lista.length ? ", " + lista.length + " pedido(s): " + resumenPago : "") + '">' +
           "<b>" + d + "</b>" +
           (lista.length ? '<span class="tl-dia-n">' + lista.length + "</span>" : "") +
           (lista.length ? '<span class="tl-dia-pagos" aria-hidden="true">' + lista.slice(0, 4).map(iconoPago).join("") + "</span>" : "") +
@@ -1231,7 +1491,7 @@
       "<div><dt>Ventas (pedidos del mes)</dt><dd>" + plata(ventasMes) + "</dd></div>" +
       "<div><dt>Gastos registrados</dt><dd>" + plata(gastosMes) + "</dd></div>" +
       '<div><dt>Resultado</dt><dd class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</dd></div></dl>" +
-      '<div class="tl-botones-2"><a class="tl-btn tl-btn--sec" href="#/gastos">Ver gastos</a><a class="tl-btn tl-btn--sec" href="#/cobro">Calcular un precio</a></div>' +
+      '<div class="tl-botones-2"><a class="tl-btn tl-btn--oro tl-rep-link" href="#/reportes/mes">' + IC.reportes + 'Reporte del mes</a><a class="tl-btn tl-btn--sec" href="#/gastos">Ver gastos</a></div>' +
       "</section></div></div>" +
       '<h2 class="tl-seccion">Próximas entregas</h2>' +
       '<div class="tl-proximas">' +
@@ -2415,29 +2675,28 @@
   // Descripción de cada pestaña: columnas, campos del formulario y cómo se resume cada fila.
   const HOJAS = {
     avisos: {
-      pestana: "Avisos", gid: "1980818935", nuevo: "Nueva ventana",
-      ayuda: "Todo lo que se anuncia en guscake.cl: las decoraciones de temporada, las promociones con descuento y las ventanas que aparecen al entrar. Enciende o apaga cada uno con su interruptor.",
+      pestana: "Avisos", nuevo: "Nueva promoción", sinPlanilla: true,
+      ayuda: "Lo que se anuncia en guscake.cl: las decoraciones de temporada y las promociones con descuento. Enciende o apaga cada una con su interruptor.",
       columnas: ["tipo", "activo", "titulo", "texto", "boton", "enlace", "desde", "hasta", "color", "redes", "detalle", "porcentaje", "categorias"],
       sw: { k: "activo", si: "Encendido", no: "Apagado", etiqueta: "Encendido", ayuda: "Apágalo para guardarlo sin mostrarlo." },
       grupo: {
         k: "tipo",
         de: (r) => GRUPO_AVISO[tipoAviso(r)],
-        lista: () => ["Decoraciones de temporada", "Promociones con descuento", "Ventanas al entrar"],
+        lista: () => ["Decoraciones de temporada", "Promociones con descuento"],
         fijo: ["Decoraciones de temporada"],
-        agregar: { "Promociones con descuento": "Nueva promoción", "Ventanas al entrar": "Nueva ventana" },
-        vacio: { "Promociones con descuento": "Sin promociones. Crea una para poner precios rebajados en la vitrina por unos días.", "Ventanas al entrar": "Sin ventanas." },
+        agregar: { "Promociones con descuento": "Nueva promoción" },
+        vacio: { "Promociones con descuento": "Sin promociones. Crea una para poner precios rebajados en la vitrina por unos días." },
       },
       // Las dos decoraciones siempre están en la lista (no se borran).
+      // Las antiguas «ventanas al entrar» ya no se usan: se quitan de la lista.
       asegurar: (filas) => {
-        const out = filas.slice();
+        const out = filas.filter((r) => tipoAviso(r) !== "ventana");
         if (!out.some((r) => r.tipo === "navidad")) out.unshift({ tipo: "navidad", activo: navidadPorFecha(new Date()) ? "si" : "no" });
         if (!out.some((r) => r.tipo === "anonuevo")) out.splice(out.findIndex((r) => r.tipo === "navidad") + 1, 0, { tipo: "anonuevo", activo: "no" });
         return out;
       },
       fijo: (r) => tipoAviso(r) === "navidad" || tipoAviso(r) === "anonuevo",
-      nuevaFila: (g) => g === "Promociones con descuento"
-        ? { tipo: "promo", activo: "si", color: "rojo", porcentaje: "10", titulo: "Promoción especial" }
-        : { tipo: "ventana", activo: "si", color: "dorado", redes: "no" },
+      nuevaFila: () => ({ tipo: "promo", activo: "si", color: "rojo", porcentaje: "10", titulo: "Promoción especial" }),
       ico: (r) => {
         const t = tipoAviso(r);
         if (t === "navidad") return { emoji: "🎄", color: "#7A1426" };
@@ -2642,7 +2901,7 @@
         cuerpo = '<div class="tl-vacio">' + (existe
           ? "No hay nada en esta sección todavía. Agrega el primero con el botón de arriba."
           : "Esta sección todavía se lee desde la planilla de Google. Cópiala aquí una vez y desde ese momento la página usará lo que edites en este panel.") +
-          (!existe ? '<br><button type="button" class="tl-btn tl-btn--oro" data-acc="importar" style="margin-top:12px">Copiar desde la planilla de Google</button>' : "") + "</div>";
+          (!existe && !hoja.sinPlanilla ? '<br><button type="button" class="tl-btn tl-btn--oro" data-acc="importar" style="margin-top:12px">Copiar desde la planilla de Google</button>' : "") + "</div>";
       } else if (hoja.grupo) {
         const lista = hoja.grupo.lista(filas);
         filas.forEach((r) => { const g = grupoDe(r); if (g && lista.indexOf(g) === -1) lista.push(g); });
@@ -2661,9 +2920,9 @@
         '<div class="tl-head"><div><h1>' + esc(hoja.pestana) + "</h1><p>" + esc(hoja.ayuda) + "</p></div>" +
         ((filas.length || existe) && !(hoja.grupo && hoja.grupo.agregar) ? '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + esc(hoja.nuevo) + "</button>" : "") + "</div>" +
         htmlSeccion() +
-        (!existe && filas.length ? '<div class="tl-aviso" style="margin-bottom:12px">Las ventanas todavía se leen desde la planilla de Google. <button type="button" class="tl-enlace" data-acc="importar">Copiarlas aquí</button> para manejarlas desde el panel.</div>' : "") +
+        
         cuerpo +
-        (existe ? '<p class="tl-ayuda-hoja" style="margin-top:22px">Los cambios se ven en guscake.cl al recargar la página. <button type="button" class="tl-enlace" data-acc="importar">Volver a copiar desde la planilla</button></p>' : "");
+        (existe || hoja.sinPlanilla ? '<p class="tl-ayuda-hoja" style="margin-top:22px">Los cambios se ven en guscake.cl al recargar la página.' + (hoja.sinPlanilla ? "" : ' <button type="button" class="tl-enlace" data-acc="importar">Volver a copiar desde la planilla</button>') + "</p>" : "");
     }
     pintar();
 
@@ -2871,6 +3130,551 @@
         m.cerrar();
       } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
     });
+  }
+
+  /* ------------------------------------------------------------------
+     PRODUCTOS VENDIDOS: lo que se vendió en cada pedido (para el reporte
+     del mes y el ranking). Los pedidos antiguos, escritos a mano, se leen
+     desde su texto («2x Torta (20 p), 1x Muffin»).
+     ------------------------------------------------------------------ */
+  const normNombre = (s) => sinTilde(s).replace(/[^a-z0-9]+/g, " ").trim();
+  function itemsDe(p) {
+    if (Array.isArray(p.items) && p.items.length) {
+      return p.items.map((it) => ({ pid: it.pid, slug: it.slug || "", nombre: String(it.nombre || "").trim(), opcion: String(it.opcion || ""), cantidad: Math.max(1, Math.round(num(it.cantidad)) || 1), precio: Math.round(num(it.precio)) || 0 }))
+        .filter((it) => it.nombre);
+    }
+    const txt = String(p.producto || "").trim();
+    if (!txt) return [];
+    const out = txt.split(/\s*,\s*(?=\d+\s*[x×]\s*)/i).map((t) => {
+      const m = t.match(/^(\d+)\s*[x×]\s*(.+?)(?:\s*\(([^()]*)\))?$/i);
+      return m ? { nombre: m[2].trim(), opcion: m[3] || "", cantidad: +m[1] || 1, precio: 0 } : { nombre: t, opcion: "", cantidad: 1, precio: 0 };
+    });
+    // Sin precios por producto: el total del pedido se reparte por unidad.
+    const unidades = out.reduce((s, it) => s + it.cantidad, 0);
+    out.forEach((it) => { it.precio = unidades ? Math.round((p.total || 0) / unidades) : 0; });
+    return out;
+  }
+  function rankingDe(pedidos, productos) {
+    const porId = new Map(productos.map((x) => [String(x.id), x]));
+    const porSlug = new Map(productos.map((x) => [x.slug, x]));
+    const porNombre = new Map(productos.map((x) => [normNombre(x.nombre), x]));
+    const filas = new Map();
+    pedidos.forEach((p) => {
+      if (p.estado === "cancelado") return;
+      itemsDe(p).forEach((it) => {
+        const prod = (it.pid != null && porId.get(String(it.pid))) || (it.slug && porSlug.get(it.slug)) || porNombre.get(normNombre(it.nombre)) || null;
+        const key = prod ? "p" + prod.id : "n" + normNombre(it.nombre);
+        let f = filas.get(key);
+        if (!f) { f = { key, nombre: prod ? prod.nombre : it.nombre, categoria: prod ? prod.categoria : "", pid: prod ? prod.id : null, unidades: 0, ingresos: 0, pedidos: new Set(), opciones: {} }; filas.set(key, f); }
+        f.unidades += it.cantidad;
+        f.ingresos += it.precio * it.cantidad;
+        f.pedidos.add(p.id);
+        if (it.opcion && !/^precio único$/i.test(it.opcion)) f.opciones[it.opcion] = (f.opciones[it.opcion] || 0) + it.cantidad;
+      });
+    });
+    return Array.from(filas.values()).map((f) => Object.assign(f, { nPedidos: f.pedidos.size }));
+  }
+  // Descarga una tabla como archivo para Excel (separado por punto y coma, con tildes).
+  function descargarCSV(nombre, filas) {
+    const txt = "\uFEFF" + filas.map((r) => r.map((c) => {
+      const v = c == null ? "" : String(c);
+      return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    }).join(";")).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([txt], { type: "text/csv;charset=utf-8" }));
+    a.download = nombre;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  // ▲ 12% más que noviembre (flecha + texto, nunca solo color).
+  function deltaHtml(actual, previo, mesPrevio, menosEsMejor) {
+    if (!previo) return actual ? '<small class="tl-delta">Sin datos de ' + esc(mesPrevio) + "</small>" : "";
+    const dif = Math.round(((actual - previo) / Math.abs(previo)) * 100);
+    if (!dif) return '<small class="tl-delta">Igual que ' + esc(mesPrevio) + "</small>";
+    const bueno = menosEsMejor ? dif < 0 : dif > 0;
+    return '<small class="tl-delta tl-delta--' + (bueno ? "bien" : "mal") + '">' + (dif > 0 ? "▲ " : "▼ ") + Math.abs(dif) + "% vs " + esc(mesPrevio) + "</small>";
+  }
+  const barrasHtml = (lista, max, etiqueta) => '<ul class="tl-gx-cats">' + lista.map((x) =>
+    '<li data-tip="' + esc(x.tip || x.nombre) + '"><div class="tl-gx-cat-txt"><span>' + esc(x.nombre) + "</span><strong>" + esc(x.valor + (x.extra && x.extra.length > 4 ? " · " + x.extra : "")) + "</strong>" + (x.extra && x.extra.length <= 4 ? "<em>" + esc(x.extra) + "</em>" : "") + "</div>" +
+    '<span class="tl-gx-barra"><i style="width:' + Math.max(2, max ? (x.n / max) * 100 : 0).toFixed(1) + '%"></i></span></li>').join("") + "</ul>" + (etiqueta || "");
+  const nombreCat = (c) => (CATEGORIAS_VITRINA[c] || c || "Sin categoría").replace(/\s*\p{Extended_Pictographic}+/gu, "").trim();
+
+  /* ------------------------------------------------------------------
+     REPORTES · Reporte del mes (en un clic: PDF o Excel)
+     ------------------------------------------------------------------ */
+  const ERM = { y: new Date().getFullYear(), m: new Date().getMonth() };
+  async function vistaReporte(main, vigente) {
+    const prev = new Date(ERM.y, ERM.m - 1, 1);
+    const desde = primerDia(prev.getFullYear(), prev.getMonth()), hasta = ultimoDia(ERM.y, ERM.m);
+    const [pedidosT, gastosT, catalogo] = await Promise.all([
+      api.listar("pedidos", { filtros: [["fecha_entrega", "gte", desde], ["fecha_entrega", "lte", hasta]], orden: ["fecha_entrega", "hora_entrega"] }),
+      api.listar("gastos", { filtros: [["fecha", "gte", desde], ["fecha", "lte", hasta]], orden: ["fecha"] }),
+      cargarCatalogo().catch(() => ({ productos: [] })),
+    ]);
+    if (!vigente()) return;
+    const ini = primerDia(ERM.y, ERM.m);
+    const esteMes = (f) => f >= ini && f <= hasta;
+    const resumen = (peds, gs) => {
+      const act = peds.filter((p) => p.estado !== "cancelado");
+      const ventas = act.reduce((s, p) => s + (p.total || 0), 0);
+      const gastos = gs.reduce((s, g) => s + (g.monto || 0), 0);
+      return {
+        act, ventas, gastos, resultado: ventas - gastos, n: act.length,
+        ticket: act.length ? Math.round(ventas / act.length) : 0,
+        unidades: act.reduce((s, p) => s + itemsDe(p).reduce((u, it) => u + it.cantidad, 0), 0),
+        cobrado: act.reduce((s, p) => s + (pagado(p) ? p.total || 0 : p.abono || 0), 0),
+        porCobrar: act.reduce((s, p) => s + saldo(p), 0),
+        cancelados: peds.length - act.length,
+        descuentos: act.reduce((s, p) => s + (p.descuento || 0), 0),
+        conCupon: act.filter((p) => p.cupon).length,
+      };
+    };
+    const pedidos = pedidosT.filter((p) => esteMes(p.fecha_entrega));
+    const gastos = gastosT.filter((g) => esteMes(g.fecha));
+    const R = resumen(pedidos, gastos);
+    const P = resumen(pedidosT.filter((p) => !esteMes(p.fecha_entrega)), gastosT.filter((g) => !esteMes(g.fecha)));
+    const mesTxt = mesNombre(ERM.y, ERM.m);
+    const mesPrevio = mesNombre(prev.getFullYear(), prev.getMonth()).split(" ")[0];
+    const ranking = rankingDe(pedidos, catalogo.productos).sort((a, b) => b.unidades - a.unidades || b.ingresos - a.ingresos);
+    // Ventas por semana del mes.
+    const finMes = new Date(ERM.y, ERM.m + 1, 0).getDate();
+    const semanas = [[1, 7], [8, 14], [15, 21], [22, 28]].concat(finMes > 28 ? [[29, finMes]] : []).map(([a, b]) => {
+      const total = R.act.filter((p) => { const d = desdeIso(p.fecha_entrega).getDate(); return d >= a && d <= b; }).reduce((s, p) => s + (p.total || 0), 0);
+      return { a, b, total };
+    });
+    const maxSem = Math.max(1, ...semanas.map((x) => x.total));
+    const mejorSem = semanas.reduce((m, x, k) => (x.total > semanas[m].total ? k : m), 0);
+    const porCat = {};
+    gastos.forEach((g) => { porCat[g.categoria] = (porCat[g.categoria] || 0) + (g.monto || 0); });
+    const catsG = Object.keys(porCat).sort((a, b) => porCat[b] - porCat[a]);
+    const web = R.act.filter((p) => p.origen === "web");
+    const despacho = R.act.filter((p) => p.entrega === "delivery");
+    const pagados = R.act.filter(pagado).length, abonados = R.act.filter((p) => !pagado(p) && p.abono > 0).length;
+    const tile = (tit, val, delta, cls, sCls) => '<div class="tl-metrica' + (cls ? " " + cls : "") + '"><span>' + esc(tit) + '</span><strong data-contar' + (sCls ? ' class="' + sCls + '"' : "") + '>' + val + "</strong>" + (delta || "") + "</div>";
+
+    main.innerHTML =
+      '<div class="tl-head"><div><h1>Reporte del mes</h1><p>Todo el mes en una página: ventas, gastos, productos y pedidos.</p></div>' +
+      '<div class="tl-head-acc tl-no-print"><button type="button" class="tl-btn tl-btn--sec" data-acc="csv">⬇ Excel</button>' +
+      '<button type="button" class="tl-btn tl-btn--oro" data-acc="pdf">⬇ Descargar PDF</button></div></div>' +
+      '<div class="tl-rep-print-cab"><img src="../img/logo-icon.png" alt=""><div><strong>GusCake · Reporte de ' + esc(mesTxt) + "</strong><small>Generado el " + esc(new Date().toLocaleDateString("es-CL", { day: "numeric", month: "long", year: "numeric" })) + "</small></div></div>" +
+      '<section class="tl-card tl-rep-mes">' +
+      '<button type="button" class="tl-icono-btn tl-no-print" data-acc="ant" aria-label="Mes anterior">' + IC.izq + "</button>" +
+      '<div class="tl-rep-mes-tit"><span>' + esc(mesTxt) + '</span><strong class="tl-num">' + plata(R.ventas) + "</strong><small>en ventas · " + R.n + (R.n === 1 ? " pedido" : " pedidos") + "</small></div>" +
+      '<button type="button" class="tl-icono-btn tl-no-print" data-acc="sig" aria-label="Mes siguiente">' + IC.der + "</button></section>" +
+      '<div class="tl-metricas tl-metricas--4">' +
+      tile("Ventas", plata(R.ventas), deltaHtml(R.ventas, P.ventas, mesPrevio), "tl-metrica--oscura") +
+      tile("Gastos", plata(R.gastos), deltaHtml(R.gastos, P.gastos, mesPrevio, true)) +
+      tile("Resultado", plata(R.resultado), deltaHtml(R.resultado, P.resultado, mesPrevio), "", R.resultado >= 0 ? "tl-pos" : "tl-neg") +
+      tile("Pedidos", String(R.n), deltaHtml(R.n, P.n, mesPrevio)) +
+      tile("Ticket promedio", plata(R.ticket), deltaHtml(R.ticket, P.ticket, mesPrevio)) +
+      tile("Productos vendidos", String(R.unidades), deltaHtml(R.unidades, P.unidades, mesPrevio)) +
+      tile("Cobrado", plata(R.cobrado)) +
+      tile("Por cobrar", plata(R.porCobrar), "", "", R.porCobrar ? "tl-neg" : "") +
+      "</div>" +
+      '<div class="tl-dos tl-rep-dos">' +
+      '<section class="tl-card"><h2>Ventas por semana</h2>' +
+      (R.ventas ? '<div class="tl-gx-cols tl-rep-cols" role="group" aria-label="Ventas por semana">' + semanas.map((x, k) => {
+        const et = "Días " + x.a + " al " + x.b + ": " + plata(x.total);
+        return '<div class="tl-gx-col' + (k === mejorSem && x.total ? " is-sel" : "") + '" tabindex="0" aria-label="' + esc(et) + '" data-tip="' + esc(et) + '">' +
+          '<span class="tl-gx-col-valor">' + (x.total ? esc(plataCorta(x.total)) : "") + "</span>" +
+          '<span class="tl-gx-col-pista"><i style="height:' + (x.total ? Math.max(4, (x.total / maxSem) * 100) : 0).toFixed(1) + '%"></i></span>' +
+          '<span class="tl-gx-col-mes">' + x.a + "–" + x.b + "</span></div>";
+      }).join("") + '</div><table class="tl-sr"><caption>Ventas por semana</caption>' + semanas.map((x) => "<tr><td>Días " + x.a + " al " + x.b + "</td><td>" + plata(x.total) + "</td></tr>").join("") + "</table>"
+        : '<div class="tl-vacio">Sin ventas este mes.</div>') + "</section>" +
+      '<section class="tl-card"><h2>Lo más vendido</h2>' +
+      (ranking.length ? barrasHtml(ranking.slice(0, 6).map((f) => ({ nombre: f.nombre, valor: f.unidades + " u.", extra: f.ingresos ? plataCorta(f.ingresos) : "", n: f.unidades, tip: f.nombre + ": " + f.unidades + " unidades · " + plata(f.ingresos) })), ranking[0].unidades,
+        '<a class="tl-enlace tl-no-print" href="#/reportes/ranking" style="display:inline-block;margin-top:12px">Ver el ranking completo →</a>')
+        : '<div class="tl-vacio">Aún no hay productos vendidos este mes.</div>') + "</section></div>" +
+      '<div class="tl-dos tl-rep-dos">' +
+      '<section class="tl-card"><h2>Gastos por categoría</h2>' +
+      (catsG.length ? barrasHtml(catsG.map((c) => ({ nombre: c, valor: plata(porCat[c]), extra: Math.round((porCat[c] / R.gastos) * 100) + "%", n: porCat[c] })), porCat[catsG[0]]) : '<div class="tl-vacio">Sin gastos este mes.</div>') +
+      "</section>" +
+      '<section class="tl-card"><h2>Cómo fueron los pedidos</h2><dl class="tl-desglose">' +
+      "<div><dt>Desde la página web</dt><dd>" + web.length + " · " + plata(web.reduce((s, p) => s + (p.total || 0), 0)) + "</dd></div>" +
+      "<div><dt>Anotados en el panel</dt><dd>" + (R.n - web.length) + " · " + plata(R.ventas - web.reduce((s, p) => s + (p.total || 0), 0)) + "</dd></div>" +
+      "<div><dt>Despacho / retiro</dt><dd>" + despacho.length + " / " + (R.n - despacho.length) + "</dd></div>" +
+      "<div><dt>Pagados / con abono / pendientes</dt><dd>" + pagados + " / " + abonados + " / " + (R.n - pagados - abonados) + "</dd></div>" +
+      "<div><dt>Con cupón de descuento</dt><dd>" + R.conCupon + (R.descuentos ? " · −" + plata(R.descuentos) : "") + "</dd></div>" +
+      "<div><dt>Cancelados</dt><dd>" + R.cancelados + "</dd></div></dl></section></div>" +
+      '<section class="tl-card tl-bloque-sep tl-rep-pedidos"><h2>Pedidos del mes <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + pedidos.length + ")</span></h2>" +
+      (pedidos.length ? '<div class="tl-tabla-scroll"><table class="tl-tabla"><thead><tr><th>Fecha</th><th>Cliente</th><th>Productos</th><th class="tl-der">Total</th><th>Pago</th><th>Estado</th></tr></thead><tbody>' +
+        pedidos.map((p) => "<tr" + (p.estado === "cancelado" ? ' class="is-cancelado"' : "") + "><td>" + esc(fechaCorta(p.fecha_entrega)) + "</td><td>" + esc(p.cliente) + (p.origen === "web" ? ' <span class="tl-web">web</span>' : "") + "</td><td>" + esc(p.producto) +
+          '</td><td class="tl-der tl-num">' + plata(p.total) + "</td><td>" + (pagado(p) ? "Pagado" : p.abono ? "Abono " + plata(p.abono) : "Pendiente") + "</td><td>" + esc(ESTADOS[p.estado] || p.estado) + "</td></tr>").join("") +
+        "</tbody></table></div>" : '<div class="tl-vacio">No hay pedidos con entrega este mes.</div>') + "</section>";
+    activarTooltips(main);
+    main.onclick = (e) => {
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      const a = b.dataset.acc;
+      if (a === "ant" || a === "sig") { const d = new Date(ERM.y, ERM.m + (a === "sig" ? 1 : -1), 1); ERM.y = d.getFullYear(); ERM.m = d.getMonth(); return navegar(); }
+      if (a === "pdf") { document.title = "Reporte GusCake " + mesTxt; window.print(); return; }
+      if (a === "csv") {
+        const f = [["Reporte GusCake", mesTxt], [],
+          ["Ventas", R.ventas], ["Gastos", R.gastos], ["Resultado", R.resultado], ["Pedidos", R.n], ["Ticket promedio", R.ticket],
+          ["Productos vendidos", R.unidades], ["Cobrado", R.cobrado], ["Por cobrar", R.porCobrar], ["Descuentos con cupón", R.descuentos], [],
+          ["PEDIDOS"], ["Fecha", "Cliente", "Productos", "Unidades", "Total", "Abono", "Pago", "Estado", "Origen", "Cupón"]]
+          .concat(pedidos.map((p) => [p.fecha_entrega, p.cliente, p.producto, itemsDe(p).reduce((s, it) => s + it.cantidad, 0), p.total || 0, p.abono || 0, pagado(p) ? "Pagado" : "Pendiente", ESTADOS[p.estado] || p.estado, p.origen === "web" ? "Web" : "Panel", p.cupon || ""]))
+          .concat([[], ["GASTOS"], ["Fecha", "Categoría", "Descripción", "Monto"]], gastos.map((g) => [g.fecha, g.categoria, g.descripcion || "", g.monto || 0]))
+          .concat([[], ["PRODUCTOS VENDIDOS"], ["Producto", "Categoría", "Unidades", "Ingresos", "Pedidos"]], ranking.map((r) => [r.nombre, nombreCat(r.categoria), r.unidades, r.ingresos, r.nPedidos]));
+        descargarCSV("guscake-reporte-" + ERM.y + "-" + String(ERM.m + 1).padStart(2, "0") + ".csv", f);
+        toast("Reporte descargado");
+      }
+    };
+  }
+
+  /* ------------------------------------------------------------------
+     REPORTES · Ranking de productos
+     ------------------------------------------------------------------ */
+  const ERK = { periodo: "mes", medida: "unidades", cat: "todas" };
+  const PERIODOS = { mes: "Este mes", anterior: "Mes pasado", tres: "Últimos 3 meses", anio: "Este año", todo: "Desde siempre" };
+  async function vistaRanking(main, vigente) {
+    const h = new Date();
+    const rango = {
+      mes: [primerDia(h.getFullYear(), h.getMonth()), ultimoDia(h.getFullYear(), h.getMonth())],
+      anterior: [primerDia(h.getFullYear(), h.getMonth() - 1), ultimoDia(h.getFullYear(), h.getMonth() - 1)],
+      tres: [primerDia(h.getFullYear(), h.getMonth() - 2), ultimoDia(h.getFullYear(), h.getMonth())],
+      anio: [h.getFullYear() + "-01-01", h.getFullYear() + "-12-31"],
+      todo: ["2000-01-01", "2100-12-31"],
+    }[ERK.periodo];
+    const [pedidos, catalogo] = await Promise.all([
+      api.listar("pedidos", { filtros: [["fecha_entrega", "gte", rango[0]], ["fecha_entrega", "lte", rango[1]]] }),
+      cargarCatalogo().catch(() => ({ productos: [] })),
+    ]);
+    if (!vigente()) return;
+    const todos = rankingDe(pedidos, catalogo.productos);
+    const catsPresentes = Array.from(new Set(todos.map((f) => f.categoria || "")));
+    if (ERK.cat !== "todas" && catsPresentes.indexOf(ERK.cat) === -1) ERK.cat = "todas";
+    const medida = (f) => (ERK.medida === "ingresos" ? f.ingresos : f.unidades);
+    const lista = todos.filter((f) => ERK.cat === "todas" || (f.categoria || "") === ERK.cat).sort((a, b) => medida(b) - medida(a) || b.unidades - a.unidades);
+    const totalMedida = lista.reduce((s, f) => s + medida(f), 0);
+    const totalU = lista.reduce((s, f) => s + f.unidades, 0), totalI = lista.reduce((s, f) => s + f.ingresos, 0);
+    const fmt = (f) => (ERK.medida === "ingresos" ? plata(f.ingresos) : f.unidades + (f.unidades === 1 ? " unidad" : " unidades"));
+    const pct = (f) => (totalMedida ? Math.round((medida(f) / totalMedida) * 100) : 0);
+    const sub = (f) => [nombreCat(f.categoria), f.nPedidos + (f.nPedidos === 1 ? " pedido" : " pedidos"),
+      Object.keys(f.opciones).sort((a, b) => f.opciones[b] - f.opciones[a]).slice(0, 3).map((o) => o + " ×" + f.opciones[o]).join(", ")].filter(Boolean).join(" · ");
+    const vendidos = new Set(todos.map((f) => f.pid).filter((x) => x != null).map(String));
+    const sinVentas = catalogo.productos.filter((p) => p.visible && !vendidos.has(String(p.id)) && (ERK.cat === "todas" || p.categoria === ERK.cat));
+    const porCat = {};
+    todos.forEach((f) => { const c = f.categoria || ""; porCat[c] = (porCat[c] || 0) + medida(f); });
+    const cats = Object.keys(porCat).sort((a, b) => porCat[b] - porCat[a]);
+    const medallas = ["🥇", "🥈", "🥉"];
+    const max = lista.length ? medida(lista[0]) : 0;
+
+    main.innerHTML =
+      '<div class="tl-head"><div><h1>Ranking de productos</h1><p>Lo que más se vende, según los pedidos (sin contar los cancelados).</p></div>' +
+      (lista.length ? '<button type="button" class="tl-btn tl-btn--sec" data-acc="csv">⬇ Excel</button>' : "") + "</div>" +
+      '<div class="tl-chips" role="group" aria-label="Período">' + Object.keys(PERIODOS).map((k) =>
+        '<button type="button" class="tl-chip' + (ERK.periodo === k ? " is-activo" : "") + '" data-periodo="' + k + '" aria-pressed="' + (ERK.periodo === k) + '">' + PERIODOS[k] + "</button>").join("") + "</div>" +
+      '<div class="tl-rk-barra"><div class="tl-segmento" role="group" aria-label="Ordenar por">' +
+      '<button type="button" data-medida="unidades" aria-pressed="' + (ERK.medida === "unidades") + '">Unidades</button>' +
+      '<button type="button" data-medida="ingresos" aria-pressed="' + (ERK.medida === "ingresos") + '">Ingresos</button></div>' +
+      (catsPresentes.length > 1 ? '<select class="tl-input tl-rk-cat" aria-label="Categoría"><option value="todas">Todas las categorías</option>' +
+        catsPresentes.map((c) => '<option value="' + esc(c) + '"' + (ERK.cat === c ? " selected" : "") + ">" + esc(nombreCat(c)) + "</option>").join("") + "</select>" : "") + "</div>" +
+      '<div class="tl-metricas tl-metricas--4">' +
+      '<div class="tl-metrica tl-metrica--oscura"><span>Productos vendidos</span><strong data-contar>' + totalU + "</strong></div>" +
+      '<div class="tl-metrica"><span>Ingresos por productos</span><strong data-contar>' + plata(totalI) + "</strong></div>" +
+      '<div class="tl-metrica"><span>Productos distintos</span><strong data-contar>' + lista.length + "</strong></div>" +
+      '<div class="tl-metrica"><span>Pedidos</span><strong data-contar>' + pedidos.filter((p) => p.estado !== "cancelado").length + "</strong></div></div>" +
+      (!lista.length ? '<div class="tl-vacio">No hay productos vendidos en este período. Cuando anotes pedidos eligiendo productos de la vitrina, aparecerán aquí.</div>'
+        : '<div class="tl-podio">' + lista.slice(0, 3).map((f, k) =>
+            '<div class="tl-podio-item tl-podio-item--' + (k + 1) + '"><span class="tl-podio-medalla" aria-hidden="true">' + medallas[k] + "</span>" +
+            '<span class="tl-podio-pos">' + (k + 1) + "º lugar</span><strong>" + esc(f.nombre) + "</strong>" +
+            '<span class="tl-podio-valor tl-num">' + esc(fmt(f)) + "</span><small>" + pct(f) + "% del total · " + esc(nombreCat(f.categoria)) + "</small></div>").join("") + "</div>" +
+          '<section class="tl-card"><h2>Ranking completo</h2><ol class="tl-rk">' + lista.map((f, k) =>
+            '<li class="tl-rk-fila" data-tip="' + esc(f.nombre + ": " + f.unidades + " unidades · " + plata(f.ingresos) + " · " + f.nPedidos + " pedidos") + '">' +
+            '<span class="tl-rk-pos' + (k < 3 ? " is-top" : "") + '">' + (k + 1) + "</span>" +
+            '<span class="tl-rk-cuerpo"><span class="tl-rk-tit"><strong>' + esc(f.nombre) + '</strong><b class="tl-num">' + esc(fmt(f)) + "</b></span>" +
+            '<span class="tl-gx-barra"><i style="width:' + Math.max(2, max ? (medida(f) / max) * 100 : 0).toFixed(1) + '%"></i></span>' +
+            '<small>' + esc(sub(f)) + " · " + pct(f) + "%</small></span></li>").join("") + "</ol></section>" +
+          '<div class="tl-dos tl-rep-dos">' +
+          '<section class="tl-card"><h2>Por categoría</h2>' + barrasHtml(cats.map((c) => ({ nombre: nombreCat(c), valor: ERK.medida === "ingresos" ? plata(porCat[c]) : porCat[c] + " u.", n: porCat[c] })), porCat[cats[0]]) + "</section>" +
+          '<section class="tl-card"><h2>Sin ventas en este período</h2>' +
+          (sinVentas.length ? '<p class="tl-ayuda-hoja" style="margin:-4px 0 10px">Productos visibles en la vitrina que nadie pidió. Quizás convenga destacarlos o sacarlos.</p><div class="tl-rk-sin">' +
+            sinVentas.slice(0, 40).map((p) => "<span>" + esc(p.nombre) + "</span>").join("") + (sinVentas.length > 40 ? "<span>y " + (sinVentas.length - 40) + " más</span>" : "") + "</div>"
+            : '<div class="tl-vacio">¡Todos los productos de la vitrina tuvieron ventas!</div>') + "</section></div>");
+    activarTooltips(main);
+    main.onclick = (e) => {
+      const per = e.target.closest("[data-periodo]");
+      if (per) { ERK.periodo = per.dataset.periodo; return navegar(); }
+      const med = e.target.closest("[data-medida]");
+      if (med) { ERK.medida = med.dataset.medida; return navegar(); }
+      if (e.target.closest("[data-acc=csv]")) {
+        descargarCSV("guscake-ranking-" + ERK.periodo + ".csv", [["Ranking de productos GusCake", PERIODOS[ERK.periodo]], [], ["Puesto", "Producto", "Categoría", "Unidades", "Ingresos", "Pedidos", "% del total"]]
+          .concat(lista.map((f, k) => [k + 1, f.nombre, nombreCat(f.categoria), f.unidades, f.ingresos, f.nPedidos, pct(f)])));
+        toast("Ranking descargado");
+      }
+    };
+    main.onchange = (e) => { if (e.target.classList.contains("tl-rk-cat")) { ERK.cat = e.target.value; navegar(); } };
+  }
+
+  /* ------------------------------------------------------------------
+     PÁGINA WEB · Cupones de descuento
+     ------------------------------------------------------------------ */
+  function estadoCupon(c, usos) {
+    const h = hoyIso();
+    if (!c.activo) return ["Apagado", "off"];
+    if (c.hasta && c.hasta < h) return ["Vencido", "off"];
+    if (c.usos_max && usos >= c.usos_max) return ["Agotado", "off"];
+    if (c.desde && c.desde > h) return ["Programado", "prog"];
+    return ["Activo", "ok"];
+  }
+  async function vistaCupones(main, vigente) {
+    const [cupones, usados] = await Promise.all([
+      api.listar("cupones", { orden: ["-creado"] }).catch(() => null),
+      api.listar("pedidos", { filtros: [["cupon", "neq", ""]] }).catch(() => []),
+    ]);
+    if (!vigente()) return;
+    if (cupones === null) {
+      main.innerHTML = '<div class="tl-head"><div><h1>Cupones de descuento</h1></div></div><div class="tl-aviso-error">Falta ejecutar el <strong>supabase.sql</strong> actualizado (paso 2 de la guía) para crear la tabla de cupones.</div>';
+      return;
+    }
+    const usos = {};
+    usados.filter((p) => p.cupon && p.estado !== "cancelado").forEach((p) => {
+      const u = usos[p.cupon] || (usos[p.cupon] = { n: 0, desc: 0 });
+      u.n++; u.desc += p.descuento || 0;
+    });
+    const activos = cupones.filter((c) => estadoCupon(c, (usos[c.codigo] || {}).n || 0)[1] === "ok").length;
+    const totalUsos = Object.keys(usos).reduce((s, k) => s + usos[k].n, 0);
+    const totalDesc = Object.keys(usos).reduce((s, k) => s + usos[k].desc, 0);
+    const vigencia = (c) => (c.desde || c.hasta) ? ((c.desde ? "desde " + fechaCorta(c.desde) : "") + (c.hasta ? " hasta " + fechaCorta(c.hasta) : "")).trim() : "Sin fecha de término";
+    main.innerHTML =
+      '<div class="tl-head"><div><h1>Cupones de descuento</h1><p>Códigos que el cliente escribe en la boleta de guscake.cl para obtener un descuento. También puedes aplicarlos al anotar un pedido.</p></div>' +
+      '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo cupón</button></div>" +
+      '<div class="tl-metricas">' +
+      '<div class="tl-metrica tl-metrica--oscura"><span>Cupones activos</span><strong data-contar>' + activos + "</strong></div>" +
+      '<div class="tl-metrica"><span>Veces usados</span><strong data-contar>' + totalUsos + "</strong></div>" +
+      '<div class="tl-metrica"><span>Descuento entregado</span><strong data-contar>' + plata(totalDesc) + "</strong></div>" +
+      '<div class="tl-metrica"><span>Total de cupones</span><strong data-contar>' + cupones.length + "</strong></div></div>" +
+      (cupones.length ? '<ul class="tl-lista">' + cupones.map((c) => {
+        const u = usos[c.codigo] || { n: 0, desc: 0 };
+        const est = estadoCupon(c, u.n);
+        return '<li class="tl-item tl-cupon' + (est[1] === "off" ? " is-off" : "") + '" data-id="' + c.id + '">' +
+          '<span class="tl-cupon-ticket" aria-hidden="true"><b>' + (c.tipo === "monto" ? esc(plataCorta(c.valor)) : c.valor + "%") + "</b><small>dcto.</small></span>" +
+          '<button type="button" class="tl-cupon-abrir" data-acc="editar" aria-label="Editar cupón ' + esc(c.codigo) + '">' +
+          '<span class="tl-item-titulo"><span class="tl-cupon-cod">' + esc(c.codigo) + '</span><span class="tl-estado-cupon tl-estado-cupon--' + est[1] + '">' + est[0] + "</span></span>" +
+          '<span class="tl-item-sub">' + esc([c.descripcion, vigencia(c), (c.minimo ? "compras desde " + plata(c.minimo) : ""), "usado " + u.n + (c.usos_max ? " de " + c.usos_max : "") + (u.n === 1 ? " vez" : " veces")].filter(Boolean).join(" · ")) + "</span></button>" +
+          '<button type="button" class="tl-icono-btn" data-acc="copiar" aria-label="Copiar el código ' + esc(c.codigo) + '" title="Copiar código">' + IC.copiar + "</button>" +
+          '<label class="tl-switch tl-prod-vis"><input type="checkbox" data-k="activo"' + (c.activo ? " checked" : "") + "><span>" + (c.activo ? "Encendido" : "Apagado") + "</span></label></li>";
+      }).join("") + "</ul>"
+        : '<div class="tl-vacio tl-vacio--grande"><span class="tl-vacio-ico" aria-hidden="true">🎟️</span><strong>Aún no hay cupones</strong>Crea uno, por ejemplo <b>VERANO10</b> con 10% de descuento, y compártelo en tus redes.</div>');
+    main.onclick = async (e) => {
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      const li = b.closest("[data-id]");
+      const c = li && cupones.find((x) => String(x.id) === li.dataset.id);
+      if (b.dataset.acc === "nuevo") return formCupon(null, 0, navegar);
+      if (b.dataset.acc === "editar" && c) return formCupon(c, (usos[c.codigo] || {}).n || 0, navegar);
+      if (b.dataset.acc === "copiar" && c) {
+        try { await navigator.clipboard.writeText(c.codigo); toast("Código «" + c.codigo + "» copiado"); }
+        catch (ex) { toast("No se pudo copiar. El código es " + c.codigo, true); }
+      }
+    };
+    main.onchange = async (e) => {
+      if (e.target.dataset.k !== "activo") return;
+      const li = e.target.closest("[data-id]");
+      const c = cupones.find((x) => String(x.id) === li.dataset.id);
+      const valor = e.target.checked;
+      e.target.disabled = true;
+      try { await api.actualizar("cupones", c.id, { activo: valor }); c.activo = valor; toast("Cupón «" + c.codigo + "» " + (valor ? "encendido" : "apagado")); navegar(); }
+      catch (ex) { e.target.checked = !valor; e.target.disabled = false; toast(errMsg(ex), true); }
+    };
+  }
+  function formCupon(c, usos, alGuardar) {
+    const v = c || { tipo: "porcentaje", valor: 10, minimo: 0, activo: true };
+    const m = abrirModal({
+      titulo: c ? "Cupón " + c.codigo : "Nuevo cupón",
+      html: '<form class="tl-form" novalidate>' +
+        '<div class="tl-campo"><span>Código *</span><div class="tl-dir-fila"><input name="codigo" class="tl-cupon-input" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ej.: VERANO10" value="' + esc(v.codigo || "") + '"' + (c ? " readonly" : "") + ">" +
+        (c ? "" : '<button type="button" class="tl-btn tl-btn--sec" data-acc="generar">Generar</button>') + "</div>" +
+        "<small>" + (c ? "El código no se puede cambiar" + (usos ? " (ya se usó " + usos + (usos === 1 ? " vez" : " veces") + ")" : "") + "." : "Letras, números, guion o guion bajo. Sin espacios.") + "</small></div>" +
+        '<label class="tl-campo"><span>Descripción (solo para el equipo)</span><input name="descripcion" maxlength="120" placeholder="Ej.: Sorteo de Instagram" value="' + esc(v.descripcion || "") + '"></label>' +
+        '<div class="tl-fila"><label class="tl-campo"><span>Tipo de descuento</span><select name="tipo"><option value="porcentaje"' + (v.tipo !== "monto" ? " selected" : "") + '>Porcentaje (%)</option><option value="monto"' + (v.tipo === "monto" ? " selected" : "") + ">Monto fijo ($)</option></select></label>" +
+        '<label class="tl-campo"><span data-valor-tit>' + (v.tipo === "monto" ? "Monto ($) *" : "Porcentaje (%) *") + '</span><input name="valor" type="number" inputmode="numeric" min="1" step="1" value="' + esc(v.valor || "") + '"></label></div>' +
+        '<div class="tl-fila"><label class="tl-campo"><span>Compra mínima ($)</span><input name="minimo" type="number" inputmode="numeric" min="0" step="1" placeholder="Sin mínimo" value="' + (v.minimo || "") + '"></label>' +
+        '<label class="tl-campo"><span>Usos máximos</span><input name="usos_max" type="number" inputmode="numeric" min="1" step="1" placeholder="Sin límite" value="' + (v.usos_max || "") + '"></label></div>' +
+        '<div class="tl-fila"><label class="tl-campo"><span>Válido desde</span><input name="desde" type="date" value="' + esc(v.desde || "") + '"></label>' +
+        '<label class="tl-campo"><span>Válido hasta</span><input name="hasta" type="date" value="' + esc(v.hasta || "") + '"></label></div>' +
+        '<div class="tl-cupon-prev" aria-live="polite"></div>' +
+        '<label class="tl-opcion"><input type="checkbox" name="activo"' + (v.activo ? " checked" : "") + "><span><strong>Encendido</strong><small>Apágalo para que deje de funcionar sin borrarlo.</small></span></label>" +
+        '<div class="tl-error" hidden></div>' +
+        '<div class="tl-modal-acciones">' + (c ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
+        '<button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div></form>',
+    });
+    const f = m.el.querySelector("form");
+    const prev = f.querySelector(".tl-cupon-prev");
+    const verPrev = () => {
+      const tipo = f.tipo.value, val = Math.round(num(f.valor.value)), min = Math.round(num(f.minimo.value));
+      f.querySelector("[data-valor-tit]").textContent = tipo === "monto" ? "Monto ($) *" : "Porcentaje (%) *";
+      const cod = f.codigo.value.trim().toUpperCase() || "CÓDIGO";
+      prev.innerHTML = val > 0 ? '<span class="tl-cupon-ticket"><b>' + (tipo === "monto" ? esc(plataCorta(val)) : val + "%") + '</b><small>dcto.</small></span><span>El cliente escribe <strong class="tl-cupon-cod">' + esc(cod) + "</strong> y recibe " +
+        (tipo === "monto" ? plata(val) : val + "%") + " de descuento" + (min ? " en compras desde " + plata(min) : "") + ".</span>" : "";
+    };
+    f.addEventListener("input", (e) => { if (e.target.name === "codigo") { const p = e.target.selectionStart; e.target.value = e.target.value.toUpperCase().replace(/\s+/g, ""); try { e.target.setSelectionRange(p, p); } catch (x) { /* */ } } verPrev(); });
+    f.tipo.addEventListener("change", verPrev);
+    verPrev();
+    const gen = f.querySelector("[data-acc=generar]");
+    if (gen) gen.addEventListener("click", () => {
+      const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let s = "GUS";
+      for (let k = 0; k < 5; k++) s += abc[Math.floor(Math.random() * abc.length)];
+      f.codigo.value = s; verPrev();
+    });
+    const borrar = f.querySelector("[data-acc=borrar]");
+    if (borrar) borrar.addEventListener("click", async () => {
+      if (!(await confirmar("Eliminar cupón", "Se eliminará el cupón «" + c.codigo + "». Los pedidos que ya lo usaron no cambian.", "Eliminar"))) return;
+      try { await api.borrar("cupones", c.id); toast("Cupón eliminado"); m.cerrar(); alGuardar(); }
+      catch (ex) { toast(errMsg(ex), true); }
+    });
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const d = leerForm(f);
+      const err = f.querySelector(".tl-error");
+      err.hidden = true;
+      const fila = {
+        descripcion: d.descripcion.trim(), tipo: d.tipo === "monto" ? "monto" : "porcentaje",
+        valor: Math.round(num(d.valor)), minimo: Math.max(0, Math.round(num(d.minimo))),
+        usos_max: d.usos_max ? Math.max(1, Math.round(num(d.usos_max))) : null,
+        desde: d.desde || null, hasta: d.hasta || null, activo: !!f.activo.checked,
+      };
+      const codigo = d.codigo.trim().toUpperCase();
+      const falla = (t) => { err.textContent = t; err.hidden = false; };
+      if (!c && !/^[A-Z0-9_-]{3,30}$/.test(codigo)) return falla("El código debe tener entre 3 y 30 letras o números, sin espacios.");
+      if (!(fila.valor > 0)) return falla("Escribe el valor del descuento.");
+      if (fila.tipo === "porcentaje" && fila.valor > 90) return falla("El porcentaje no puede ser mayor a 90%.");
+      if (fila.desde && fila.hasta && fila.hasta < fila.desde) return falla("La fecha «hasta» es anterior a «desde».");
+      try {
+        await conBoton(f.querySelector("[type=submit]"), () => (c ? api.actualizar("cupones", c.id, fila) : api.crear("cupones", Object.assign({ codigo }, fila))));
+        cacheCatalogo = null;
+        toast(c ? "Cupón guardado" : "Cupón «" + codigo + "» creado");
+        m.cerrar(); alGuardar();
+      } catch (ex) {
+        falla(ex && ex.code === "23505" ? "Ya existe un cupón con ese código." : /cupones/i.test((ex && ex.message) || "") ? "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía)." : errMsg(ex));
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     PÁGINA WEB · Días bloqueados (no se reciben pedidos)
+     ------------------------------------------------------------------ */
+  const EBQ = { y: new Date().getFullYear(), m: new Date().getMonth() };
+  // Feriados de fecha fija en Chile (para sugerirlos con un toque).
+  const FERIADOS = [["01-01", "Año Nuevo"], ["05-01", "Día del Trabajo"], ["05-21", "Glorias Navales"], ["08-15", "Asunción de la Virgen"],
+    ["09-18", "Fiestas Patrias"], ["09-19", "Glorias del Ejército"], ["11-01", "Día de Todos los Santos"], ["12-08", "Inmaculada Concepción"], ["12-25", "Navidad"]];
+  async function vistaBloqueos(main, vigente) {
+    let filas = await api.leerContenido("bloqueos").catch(() => null);
+    if (!vigente()) return;
+    filas = (filas || []).filter((b) => esIso(b.desde));
+    const hIso = hoyIso();
+    const finDe = (b) => (esIso(b.hasta) && b.hasta >= b.desde ? b.hasta : b.desde);
+    const ordenadas = () => filas.map((b, i) => [b, i]).sort((a, b) => a[0].desde.localeCompare(b[0].desde));
+    async function guardar(nuevas, msg) {
+      try { await api.guardarContenido("bloqueos", nuevas); }
+      catch (ex) { throw /check constraint|contenido_clave/i.test((ex && ex.message) || "") ? { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía)." } : ex; }
+      filas = nuevas; cacheCatalogo = null;
+      if (msg) toast(msg);
+      pintar();
+    }
+    const diasDe = (b) => Math.round((desdeIso(finDe(b)) - desdeIso(b.desde)) / 864e5) + 1;
+    const rangoTxt = (b) => finDe(b) === b.desde ? fechaLarga(b.desde) : fechaCorta(b.desde) + " al " + fechaCorta(finDe(b));
+    function pintar() {
+      const proximos = ordenadas().filter(([b]) => finDe(b) >= hIso);
+      const pasados = ordenadas().filter(([b]) => finDe(b) < hIso);
+      const y = new Date().getFullYear();
+      const sugeridos = [y, y + 1].flatMap((a) => FERIADOS.map(([md, n]) => [a + "-" + md, n]))
+        .filter(([f]) => f >= hIso && !filas.some((b) => f >= b.desde && f <= finDe(b))).slice(0, 4);
+      // Calendario del mes.
+      const primero = new Date(EBQ.y, EBQ.m, 1);
+      const offset = (primero.getDay() + 6) % 7, dias = new Date(EBQ.y, EBQ.m + 1, 0).getDate();
+      let celdas = ["L", "M", "M", "J", "V", "S", "D"].map((d) => '<div class="tl-cal-dow">' + d + "</div>").join("");
+      for (let k = 0; k < offset; k++) celdas += '<div class="tl-bq-dia is-fuera"></div>';
+      for (let d = 1; d <= dias; d++) {
+        const f = iso(new Date(EBQ.y, EBQ.m, d));
+        const b = filas.find((x) => !/^no$/i.test(x.activo || "") && f >= x.desde && f <= finDe(x));
+        const dom = new Date(EBQ.y, EBQ.m, d).getDay() === 0;
+        const tip = b ? "Bloqueado" + (b.motivo ? ": " + b.motivo : "") : dom ? "Domingo: siempre cerrado" : f < hIso ? "" : "Toca para bloquear";
+        celdas += '<button type="button" class="tl-bq-dia' + (b ? " is-bloq" : "") + (dom ? " is-dom" : "") + (f === hIso ? " is-hoy" : "") + (f < hIso ? " is-pasado" : "") + '" data-dia="' + f + '"' + (f < hIso || dom ? " disabled" : "") +
+          ' aria-label="' + esc(fechaLarga(f) + (tip ? ". " + tip : "")) + '"' + (tip ? ' data-tip="' + esc(tip) + '"' : "") + ">" + d + "</button>";
+      }
+      const item = ([b, i]) => '<li class="tl-item tl-bq-item' + (/^no$/i.test(b.activo || "") ? " is-oculto" : "") + '" data-i="' + i + '">' +
+        '<span class="tl-fecha-chip"><b>' + desdeIso(b.desde).getDate() + "</b><small>" + esc(desdeIso(b.desde).toLocaleDateString("es-CL", { month: "short" }).replace(".", "")) + "</small></span>" +
+        '<button type="button" class="tl-item-cuerpo tl-bq-abrir" data-acc="editar"><span class="tl-item-titulo">' + esc(b.motivo || "Día bloqueado") + '</span><span class="tl-item-sub">' + esc(rangoTxt(b)) + " · " + diasDe(b) + (diasDe(b) === 1 ? " día" : " días") + "</span></button>" +
+        '<label class="tl-switch tl-prod-vis"><input type="checkbox" data-k="activo"' + (/^no$/i.test(b.activo || "") ? "" : " checked") + "><span>" + (/^no$/i.test(b.activo || "") ? "Pausado" : "Bloqueado") + "</span></label></li>";
+      main.innerHTML =
+        '<div class="tl-head"><div><h1>Días bloqueados</h1><p>Los días bloqueados no se pueden elegir al encargar en guscake.cl (boleta, Arma tu torta y Banquetería). Los domingos ya están cerrados siempre.</p></div>' +
+        '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Bloquear días</button></div>" +
+        (sugeridos.length ? '<div class="tl-bq-sug"><span>Feriados próximos:</span>' + sugeridos.map(([f, n]) => '<button type="button" class="tl-chip" data-acc="feriado" data-f="' + f + '" data-n="' + esc(n) + '">' + IC.mas + esc(fechaCorta(f) + " · " + n) + "</button>").join("") + "</div>" : "") +
+        '<div class="tl-dos tl-bq-dos">' +
+        '<section class="tl-card tl-bq-cal"><div class="tl-cal-head"><button type="button" class="tl-icono-btn" data-acc="ant" aria-label="Mes anterior">' + IC.izq + "</button><h2>" + esc(mesNombre(EBQ.y, EBQ.m)) + '</h2><button type="button" class="tl-icono-btn" data-acc="sig" aria-label="Mes siguiente">' + IC.der + "</button></div>" +
+        '<div class="tl-bq-grilla">' + celdas + "</div>" +
+        '<p class="tl-bq-ley"><i class="is-bloq"></i>Bloqueado <i class="is-dom"></i>Domingo (cerrado)</p></section>' +
+        '<section class="tl-card"><h2>Próximos bloqueos <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + proximos.length + ")</span></h2>" +
+        (proximos.length ? '<ul class="tl-lista">' + proximos.map(item).join("") + "</ul>" : '<div class="tl-vacio">No hay días bloqueados. Toca un día del calendario para bloquearlo.</div>') +
+        (pasados.length ? '<details class="tl-bq-pasados"><summary>Bloqueos pasados (' + pasados.length + ')</summary><ul class="tl-lista">' + pasados.map(item).join("") + '</ul><button type="button" class="tl-enlace" data-acc="limpiar">Borrar los bloqueos pasados</button></details>' : "") +
+        "</section></div>";
+      activarTooltips(main);
+    }
+    pintar();
+    main.onclick = async (e) => {
+      const b = e.target.closest("[data-acc], [data-dia]");
+      if (!b) return;
+      try {
+        if (b.dataset.dia) {
+          const f = b.dataset.dia;
+          const i = filas.findIndex((x) => f >= x.desde && f <= finDe(x));
+          return formBloqueo(i === -1 ? { desde: f, activo: "si" } : filas[i], i === -1 ? null : i);
+        }
+        const a = b.dataset.acc;
+        if (a === "ant" || a === "sig") { const d = new Date(EBQ.y, EBQ.m + (a === "sig" ? 1 : -1), 1); EBQ.y = d.getFullYear(); EBQ.m = d.getMonth(); return pintar(); }
+        if (a === "nuevo") return formBloqueo({ desde: "", activo: "si" }, null);
+        if (a === "feriado") return guardar(filas.concat([{ desde: b.dataset.f, hasta: "", motivo: b.dataset.n, activo: "si" }]), fechaCorta(b.dataset.f) + " bloqueado (" + b.dataset.n + ")");
+        if (a === "editar") { const i = +b.closest("[data-i]").dataset.i; return formBloqueo(filas[i], i); }
+        if (a === "limpiar") {
+          if (!(await confirmar("Borrar bloqueos pasados", "Se borrarán los bloqueos que ya terminaron. No afecta a los próximos.", "Borrar"))) return;
+          return guardar(filas.filter((x) => finDe(x) >= hIso), "Bloqueos pasados borrados");
+        }
+      } catch (ex) { toast(errMsg(ex), true); }
+    };
+    main.onchange = async (e) => {
+      if (e.target.dataset.k !== "activo") return;
+      const i = +e.target.closest("[data-i]").dataset.i;
+      const nuevas = filas.slice();
+      nuevas[i] = Object.assign({}, filas[i], { activo: e.target.checked ? "si" : "no" });
+      try { await guardar(nuevas, e.target.checked ? "Día bloqueado otra vez" : "Bloqueo en pausa: ese día se puede encargar"); }
+      catch (ex) { toast(errMsg(ex), true); pintar(); }
+    };
+    function formBloqueo(b, i) {
+      const m = abrirModal({
+        titulo: i === null ? "Bloquear días" : "Editar bloqueo",
+        html: '<form class="tl-form" novalidate>' +
+          '<div class="tl-fila"><label class="tl-campo"><span>Desde *</span><input name="desde" type="date" min="' + hIso + '" value="' + esc(b.desde || "") + '"></label>' +
+          '<label class="tl-campo"><span>Hasta</span><input name="hasta" type="date" value="' + esc(b.hasta || "") + '"><small>Vacío = solo ese día.</small></label></div>' +
+          '<label class="tl-campo"><span>Motivo</span><input name="motivo" maxlength="60" placeholder="Ej.: Vacaciones, Feriado, Agenda llena" value="' + esc(b.motivo || "") + '"><small>El cliente lo ve: «Ese día no recibimos pedidos (Vacaciones)».</small></label>' +
+          '<div class="tl-error" hidden></div>' +
+          '<div class="tl-modal-acciones">' + (i !== null ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Desbloquear</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
+          '<button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div></form>',
+      });
+      const f = m.el.querySelector("form");
+      const borrar = f.querySelector("[data-acc=borrar]");
+      if (borrar) borrar.addEventListener("click", async () => {
+        try { const nuevas = filas.slice(); nuevas.splice(i, 1); await guardar(nuevas, "Días desbloqueados"); m.cerrar(); }
+        catch (ex) { toast(errMsg(ex), true); }
+      });
+      f.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const d = leerForm(f);
+        const err = f.querySelector(".tl-error");
+        const falla = (t) => { err.textContent = t; err.hidden = false; };
+        err.hidden = true;
+        if (!esIso(d.desde)) return falla("Elige desde qué día.");
+        if (d.hasta && d.hasta < d.desde) return falla("La fecha «hasta» es anterior a «desde».");
+        const fila = { desde: d.desde, hasta: d.hasta && d.hasta !== d.desde ? d.hasta : "", motivo: d.motivo.trim(), activo: b.activo || "si" };
+        const nuevas = filas.slice();
+        if (i === null) nuevas.push(fila); else nuevas[i] = fila;
+        try { await conBoton(f.querySelector("[type=submit]"), () => guardar(nuevas, i === null ? "Días bloqueados en guscake.cl" : "Bloqueo guardado")); m.cerrar(); }
+        catch (ex) { falla(errMsg(ex)); }
+      });
+    }
   }
 
   /* ------------------------------------------------------------------
@@ -3238,6 +4042,8 @@
   // Tooltip para los gráficos: cualquier elemento con data-tip lo muestra al
   // pasar el mouse, al tocarlo o al llegar con el teclado.
   function activarTooltips(raiz) {
+    if (raiz.__tips) return;   // una sola vez por contenedor
+    raiz.__tips = true;
     let tip = document.getElementById("tl-tip");
     if (!tip) {
       tip = document.createElement("div");

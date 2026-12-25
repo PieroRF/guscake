@@ -500,8 +500,14 @@
       <label><input type="radio" name="entrega" value="delivery"> Despacho</label>
     </div>
     <label class="cart-campo cart-campo-dir" hidden><span>Dirección de despacho *</span><input type="text" name="direccion" maxlength="200" autocomplete="street-address" placeholder="Calle, número, comuna"></label>
+    <div class="cart-cupon">
+      <label class="cart-campo" for="cartCupon"><span>Cupón de descuento</span></label>
+      <div class="cart-cupon-fila"><input type="text" id="cartCupon" name="cupon" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ej.: VERANO10"><button type="button" id="cartCuponBtn">Aplicar</button></div>
+      <p class="cart-cupon-msg" id="cartCuponMsg" role="status" hidden></p>
+    </div>
     <p class="cart-datos-error" id="cartDatosError" role="alert" hidden></p>
   </form>
+  <div class="cart-descuento" id="cartDescuento" hidden></div>
   <div class="cart-total">
     <span>Total</span>
     <span id="cartTotal">$0</span>

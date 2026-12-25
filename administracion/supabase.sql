@@ -151,6 +151,11 @@ alter table public.pedidos drop constraint if exists pedidos_pago_check;
 alter table public.pedidos add constraint pedidos_pago_check check (pago in ('pendiente', 'pagado'));
 alter table public.pedidos add column if not exists lat double precision;
 alter table public.pedidos add column if not exists lng double precision;
+-- Productos del pedido (elegidos de la vitrina o nuevos), cupón y descuento.
+-- items: [{"pid":3,"slug":"p3","nombre":"Torta Tres Leches","opcion":"20 p","precio":38000,"cantidad":2,"nota":"","nuevo":false}]
+alter table public.pedidos add column if not exists items jsonb not null default '[]'::jsonb;
+alter table public.pedidos add column if not exists cupon text not null default '';
+alter table public.pedidos add column if not exists descuento int not null default 0;
 
 -- Gastos operativos propios de una receta (vacío = el % general de Ajustes).
 alter table public.recetas add column if not exists gastos_pct numeric;
@@ -309,7 +314,15 @@ grant select on public.contenido to anon;
 -- en la página) y «vitrina» (el orden de las categorías de la vitrina).
 alter table public.contenido drop constraint if exists contenido_clave_check;
 alter table public.contenido add constraint contenido_clave_check
-  check (clave in ('avisos', 'arma_torta', 'banqueteria', 'secciones', 'vitrina'));
+  check (clave in ('avisos', 'arma_torta', 'banqueteria', 'secciones', 'vitrina', 'bloqueos'));
+-- Las «ventanas al entrar» ya no existen: en Avisos quedan solo las
+-- decoraciones de temporada y las promociones con descuento.
+update public.contenido
+   set filas = coalesce((select jsonb_agg(f) from jsonb_array_elements(filas) f
+                          where f->>'tipo' in ('navidad', 'anonuevo', 'promo')), '[]'::jsonb),
+       actualizado = now()
+ where clave = 'avisos'
+   and exists (select 1 from jsonb_array_elements(filas) f where coalesce(f->>'tipo', '') not in ('navidad', 'anonuevo', 'promo'));
 grant select, insert, update, delete on public.contenido to authenticated;
 
 -- Fotos de los productos (almacenamiento público de solo lectura).
@@ -515,6 +528,63 @@ alter table public.pedidos add constraint pedidos_origen_check check (origen in 
 alter table public.pedidos add column if not exists web_revisado  boolean not null default true;
 alter table public.pedidos add column if not exists web_notificado boolean not null default true;
 
+-- ---------- Cupones de descuento ----------
+-- Los códigos no se pueden leer desde la página: solo se validan uno a uno
+-- con validar_cupon(). Los usos se cuentan con los pedidos que lo llevan.
+create table if not exists public.cupones (
+  id           bigint generated always as identity primary key,
+  codigo       text    not null unique check (codigo ~ '^[A-Z0-9_-]{3,30}$'),
+  descripcion  text    not null default '',
+  tipo         text    not null default 'porcentaje' check (tipo in ('porcentaje', 'monto')),
+  valor        int     not null check (valor > 0),
+  minimo       int     not null default 0 check (minimo >= 0),
+  desde        date,
+  hasta        date,
+  usos_max     int     check (usos_max is null or usos_max > 0),
+  activo       boolean not null default true,
+  creado       timestamptz not null default now(),
+  check (tipo <> 'porcentaje' or valor <= 90)
+);
+alter table public.cupones enable row level security;
+drop policy if exists cupones_equipo on public.cupones;
+create policy cupones_equipo on public.cupones for all to authenticated
+  using (public.es_activo()) with check (public.es_activo());
+grant select, insert, update, delete on public.cupones to authenticated;
+
+create or replace function public.validar_cupon(codigo text) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_cod text := upper(btrim(coalesce(codigo, '')));
+  v_hoy date := (now() at time zone 'America/Santiago')::date;
+  c public.cupones;
+begin
+  if v_cod = '' then raise exception 'Escribe el código del cupón.' using errcode = '22023'; end if;
+  select * into c from public.cupones where cupones.codigo = v_cod;
+  if not found or not c.activo then raise exception 'Ese cupón no existe o ya no está activo.' using errcode = '22023'; end if;
+  if c.desde is not null and v_hoy < c.desde then raise exception 'Ese cupón todavía no está disponible.' using errcode = '22023'; end if;
+  if c.hasta is not null and v_hoy > c.hasta then raise exception 'Ese cupón ya venció.' using errcode = '22023'; end if;
+  if c.usos_max is not null and (select count(*) from public.pedidos p where p.cupon = c.codigo and p.estado <> 'cancelado') >= c.usos_max then
+    raise exception 'Ese cupón ya se usó todas las veces permitidas.' using errcode = '22023';
+  end if;
+  return jsonb_build_object('codigo', c.codigo, 'tipo', c.tipo, 'valor', c.valor, 'minimo', c.minimo, 'descripcion', c.descripcion);
+end $$;
+revoke all on function public.validar_cupon(text) from public;
+grant execute on function public.validar_cupon(text) to anon, authenticated;
+
+-- Días bloqueados (Página web → Días bloqueados): ese día no se reciben pedidos.
+create or replace function public.dia_bloqueado(d date) returns text
+language sql stable security definer set search_path = public as $$
+  select 'Ese día no recibimos pedidos' || coalesce(' (' || nullif(f->>'motivo', '') || ')', '') || '. Elige otra fecha.'
+    from public.contenido c, jsonb_array_elements(c.filas) f
+   where c.clave = 'bloqueos'
+     and coalesce(f->>'activo', 'si') <> 'no'
+     and d >= (case when f->>'desde' ~ '^\d{4}-\d{2}-\d{2}$' then (f->>'desde')::date end)
+     and d <= coalesce(case when f->>'hasta' ~ '^\d{4}-\d{2}-\d{2}$' then (f->>'hasta')::date end,
+                       case when f->>'desde' ~ '^\d{4}-\d{2}-\d{2}$' then (f->>'desde')::date end)
+   limit 1
+$$;
+grant execute on function public.dia_bloqueado(date) to anon, authenticated;
+
 -- Única puerta de entrada para visitantes sin sesión: valida y limita los
 -- datos, y no deja leer ni cambiar nada más.
 create or replace function public.registrar_pedido_web(datos jsonb) returns bigint
@@ -530,6 +600,10 @@ declare
   v_total    int := 0;
   v_fecha    date;
   v_id       bigint;
+  v_items    jsonb := '[]'::jsonb;
+  v_cupon    text := '';
+  v_desc     int := 0;
+  v_bloqueo  text;
 begin
   begin v_fecha := (datos->>'fecha')::date; exception when others then v_fecha := null; end;
   begin v_total := greatest(0, least(round(coalesce((datos->>'total')::numeric, 0)), 10000000))::int; exception when others then v_total := 0; end;
@@ -540,6 +614,33 @@ begin
     raise exception 'La fecha no es válida.' using errcode = '22023';
   end if;
   if v_entrega = 'delivery' and v_dir = '' then v_entrega := 'retiro'; end if;
+  v_bloqueo := public.dia_bloqueado(v_fecha);
+  if v_bloqueo is not null then
+    raise exception '%', v_bloqueo using errcode = '22023';
+  end if;
+  -- Productos del carrito (limpios y con límites).
+  if jsonb_typeof(datos->'items') = 'array' then
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'slug', left(coalesce(t.e->>'slug', ''), 60),
+             'nombre', left(coalesce(t.e->>'nombre', ''), 120),
+             'opcion', left(coalesce(t.e->>'opcion', ''), 80),
+             'precio', least(case when t.e->>'precio' ~ '^\d{1,8}(\.\d+)?$' then round((t.e->>'precio')::numeric)::int else 0 end, 10000000),
+             'cantidad', greatest(1, least(case when t.e->>'cantidad' ~ '^\d{1,4}$' then (t.e->>'cantidad')::int else 1 end, 999)),
+             'nota', left(coalesce(t.e->>'nota', ''), 200)
+           )), '[]'::jsonb)
+      into v_items
+      from (select e from jsonb_array_elements(datos->'items') as x(e) where jsonb_typeof(e) = 'object' limit 40) t
+     where coalesce(t.e->>'nombre', '') <> '';
+  end if;
+  -- Cupón: se vuelve a validar aquí; si no sirve, el pedido entra sin cupón.
+  if coalesce(datos->>'cupon', '') <> '' then
+    begin
+      perform public.validar_cupon(datos->>'cupon');
+      v_cupon := upper(btrim(datos->>'cupon'));
+      begin v_desc := greatest(0, least(round(coalesce((datos->>'descuento')::numeric, 0)), 10000000))::int; exception when others then v_desc := 0; end;
+    exception when others then v_cupon := ''; v_desc := 0;
+    end;
+  end if;
   -- Límites contra el abuso
   if (select count(*) from public.pedidos where origen = 'web' and creado > now() - interval '1 hour') >= 40 then
     raise exception 'Demasiados pedidos en poco tiempo.' using errcode = '54000';
@@ -555,9 +656,11 @@ begin
   if v_id is not null then return v_id; end if;
 
   insert into public.pedidos (cliente, telefono, producto, detalle, fecha_entrega, entrega, direccion,
-                              total, abono, estado, pago, notas, origen, web_revisado, web_notificado, creado_por)
+                              total, abono, estado, pago, notas, origen, web_revisado, web_notificado, creado_por,
+                              items, cupon, descuento)
   values (v_cliente, v_tel, v_producto, v_detalle, v_fecha, v_entrega, case when v_entrega = 'delivery' then v_dir else '' end,
-          v_total, 0, 'pendiente', 'pendiente', v_notas, 'web', false, false, null)
+          v_total, 0, 'pendiente', 'pendiente', v_notas, 'web', false, false, null,
+          v_items, v_cupon, v_desc)
   returning id into v_id;
   return v_id;
 end $$;
@@ -580,7 +683,7 @@ declare t text;
 begin
   if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
     foreach t in array array['gastos', 'insumos', 'recetas', 'receta_insumos', 'productos',
-                             'categorias', 'categorias_ocultas', 'contenido', 'ajustes'] loop
+                             'categorias', 'categorias_ocultas', 'contenido', 'ajustes', 'cupones'] loop
       if exists (select 1 from pg_tables where schemaname = 'public' and tablename = t)
          and not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t) then
         execute format('alter publication supabase_realtime add table public.%I', t);

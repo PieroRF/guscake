@@ -2863,6 +2863,24 @@ a.resena-autor:hover{color:var(--gold-deep);}
 }
 .cart-entrega label:has(input:checked){background:var(--espresso); border-color:var(--espresso); color:var(--white);}
 .cart-entrega input{accent-color:var(--gold);}
+.cart-cupon{grid-column:1 / -1; display:flex; flex-direction:column; gap:4px;}
+.cart-cupon .cart-campo{gap:0;}
+.cart-cupon-fila{display:flex; gap:6px;}
+.cart-cupon-fila input{
+  flex:1; min-width:0; padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:#fff;
+  font:inherit; font-size:16px; text-transform:uppercase; letter-spacing:0.04em; color:var(--espresso);
+}
+.cart-cupon-fila input::placeholder{text-transform:none; letter-spacing:0;}
+.cart-cupon-fila input:focus{outline:2px solid var(--gold); outline-offset:1px; border-color:var(--gold);}
+.cart-cupon-fila button{
+  flex:none; padding:0 14px; border:0; border-radius:10px; background:var(--espresso); color:var(--white);
+  font:inherit; font-size:0.85rem; font-weight:600; cursor:pointer; transition:opacity 0.2s var(--ease);
+}
+.cart-cupon-fila button:disabled{opacity:0.6; cursor:default;}
+.cart-cupon-msg{margin:0; font-size:0.8rem; color:#A3263A;}
+.cart-cupon-msg.is-ok{color:#1F7A45;}
+.cart-descuento{display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:0.88rem; color:#1F7A45; padding:10px 0 0; margin-top:10px;}
+.cart-panel.is-vacio .cart-descuento{display:none;}
 .cart-datos-error{
   grid-column:1 / -1;
   margin:0;

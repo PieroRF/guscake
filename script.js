@@ -853,6 +853,19 @@ function removeFromCart(key) {
   renderCart();
 }
 
+// Cupón de descuento de la boleta (se valida con el panel).
+let cuponCarrito = null;   // {codigo, tipo, valor, minimo}
+function descuentoCupon(total) {
+  if (!cuponCarrito || total <= 0 || total < (cuponCarrito.minimo || 0)) return 0;
+  return cuponCarrito.tipo === "monto" ? Math.min(cuponCarrito.valor, total) : Math.round(total * cuponCarrito.valor / 100);
+}
+function mensajeCupon(texto, ok) {
+  const el = document.getElementById("cartCuponMsg");
+  if (!el) return;
+  el.textContent = texto;
+  el.hidden = !texto;
+  el.classList.toggle("is-ok", !!ok);
+}
 function renderCart() {
   const cartItems = document.getElementById("cartItems");
   const cartTotal = document.getElementById("cartTotal");
@@ -883,10 +896,18 @@ function renderCart() {
       </div>
     `;
   }).join("");
+  const desc = descuentoCupon(total);
+  const lineaDesc = document.getElementById("cartDescuento");
+  if (lineaDesc) {
+    lineaDesc.hidden = !desc;
+    if (desc) lineaDesc.innerHTML = `<span>Cupón ${cuponCarrito.codigo}</span><span>−${clp(desc)}</span>`;
+  }
+  if (cuponCarrito && !desc && total < (cuponCarrito.minimo || 0)) mensajeCupon(`El cupón ${cuponCarrito.codigo} aplica en compras desde ${clp(cuponCarrito.minimo)}.`);
+  else if (cuponCarrito && desc) mensajeCupon(`Cupón ${cuponCarrito.codigo} aplicado: ${cuponCarrito.tipo === "monto" ? clp(cuponCarrito.valor) : cuponCarrito.valor + "%"} de descuento.`, true);
   // La nota aparece solo si la boleta tiene algún producto con descuento.
   cartTotal.innerHTML = window.GC_PROMO && keys.some(k => GC_PROMO.aplica(cart[k].category))
-    ? `${clp(total)}<small class="promo-cart-nota">Incluye ${GC_PROMO.porcentaje}% de descuento en ${GC_PROMO.nombre}</small>`
-    : clp(total);
+    ? `${clp(total - desc)}<small class="promo-cart-nota">Incluye ${GC_PROMO.porcentaje}% de descuento en ${GC_PROMO.nombre}</small>`
+    : clp(total - desc);
 }
 
 // Botón "Encargar" (productos por encargo): lleva al formulario de pedidos
@@ -1032,13 +1053,41 @@ function guardarDatosCliente() {
   } catch (e) { /* datos viejos o dañados: se ignoran */ }
   mostrarDireccion();
 })();
+// Botón «Aplicar» del cupón.
+(function iniciarCupon() {
+  const btn = document.getElementById("cartCuponBtn");
+  if (!btn) return;
+  const campo = campoCarrito("cupon");
+  async function aplicar() {
+    const codigo = campo.value.trim().toUpperCase();
+    if (!codigo) { cuponCarrito = null; mensajeCupon(""); return renderCart(); }
+    if (!window.GC_SITIO || !GC_SITIO.validarCupon) return mensajeCupon("Por ahora no podemos revisar cupones.");
+    btn.disabled = true; btn.textContent = "Revisando…";
+    const r = await GC_SITIO.validarCupon(codigo);
+    btn.disabled = false; btn.textContent = "Aplicar";
+    if (!r || r.error || !r.codigo) { cuponCarrito = null; mensajeCupon((r && r.error) || "Ese cupón no es válido."); return renderCart(); }
+    cuponCarrito = { codigo: r.codigo, tipo: r.tipo, valor: Number(r.valor) || 0, minimo: Number(r.minimo) || 0 };
+    campo.value = r.codigo;
+    trackEvent("cupon_aplicado", { cupon: r.codigo });
+    renderCart();
+  }
+  btn.addEventListener("click", aplicar);
+  campo.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); aplicar(); } });
+  campo.addEventListener("input", () => { if (cuponCarrito && campo.value.trim().toUpperCase() !== cuponCarrito.codigo) { cuponCarrito = null; mensajeCupon(""); renderCart(); } });
+})();
 cartDatos.addEventListener("change", (e) => {
+  if (e.target.name === "cupon") return;
   if (e.target.name === "entrega") mostrarDireccion();
   if (e.target.name === "fecha" && e.target.value) {
     const [a, m, d] = e.target.value.split("-").map(Number);
     if (new Date(a, m - 1, d).getDay() === 0) {
       e.target.value = "";
       return errorCarrito("Los domingos no hacemos entregas. Elige otro día.", e.target);
+    }
+    const bloqueo = window.GC_SITIO && GC_SITIO.avisoBloqueo ? GC_SITIO.avisoBloqueo(e.target.value) : "";
+    if (bloqueo) {
+      e.target.value = "";
+      return errorCarrito(bloqueo, e.target);
     }
   }
   errorCarrito("");
@@ -1058,6 +1107,8 @@ function validarDatosCarrito() {
   if (nombre.length < 2) return errorCarrito("Escribe tu nombre para agendar el pedido.", campoCarrito("nombre"));
   if (!fecha) return errorCarrito("Elige la fecha de entrega.", campoCarrito("fecha"));
   if (fecha < fechaISO(new Date())) return errorCarrito("La fecha de entrega ya pasó. Elige otra.", campoCarrito("fecha"));
+  const bloqueo = window.GC_SITIO && GC_SITIO.avisoBloqueo ? GC_SITIO.avisoBloqueo(fecha) : "";
+  if (bloqueo) return errorCarrito(bloqueo, campoCarrito("fecha"));
   if (entregaCarrito() === "delivery" && campoCarrito("direccion").value.trim().length < 5) {
     return errorCarrito("Escribe la dirección de despacho.", campoCarrito("direccion"));
   }
@@ -1094,7 +1145,10 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
     value: items.reduce((sum, it) => sum + it.price * it.qty, 0),
     items: items.map(analyticsItem),
   });
-  const totalPedido = items.reduce((sum, it) => sum + it.price * it.qty, 0);
+  const subtotalPedido = items.reduce((sum, it) => sum + it.price * it.qty, 0);
+  const descuento = descuentoCupon(subtotalPedido);
+  const totalPedido = subtotalPedido - descuento;
+  const cuponTxt = descuento ? ` — Cupón ${cuponCarrito.codigo}: −${clp(descuento)}. Total: ${clp(totalPedido)}` : "";
   const promoTxt = window.GC_PROMO && items.some(it => GC_PROMO.aplica(it.category))
     ? ` — Con el ${GC_PROMO.porcentaje}% de descuento en ${GC_PROMO.nombre} (${GC_PROMO.fechasCortas}). Total: ${clp(totalPedido)}`
     : "";
@@ -1118,9 +1172,12 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
     entrega,
     direccion,
     total: totalPedido,
-    notas: promoTxt ? promoTxt.replace(/^ — /, "") : "",
+    notas: [promoTxt, cuponTxt].filter(Boolean).map(t => t.replace(/^ — /, "")).join("\n"),
+    items: items.map(it => ({ slug: it.id, nombre: it.name, opcion: it.label, precio: it.price, cantidad: it.qty })),
+    cupon: descuento ? cuponCarrito.codigo : "",
+    descuento,
   });
-  const mensaje = encodeURIComponent(`Hola! Quiero encargar: ${resumen}${promoTxt}\n\n${lineasDatos}`);
+  const mensaje = encodeURIComponent(`Hola! Quiero encargar: ${resumen}${promoTxt}${cuponTxt}\n\n${lineasDatos}`);
   window.open(`https://wa.me/56920679622?text=${mensaje}`, "_blank");
 });
 
@@ -1536,29 +1593,7 @@ function renderTestimonios() {
   setTimeout(remove, 3900); // respaldo por si no dispara animationend
 })();
 
-// ---------- Anuncio emergente (desde la planilla) ----------
-// Ventana que aparece al entrar a la página, justo después de la animación del
-// logo. Se maneja desde la pestaña "anuncios" de la planilla, publicada como CSV.
-// Columnas: activo | titulo | texto | detalle | boton | enlace | desde | hasta | color | redes
-//  - activo: "si" para mostrarlo.
-//  - titulo: el encabezado grande y llamativo (ej. "¡MEGASORTEO!").
-//  - texto: el mensaje que va debajo del título (ej. "Gana una torta para 4 personas").
-//    Si no hay título, el texto se muestra como título.
-//  - detalle (opcional): una segunda línea más pequeña con la explicación.
-//  - boton + enlace (opcionales): texto del botón y a dónde lleva (ej. #vitrina o un link).
-//  - desde / hasta (opcionales): fechas dd/mm/aaaa; fuera de ese rango no se muestra.
-//  - color (opcional): dorado, rojo, verde, morado, naranjo o rosado.
-//  - redes (opcional): "si" para agregar los botones "Seguir en Instagram" y
-//    "Seguir en TikTok" (ideal para sorteos que piden seguir las cuentas).
-// Se muestra el primer anuncio activo, una vez por visita. Si no hay ninguno
-// activo, no aparece nada.
-const ANNOUNCEMENT_SHEET_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTfpLLzVDhyd1qpwdR8iY_Il7QmbC7cegz5YgQltEQCCL5_w2eHrHusu3BxZbSdGjB4k6GR8oPEue-S/pub?gid=1980818935&single=true&output=csv";
-const BANNER_COLORS = ["dorado", "rojo", "verde", "morado", "naranjo", "rosado"];
-const SOCIAL_LINKS = {
-  instagram: { url: "https://www.instagram.com/guscake_cl/", label: "Instagram", handle: "@guscake_cl" },
-  tiktok:    { url: "https://www.tiktok.com/@gustaavojrf", label: "TikTok", handle: "@gustaavojrf" },
-};
-
+// Fechas de la planilla (dd/mm/aaaa o aaaa-mm-dd).
 function parseSheetDate(v, endOfDay) {
   const s = (v || "").trim();
   if (!s) return null;
@@ -1571,98 +1606,8 @@ function parseSheetDate(v, endOfDay) {
   return endOfDay ? new Date(y, m - 1, d, 23, 59, 59) : new Date(y, m - 1, d);
 }
 
-// Primero lo que el pastelero edita en Administración → Página web → Avisos;
-// si esa sección aún no existe o no responde, la pestaña de la planilla.
-async function filasAnuncios() {
-  const sitio = window.GC_SITIO ? await window.GC_SITIO.contenido : null;
-  if (sitio && sitio.estado && sitio.estado.avisos === false) return [];   // sección Avisos apagada
-  const panel = sitio ? sitio.avisos : await leerContenidoPanel("avisos");
-  if (panel) return panel.filter(r => !r.tipo || r.tipo === "ventana");
-  if (!ANNOUNCEMENT_SHEET_URL) return [];
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
-  try {
-    const res = await fetch(ANNOUNCEMENT_SHEET_URL, { signal: controller.signal, cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const [header, ...rows] = parseCSV((await res.text()).replace(/^﻿/, ""));
-    const keys = header.map(h => h.trim().toLowerCase());
-    return rows.map(r => Object.fromEntries(keys.map((k, i) => [k, (r[i] || "").trim()])));
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function loadAnnouncements() {
-  try {
-    const rows = await filasAnuncios();
-    const get = (r, n) => String(r[n] || "").trim();
-    const now = new Date();
-    return rows.map(r => {
-      const title = get(r, "titulo");
-      const text = get(r, "texto");
-      if ((!title && !text) || !/^s[ií]$/i.test(get(r, "activo"))) return null;
-      const from = parseSheetDate(get(r, "desde"), false);
-      const until = parseSheetDate(get(r, "hasta"), true);
-      if ((from && now < from) || (until && now > until)) return null;
-      const color = get(r, "color").toLowerCase();
-      return {
-        title,
-        text,
-        detail: get(r, "detalle"),
-        button: get(r, "boton"),
-        link: get(r, "enlace"),
-        color: BANNER_COLORS.includes(color) ? color : "dorado",
-        social: /^s[ií]$/i.test(get(r, "redes")),
-      };
-    }).filter(Boolean);
-  } catch (err) {
-    console.warn("No se pudo leer la pestaña de anuncios.", err);
-    return [];
-  }
-}
-
 function escapeHTML(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
-// Espera a que termine la animación del logo (o resuelve al tiro si esta
-// visita no la muestra).
-const splashDone = new Promise((resolve) => {
-  if (window.__splashDone) return resolve();
-  window.addEventListener("gc:splashdone", () => resolve(), { once: true });
-});
-
-function showAnnouncementPopup(list) {
-  if (!Array.isArray(list) || !list.length || !window.GC_AVISO) return;
-  const a = list[0];
-  // Una vez por visita: si la persona ya lo cerró, no vuelve a aparecer
-  // (salvo que cambie el texto del aviso).
-  const key = "gc_popup_" + a.title + "|" + a.text;
-  try { if (sessionStorage.getItem(key)) return; } catch (_) { /* sin almacenamiento */ }
-  const redes = a.social
-    ? `<div class="promo-follow">
-         ${Object.entries(SOCIAL_LINKS).map(([red, s]) => `
-           <a class="promo-follow-btn promo-follow-btn--${red}" href="${s.url}" target="_blank" rel="noopener" data-red="${red}">
-             ${RESENA_ICONOS[red] || ""}
-             <span class="promo-follow-text"><b>Seguir en ${s.label}</b><small>${s.handle}</small></span>
-           </a>`).join("")}
-       </div>`
-    : "";
-  const ventana = GC_AVISO.abrir({
-    color: a.color,
-    titulo: a.title,
-    texto: a.text,
-    detalle: a.detail || (a.social ? "Síguenos en nuestras redes 👇" : ""),
-    redes,
-    boton: a.button,
-    enlace: a.link,
-    alCerrar: () => { try { sessionStorage.setItem(key, "1"); } catch (_) { /* sin almacenamiento */ } },
-  });
-  if (!ventana) return;
-  // Cuenta en Analytics cuántas personas tocan "Seguir" desde la ventana.
-  ventana.el.querySelectorAll(".promo-follow-btn").forEach((link) => {
-    link.addEventListener("click", () => trackEvent("follow_click", { red: link.dataset.red, origen: "anuncio" }));
-  });
 }
 
 // ---------- Buscador y filtros de la vitrina ----------
@@ -1830,14 +1775,5 @@ Promise.all([loadProducts().catch(() => {}), promoLista.catch(() => {})]).then((
   window.__gcProductsReady = true;
   window.dispatchEvent(new Event("gc:products"));
 });
-// Anuncio emergente: aparece cuando ya terminó la animación del logo y llegó
-// la planilla (lo que ocurra último), con una pequeña pausa para no tapar
-// la entrada de la portada.
-// Mientras hay una promoción activa (promo.js) se muestra su ventana en lugar
-// del anuncio, para no abrir dos ventanas seguidas.
-promoLista.catch(() => {}).then(() => {
-  if (window.GC_PROMO && GC_PROMO.activa) return;
-  Promise.all([loadAnnouncements(), splashDone]).then(([list]) => {
-    setTimeout(() => showAnnouncementPopup(list), 700);
-  });
-});
+// Las «ventanas al entrar» ya no existen: solo se muestran las decoraciones de
+// temporada y la ventana de la promoción con descuento (promo.js).

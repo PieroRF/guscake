@@ -616,6 +616,7 @@ async function cargarFotosGaleria(g) {
       if (!sel.length) msg = "Agrega al menos un producto.";
       else if (!nombre.value.trim()) msg = "Escribe tu nombre.";
       else if (!fecha.value) msg = "Elige la fecha del evento.";
+      else if (window.GC_SITIO && GC_SITIO.avisoBloqueo && GC_SITIO.avisoBloqueo(fecha.value)) msg = GC_SITIO.avisoBloqueo(fecha.value);
       else if (fecha.value < isoDate(minDate)) msg = `La fecha debe ser desde el ${minDate.toLocaleDateString("es-CL", { day: "numeric", month: "long" })} (${A.anticipacionDias} días de anticipación).`;
       sendBtn.disabled = !!msg;
       hintEl.textContent = msg;
@@ -734,6 +735,7 @@ async function cargarFotosGaleria(g) {
         producto: `Banquetería: ${units.toLocaleString("es-CL")} unidades (cotización)`,
         detalle: sel.map(({ it, n }) => `${n} × ${it.label}${it.product.precio != null ? ` — ${money(n * it.product.precio)}` : " — precio por confirmar"}`).join("\n"),
         fecha: fecha.value,
+        items: sel.map(({ it, n }) => ({ slug: "banqueteria", nombre: it.label, opcion: "Banquetería", precio: it.product.precio != null ? it.product.precio : 0, cantidad: n })),
         entrega: lugar.value.trim() ? "delivery" : "retiro",
         direccion: lugar.value.trim(),
         total,
