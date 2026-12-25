@@ -966,15 +966,17 @@
         '<dl class="tl-desglose">' +
         (Array.isArray(p.items) && p.items.length
           ? '<div class="tl-ver-items"><span class="tl-ver-items-tit">Productos</span><ul>' + p.items.map((it) =>
-              '<li><span class="tl-ver-cant">' + (it.cantidad || 1) + '×</span><span class="tl-ver-nom">' + esc(it.nombre) + (it.opcion ? " <small>" + esc(it.opcion) + "</small>" : "") +
-              (it.nota ? '<em>' + esc(it.nota) + "</em>" : "") + "</span>" + (it.precio ? '<span class="tl-num">' + plata(it.precio * (it.cantidad || 1)) + "</span>" : "") + "</li>").join("") + "</ul></div>"
+              '<li><span class="tl-ver-cant">' + (it.cantidad || 1) + '×</span><span class="tl-ver-nom">' + esc(it.nombre) + (it.opcion && !/^precio único$/i.test(it.opcion) ? " <small>" + esc(it.opcion) + "</small>" : "") +
+              (it.nota ? '<em>' + esc(it.nota) + "</em>" : "") + "</span>" + '<span class="tl-ver-precio tl-num">' + (it.precio ? plata(it.precio * (it.cantidad || 1)) : "") + "</span></li>").join("") + "</ul></div>"
           : fila("Producto", esc(p.producto))) +
         (p.cupon ? fila("Cupón", esc(p.cupon) + (p.descuento ? " · −" + plata(p.descuento) : "")) : "") +
         fila("Entrega", esc(fechaLarga(p.fecha_entrega)) + (p.hora_entrega ? " · " + esc(hora(p.hora_entrega)) : "")) +
         fila("Modalidad", esDespacho ? "Despacho a domicilio" : "Retiro en tienda") +
         fila("Dirección", esc(p.direccion)) +
         fila("Teléfono", esc(p.telefono)) +
+        (p.costo_despacho ? "<div><dt>Despacho</dt><dd>" + plata(p.costo_despacho) + "</dd></div>" : "") +
         "<div><dt>Total</dt><dd>" + plata(p.total) + "</dd></div>" +
+        (p.motivo_total ? '<div class="tl-ver-motivo"><dt>Total cambiado a mano</dt><dd>' + esc(p.motivo_total) + "</dd></div>" : "") +
         (p.abono && !pagado(p) ? "<div><dt>Abono</dt><dd>" + plata(p.abono) + "</dd></div>" : "") +
         "<div><dt>Por cobrar</dt><dd class=\"" + (saldo(p) ? "tl-neg" : "tl-pos") + "\">" + (pagado(p) ? "Pagado" : plata(saldo(p))) + "</dd></div>" +
         "</dl>" +
@@ -1127,7 +1129,6 @@
         '<small class="tl-items-ayuda">Elige de la vitrina para llevar la cuenta de lo vendido. Si no está, usa «Producto nuevo».</small></div>' +
         (cupones.length ? '<label class="tl-campo"><span>Cupón de descuento</span><select name="cupon"><option value="">Sin cupón</option>' +
           cupones.map((c) => '<option value="' + esc(c.codigo) + '"' + (c.codigo === v.cupon ? " selected" : "") + ">" + esc(textoCupon(c)) + "</option>").join("") + "</select></label>" : "") +
-        '<div class="tl-items-total" data-items-total aria-live="polite"></div>' +
         '<label class="tl-campo"><span>Detalle para el cliente</span><textarea name="detalle" placeholder="Sabor, decoración, mensaje…">' + esc(v.detalle) + "</textarea></label>" +
         '<div class="tl-fila"><label class="tl-campo"><span>Fecha de entrega *</span><input name="fecha_entrega" type="date" value="' + esc(v.fecha_entrega) + '" required></label>' +
         '<label class="tl-campo"><span>Hora</span><input name="hora_entrega" type="time" value="' + esc(hora(v.hora_entrega)) + '"></label></div>' +
@@ -1139,10 +1140,15 @@
         '<button type="button" class="tl-btn tl-btn--sec" data-acc="ubicar">Ubicar</button></div>' +
         '<div class="tl-mapa" id="pd-mapa"></div>' +
         '<small id="pd-geo">' + (v.lat != null ? "📍 Ubicación guardada. Arrastra el pin si necesitas corregirla." : "Escribe la dirección con su comuna: el pin aparece solo. También puedes tocar el mapa.") + "</small>" +
-        '<input type="hidden" name="lat" value="' + (v.lat != null ? v.lat : "") + '"><input type="hidden" name="lng" value="' + (v.lng != null ? v.lng : "") + '"></div>' +
-        '<div class="tl-fila"><label class="tl-campo"><span>Total ($)</span><input name="total" type="number" inputmode="numeric" min="0" step="1" value="' + (v.total || "") + '"></label>' +
-        '<label class="tl-campo"><span>Estado de pago</span>' + sel("pago", PAGOS, v.pago || "pendiente") + "</label></div>" +
-        '<label class="tl-campo" data-abono><span>Abono recibido ($, opcional)</span><input name="abono" type="number" inputmode="numeric" min="0" step="1" value="' + (v.abono || "") + '"></label>' +
+        '<input type="hidden" name="lat" value="' + (v.lat != null ? v.lat : "") + '"><input type="hidden" name="lng" value="' + (v.lng != null ? v.lng : "") + '">' +
+        '<label class="tl-campo tl-despacho-costo"><span>Costo del despacho ($)</span><input name="costo_despacho" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="' + (v.costo_despacho || "") + '"></label></div>' +
+        '<div class="tl-items-total" data-items-total aria-live="polite"></div>' +
+        '<div class="tl-total-manual" data-manual hidden>' +
+        '<label class="tl-campo"><span>Total que vas a cobrar ($)</span><input name="total" type="number" inputmode="numeric" min="0" step="1" value="' + (v.total || "") + '"></label>' +
+        '<p class="tl-total-aviso" data-aviso-total hidden></p>' +
+        '<label class="tl-campo" data-motivo hidden><span>Observación del cambio de precio *</span><textarea name="motivo_total" rows="2" placeholder="Ej.: precio especial por cliente frecuente, incluye vela…">' + esc(v.motivo_total) + "</textarea></label></div>" +
+        '<div class="tl-fila"><label class="tl-campo"><span>Estado de pago</span>' + sel("pago", PAGOS, v.pago || "pendiente") + "</label>" +
+        '<label class="tl-campo" data-abono><span>Abono recibido ($)</span><input name="abono" type="number" inputmode="numeric" min="0" step="1" placeholder="Opcional" value="' + (v.abono || "") + '"></label></div>' +
         '<p class="tl-saldo-vivo" data-saldo aria-live="polite"></p>' +
         '<label class="tl-campo"><span>Notas internas</span><textarea name="notas" placeholder="Solo las ve el equipo">' + esc(v.notas) + "</textarea></label>" +
         '<div class="tl-error" hidden></div>' +
@@ -1168,14 +1174,14 @@
     const $saldo = f.querySelector("[data-saldo]");
     // El saldo por cobrar se recalcula mientras se escribe el total o el abono.
     const verSaldo = () => {
-      const t = Math.max(0, Math.round(num(f.total.value))), a = Math.max(0, Math.round(num(f.abono.value)));
+      const t = totalFinal(), a = Math.max(0, Math.round(num(f.abono.value)));
       if (f.pago.value === "pagado") $saldo.innerHTML = t ? "Pagado completo: <strong>" + plata(t) + "</strong>" : "";
       else if (!t) $saldo.textContent = "";
       else if (a > t) $saldo.innerHTML = '<span class="tl-neg">El abono supera el total en ' + plata(a - t) + "</span>";
       else $saldo.innerHTML = (a ? "Abonado " + plata(a) + " · " : "") + "Saldo por cobrar: <strong>" + plata(t - a) + "</strong>";
     };
     const verAbono = () => { abono.hidden = f.pago.value === "pagado"; verSaldo(); };
-    f.entrega.addEventListener("change", verDir);
+    f.entrega.addEventListener("change", () => { verDir(); pintarTotal(); });
     f.pago.addEventListener("change", verAbono);
     f.abono.addEventListener("input", verSaldo);
 
@@ -1184,18 +1190,37 @@
     const $tot = f.querySelector("[data-items-total]");
     const cuponSel = () => (f.cupon ? cupones.find((c) => c.codigo === f.cupon.value) || null : null);
     const subtotal = () => items.reduce((s, it) => s + (it.precio || 0) * (it.cantidad || 1), 0);
-    const calculado = () => subtotal() - descuentoDe(cuponSel(), subtotal());
-    // El total se calcula solo, salvo que lo escribas a mano.
+    const esDespacho = () => f.entrega.value === "delivery";
+    const costoDespacho = () => (esDespacho() ? Math.max(0, Math.round(num(f.costo_despacho.value))) : 0);
+    const calculado = () => subtotal() - descuentoDe(cuponSel(), subtotal()) + costoDespacho();
+    // El total se calcula solo. Si lo cambias a mano y no coincide, se pide una observación.
     let totalManual = !!p && Math.round(num(p.total)) !== calculado();
+    const calcInicial = calculado();
+    const totalFinal = () => (totalManual ? Math.max(0, Math.round(num(f.total.value))) : calculado());
+    const $manual = f.querySelector("[data-manual]"), $aviso = f.querySelector("[data-aviso-total]"), $motivo = f.querySelector("[data-motivo]");
+    // ¿Hay que exigir la observación? Solo si el total no coincide y algo cambió respecto de lo guardado.
+    const exigeMotivo = () => totalManual && totalFinal() !== calculado() && !(p && totalFinal() === Math.round(num(p.total)) && calculado() === calcInicial && p.motivo_total);
     function pintarItems() { $items.innerHTML = items.map(filaItem).join(""); pintarTotal(); }
     function pintarTotal() {
       const sub = subtotal(), c = cuponSel(), desc = descuentoDe(c, sub), unidades = items.reduce((s, it) => s + (it.nombre ? it.cantidad || 1 : 0), 0);
-      if (!totalManual) f.total.value = sub - desc || "";
-      $tot.innerHTML = (unidades ? "<span>" + unidades + (unidades === 1 ? " producto" : " productos") + "</span>" : "<span>Sin productos</span>") +
-        (sub ? "<span>Subtotal <b class='tl-num'>" + plata(sub) + "</b></span>" : "") +
-        (c ? (desc ? "<span class='tl-pos'>Cupón " + esc(c.codigo) + " <b class='tl-num'>−" + plata(desc) + "</b></span>" : "<span class='tl-neg'>El cupón " + esc(c.codigo) + " aplica desde " + plata(c.minimo) + "</span>") : "") +
-        "<span class='tl-items-tot'>Total <b class='tl-num'>" + plata(Math.round(num(f.total.value))) + "</b></span>" +
-        (totalManual && sub ? "<button type='button' class='tl-enlace' data-acc='it-auto'>Usar el total calculado (" + plata(sub - desc) + ")</button>" : "");
+      const calc = calculado(), envio = costoDespacho();
+      if (!totalManual) f.total.value = calc || "";
+      const fin = totalFinal(), distinto = totalManual && fin !== calc;
+      const linea = (t, val, cls) => "<div class='tl-tot-linea" + (cls ? " " + cls : "") + "'><span>" + t + "</span><b class='tl-num'>" + val + "</b></div>";
+      $tot.innerHTML =
+        linea(unidades ? unidades + (unidades === 1 ? " producto" : " productos") : "Sin productos", plata(sub)) +
+        (c ? (desc ? linea("Cupón " + esc(c.codigo), "−" + plata(desc), "tl-pos") : "<div class='tl-tot-linea tl-neg'><span>El cupón " + esc(c.codigo) + " aplica desde " + plata(c.minimo) + "</span></div>") : "") +
+        (esDespacho() ? linea("Despacho", envio ? plata(envio) : "Por definir", envio ? "" : "tl-tot-tenue") : "") +
+        (distinto ? linea("Total calculado", plata(calc), "tl-tot-tenue tl-tot-tachado") : "") +
+        "<div class='tl-tot-final'><span>Total" + (distinto ? " a cobrar" : "") + "</span><b class='tl-num'>" + plata(fin) + "</b></div>" +
+        "<div class='tl-tot-acc'>" + (totalManual
+          ? "<button type='button' class='tl-enlace' data-acc='it-auto'>Volver al total calculado</button>"
+          : "<button type='button' class='tl-enlace' data-acc='it-manual'>Cobrar otro monto</button>") + "</div>";
+      $manual.hidden = !totalManual;
+      $aviso.hidden = !distinto;
+      if (distinto) $aviso.innerHTML = "⚠️ <strong>Los valores no coinciden.</strong> La página calculó " + plata(calc) + " y tú escribiste " + plata(fin) +
+        " (" + (fin > calc ? "+" : "−") + plata(Math.abs(fin - calc)) + "). Puedes mantener tu precio, pero debes dejar una observación.";
+      $motivo.hidden = !distinto;
       verSaldo();
     }
     function leerFila(el) {
@@ -1260,8 +1285,12 @@
       const ult = $items.lastElementChild;
       if (ult) { ult.classList.add("is-nueva"); const c = ult.querySelector(b.dataset.acc === "it-nuevo" ? "[data-f=nombre]" : "[data-f=sel]"); if (c) c.focus(); }
     });
-    $tot.addEventListener("click", (e) => { if (e.target.closest("[data-acc=it-auto]")) { totalManual = false; pintarTotal(); } });
-    f.total.addEventListener("input", () => { totalManual = true; pintarTotal(); });
+    $tot.addEventListener("click", (e) => {
+      if (e.target.closest("[data-acc=it-auto]")) { totalManual = false; pintarTotal(); }
+      if (e.target.closest("[data-acc=it-manual]")) { totalManual = true; f.total.value = calculado() || ""; pintarTotal(); f.total.focus(); f.total.select(); }
+    });
+    f.total.addEventListener("input", () => pintarTotal());
+    f.costo_despacho.addEventListener("input", () => pintarTotal());
     if (f.cupon) f.cupon.addEventListener("change", pintarTotal);
     // Aviso si la fecha está bloqueada (se puede guardar igual).
     const $bloq = f.querySelector("[data-bloqueo]");
@@ -1306,11 +1335,14 @@
         entrega: d.entrega, direccion: despacho ? d.direccion : "",
         lat: despacho && d.lat !== "" ? Number(d.lat) : null,
         lng: despacho && d.lng !== "" ? Number(d.lng) : null,
-        total: Math.max(0, Math.round(num(d.total))),
+        total: totalFinal(),
+        costo_despacho: costoDespacho(),
+        motivo_total: totalManual && totalFinal() !== calculado() ? String(d.motivo_total || "").trim().slice(0, 300) : "",
         pago: d.pago === "pagado" ? "pagado" : "pendiente",
         abono: d.pago === "pagado" ? 0 : Math.max(0, Math.round(num(d.abono))),
         estado: d.estado, notas: d.notas,
       };
+      if (exigeMotivo() && !fila.motivo_total) { err.textContent = "El total no coincide con lo calculado (" + plata(calculado()) + "). Escribe una observación del cambio de precio o vuelve al total calculado."; err.hidden = false; f.motivo_total.focus(); return; }
       if (p && p.origen === "web") fila.web_revisado = true;
       if (fila.abono > fila.total && fila.total > 0) { err.textContent = "El abono no puede ser mayor que el total."; err.hidden = false; return; }
       const c = cuponSel();
@@ -1331,7 +1363,7 @@
           fila.items = lista.map((it) => ({ pid: it.pid != null ? it.pid : null, slug: it.slug || "", nombre: it.nombre.slice(0, 120), opcion: String(it.opcion || "").slice(0, 80), precio: it.precio || 0, cantidad: it.cantidad || 1, nota: it.nota.slice(0, 200) }));
           try { return await (p ? api.actualizar("pedidos", p.id, fila) : api.crear("pedidos", fila)); }
           catch (ex) {
-            if (/items|cupon|descuento/i.test((ex && ex.message) || "")) throw { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía) para guardar los productos del pedido." };
+            if (/items|cupon|descuento|costo_despacho|motivo_total/i.test((ex && ex.message) || "")) throw { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía) para guardar los productos del pedido." };
             throw ex;
           }
         });
@@ -2304,7 +2336,7 @@
                 const foto = fotoProducto(p);
                 const mover = puedeMover && g.items.length > 1 ? '<span class="tl-mover" role="group" aria-label="Mover ' + esc(p.nombre) + '">' +
                   '<button type="button" class="tl-mover-btn" data-acc="prod-subir"' + (pi === 0 ? " disabled" : "") + ' aria-label="Subir ' + esc(p.nombre) + '" title="Subir">' + IC.arriba + '</button>' +
-                  '<button type="button" class="tl-mover-btn" data-acc="prod-bajar"' + (pi === g.items.length - 1 ? " disabled" : "") + ' aria-label="Bajar ' + esc(p.nombre) + '" title="Bajar">' + IC.abajo + '</button></span>' : "";
+                  '<button type="button" class="tl-mover-btn" data-acc="prod-bajar"' + (pi === g.items.length - 1 ? " disabled" : "") + ' aria-label="Bajar ' + esc(p.nombre) + '" title="Bajar">' + IC.abajo + '</button></span>' : puedeMover ? '<span class="tl-mover tl-mover--hueco" aria-hidden="true"></span>' : "";
                 const ago = estaAgotado(p);
                 return '<li class="tl-item tl-prod tl-prod--inv' + (p.visible ? "" : " is-oculto") + (ago ? " is-agotado" : "") + '" data-id="' + p.id + '">' +
                   '<button type="button" class="tl-prod-abrir" data-acc="editar" aria-label="Editar ' + esc(p.nombre) + '">' +
@@ -2654,7 +2686,7 @@
   // Secciones de la página que se encienden o apagan (Página web → Avisos, Arma tu torta, Banquetería).
   const SEC_WEB = {};   // clave → true/false (sin dato = encendida)
   const SECCION_INFO = {
-    avisos: { nombre: "Avisos", off: "No se muestra ninguna ventana, promoción ni decoración en guscake.cl." , on: "Las ventanas, promociones y decoraciones encendidas se muestran en guscake.cl." },
+    avisos: { nombre: "Avisos", off: "No se muestra ninguna promoción ni decoración en guscake.cl.", on: "Las promociones y decoraciones encendidas se muestran en guscake.cl." },
     arma_torta: { nombre: "Arma tu torta", off: "El configurador y sus enlaces no aparecen en la página de Encargos.", on: "El configurador aparece en la página de Encargos." },
     banqueteria: { nombre: "Banquetería", off: "El menú no muestra Banquetería y su página avisa que está en pausa.", on: "La página de Banquetería y su cotizador están a la vista." },
   };
@@ -4139,7 +4171,7 @@
         ? '<div class="tl-aviso"><strong>Por correo:</strong> llegan a ' + S.ajustes.avisos_correos.map(esc).join(", ") + '. ' + (esAdmin() ? 'Se cambia en <a href="#/ajustes">Ajustes</a>.' : "Lo define el administrador.") + "</div>"
         : '<label class="tl-opcion"><input type="checkbox" id="av-correo"' + (p.aviso_correo === false ? "" : " checked") + '><span><strong>Por correo</strong><small>' + esc(S.user.email) + "</small></span></label>") +
       '<div id="av-push" class="tl-push"></div>' +
-      '<button type="button" class="tl-btn tl-btn--sec tl-btn--full tl-btn--sm" data-acc="probar-aviso" style="margin-top:10px">Enviar un aviso de prueba</button>' +
+      '<button type="button" class="tl-btn tl-btn--sec tl-btn--full" data-acc="probar-aviso" style="margin-top:10px">Enviar un aviso de prueba</button>' +
       '<small id="av-resultado" class="tl-av-resultado" hidden></small></section>' +
       '<section class="tl-card"><h2>Sesión</h2><p style="margin:0 0 12px;color:var(--suave);font-size:0.9rem">Si usas un computador compartido, cierra sesión al terminar.</p>' +
       '<button type="button" class="tl-btn tl-btn--peligro tl-btn--full" data-acc="salir">' + IC.salir + "Cerrar sesión</button></section>" +
@@ -4324,7 +4356,7 @@
         '<option value="pastelero"' + (p.rol === "pastelero" ? " selected" : "") + ">Pastelero</option>" +
         '<option value="admin"' + (p.rol === "admin" ? " selected" : "") + ">Administrador</option></select></span>" +
         '<label class="tl-switch"><input type="checkbox" data-k="activo"' + (p.activo ? " checked" : "") + (yo ? " disabled" : "") + "> Acceso</label>" +
-        (yo ? "" : '<button type="button" class="tl-icono-btn" data-acc="eliminar" aria-label="Eliminar usuario" title="Eliminar usuario">' + IC.basura + "</button>") +
+        (yo ? '<span class="tl-icono-btn tl-hueco" aria-hidden="true"></span>' : '<button type="button" class="tl-icono-btn" data-acc="eliminar" aria-label="Eliminar usuario" title="Eliminar usuario">' + IC.basura + "</button>") +
         "</span></li>";
     };
     const pend = perfiles.filter((p) => !p.activo).length;

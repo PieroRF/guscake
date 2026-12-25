@@ -156,6 +156,8 @@ alter table public.pedidos add column if not exists lng double precision;
 alter table public.pedidos add column if not exists items jsonb not null default '[]'::jsonb;
 alter table public.pedidos add column if not exists cupon text not null default '';
 alter table public.pedidos add column if not exists descuento int not null default 0;
+alter table public.pedidos add column if not exists costo_despacho int not null default 0;
+alter table public.pedidos add column if not exists motivo_total text not null default '';
 
 -- Gastos operativos propios de una receta (vacío = el % general de Ajustes).
 alter table public.recetas add column if not exists gastos_pct numeric;
