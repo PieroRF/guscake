@@ -3995,6 +3995,8 @@
       const gastos = gs.reduce((s, g) => s + (g.monto || 0), 0);
       return {
         act, ventas, gastos, resultado: ventas - gastos, n: act.length,
+        // Clientes distintos: por teléfono (solo dígitos) o, si no hay, por nombre.
+        clientes: new Set(act.map((p) => String(p.telefono || "").replace(/\D/g, "").slice(-8) || String(p.cliente || "").trim().toLowerCase()).filter(Boolean)).size,
         unidades: act.reduce((s, p) => s + itemsDe(p).reduce((u, it) => u + it.cantidad, 0), 0),
         cobrado: act.reduce((s, p) => s + (pagado(p) ? p.total || 0 : p.abono || 0), 0),
         porCobrar: act.reduce((s, p) => s + saldo(p), 0),
@@ -4040,6 +4042,7 @@
       tile("Gastos", plata(R.gastos), deltaHtml(R.gastos, P.gastos, mesPrevio, true)) +
       tile("Resultado", plata(R.resultado), deltaHtml(R.resultado, P.resultado, mesPrevio), "", R.resultado >= 0 ? "tl-pos" : "tl-neg") +
       tile("Pedidos", String(R.n), deltaHtml(R.n, P.n, mesPrevio)) +
+      tile("Clientes", String(R.clientes), deltaHtml(R.clientes, P.clientes, mesPrevio)) +
       tile("Productos vendidos", String(R.unidades), deltaHtml(R.unidades, P.unidades, mesPrevio)) +
       tile("Cobrado", plata(R.cobrado)) +
       tile("Por cobrar", plata(R.porCobrar), "", "", R.porCobrar ? "tl-neg" : "") +
@@ -4083,7 +4086,7 @@
       if (a === "pdf") { document.title = "Reporte GusCake " + mesTxt; window.print(); return; }
       if (a === "csv") {
         const f = [["Reporte GusCake", mesTxt], [],
-          ["Ventas", R.ventas], ["Gastos", R.gastos], ["Resultado", R.resultado], ["Pedidos", R.n],
+          ["Ventas", R.ventas], ["Gastos", R.gastos], ["Resultado", R.resultado], ["Pedidos", R.n], ["Clientes", R.clientes],
           ["Productos vendidos", R.unidades], ["Cobrado", R.cobrado], ["Por cobrar", R.porCobrar], ["Descuentos con cupón", R.descuentos], [],
           ["PEDIDOS"], ["Fecha", "Cliente", "Productos", "Unidades", "Total", "Abono", "Pago", "Estado", "Origen", "Cupón"]]
           .concat(pedidos.map((p) => [p.fecha_entrega, p.cliente, p.producto, itemsDe(p).reduce((s, it) => s + it.cantidad, 0), p.total || 0, p.abono || 0, pagado(p) ? "Pagado" : "Pendiente", ESTADOS[p.estado] || p.estado, p.origen === "web" ? "Web" : "Panel", p.cupon || ""]))
