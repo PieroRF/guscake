@@ -1817,6 +1817,3 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-dia-acc--arriba .tl-btn--bloq,
 .tl-dia-acc--arriba .tl-btn--desbloq{width:auto; padding:7px 12px; font-size:0.8rem; min-height:36px;}
 .tl-dia-acc--arriba .tl-dia-dom{font-size:0.78rem; max-width:150px;}
-
-/* Reporte del mes: 7 cuadros; «Por cobrar» ocupa dos columnas para cerrar la fila */
-.tl-metricas--4 .tl-metrica--ancha{grid-column:span 2;}

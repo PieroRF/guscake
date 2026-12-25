@@ -4042,7 +4042,7 @@
       tile("Pedidos", String(R.n), deltaHtml(R.n, P.n, mesPrevio)) +
       tile("Productos vendidos", String(R.unidades), deltaHtml(R.unidades, P.unidades, mesPrevio)) +
       tile("Cobrado", plata(R.cobrado)) +
-      tile("Por cobrar", plata(R.porCobrar), "", "tl-metrica--ancha", R.porCobrar ? "tl-neg" : "") +
+      tile("Por cobrar", plata(R.porCobrar), "", "", R.porCobrar ? "tl-neg" : "") +
       "</div>" +
       '<div class="tl-dos tl-rep-dos">' +
       '<section class="tl-card"><h2>Ventas por semana</h2>' +
