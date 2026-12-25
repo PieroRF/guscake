@@ -546,7 +546,6 @@
         ["productos", "Productos", vistaInventario],
         ["avisos", "Avisos", vistaHoja("avisos")],
         ["cupones", "Cupones y ofertas", vistaCupones],
-        ["bloqueos", "Días bloqueados", vistaBloqueos],
         ["arma_torta", "Arma tu torta", vistaHoja("arma_torta")],
         ["banqueteria", "Banquetería", vistaHoja("banqueteria")],
         ["galeria", "Galería", vistaHoja("galeria")],
@@ -585,6 +584,8 @@
   function vistaGrupo(clave) {
     return async (main, vigente) => {
       const g = GRUPOS[clave];
+      // Días bloqueados se maneja ahora desde el calendario de Inicio.
+      if (clave === "web" && subRuta() === "bloqueos") { location.replace(location.pathname + "#/inicio"); return; }
       const sub = g.tabs.find((x) => x[0] === subRuta()) || g.tabs[0];
       main.innerHTML =
         '<div class="tl-grupo-cab' + (g.admin ? " tl-grupo-cab--admin" : "") + '">' +
@@ -1558,11 +1559,40 @@
     }
 
     // ----- Detalle del día elegido -----
+    const filasBloq = (bloqueosIni || []).filter((b) => esIso(b.desde));
+    const idxBloq = (f) => filasBloq.findIndex((b) => !/^no$/i.test(b.activo || "") && f >= b.desde && f <= finBloq(b));
     function htmlDia() {
       const lista = pedidos.filter((p) => p.fecha_entrega === EP.sel);
+      const ib = idxBloq(EP.sel);
+      const bq = ib > -1 ? filasBloq[ib] : null;
+      const domingo = desdeIso(EP.sel).getDay() === 0;
+      const pasado = EP.sel < hIso;
       return '<h2 class="tl-cap">' + esc(fechaLarga(EP.sel)) + ' <span class="tl-num">(' + lista.length + ")</span></h2>" +
+        (bq ? '<div class="tl-dia-bloq"><span class="tl-dia-bloq-ico" aria-hidden="true">🔒</span><span><strong>Día bloqueado' + (bq.motivo ? ": " + esc(bq.motivo) : "") + "</strong>" +
+          "<small>" + esc(finBloq(bq) === bq.desde ? "No se reciben pedidos en guscake.cl este día." : "Bloqueado del " + fechaCorta(bq.desde) + " al " + fechaCorta(finBloq(bq)) + ".") + "</small></span>" +
+          '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="editar-bloq" data-i="' + ib + '">Editar</button></div>' : "") +
         (lista.length ? '<ul class="tl-lista">' + lista.map((p) => itemPedido(p)).join("") + "</ul>" : '<div class="tl-vacio">Sin pedidos este día.</div>') +
-        '<button type="button" class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:12px" data-acc="nuevo-dia">' + IC.mas + "Agregar pedido este día</button>";
+        '<div class="tl-dia-acc">' +
+        '<button type="button" class="tl-btn tl-btn--sec" data-acc="nuevo-dia">' + IC.mas + "Agregar pedido</button>" +
+        (bq ? '<button type="button" class="tl-btn tl-btn--sec tl-btn--desbloq" data-acc="desbloquear" data-i="' + ib + '">🔓 Desbloquear</button>'
+          : pasado ? "" : domingo ? '<span class="tl-dia-dom">Domingo: guscake.cl ya no recibe pedidos.</span>'
+            : '<button type="button" class="tl-btn tl-btn--sec tl-btn--bloq" data-acc="bloquear">🔒 Bloquear día</button>') +
+        "</div>";
+    }
+    // Cuadro con los próximos días bloqueados y feriados para bloquear con un toque.
+    function htmlBloqueos() {
+      const proximos = filasBloq.map((b, i) => [b, i]).filter(([b]) => finBloq(b) >= hIso && !/^no$/i.test(b.activo || "")).sort((a, b) => a[0].desde.localeCompare(b[0].desde));
+      const sugeridos = [y, y + 1].flatMap((a) => FERIADOS.map(([md, n]) => [a + "-" + md, n]))
+        .filter(([f]) => f >= hIso && desdeIso(f).getDay() !== 0 && idxBloq(f) === -1).slice(0, 3);
+      return '<div class="tl-bq-cab"><h2 class="tl-cap">🔒 Días bloqueados <span class="tl-num">(' + proximos.length + ")</span></h2>" +
+        '<button type="button" class="tl-link" data-acc="bloquear-varios">+ Varios días</button></div>' +
+        (proximos.length ? '<ul class="tl-bq-lista">' + proximos.slice(0, 4).map(([b, i]) =>
+          '<li><button type="button" data-acc="ir-bloq" data-f="' + b.desde + '"><span class="tl-fecha-chip"><b>' + desdeIso(b.desde).getDate() + "</b><small>" + esc(desdeIso(b.desde).toLocaleDateString("es-CL", { month: "short" }).replace(".", "")) + "</small></span>" +
+          "<span><strong>" + esc(b.motivo || "Día bloqueado") + "</strong><small>" + esc(rangoBloq(b)) + "</small></span></button></li>").join("") + "</ul>" +
+          (proximos.length > 4 ? '<p class="tl-mini-mas">y ' + (proximos.length - 4) + " más</p>" : "")
+          : '<p class="tl-mini-vacio">Ninguno. Elige un día en el calendario y toca «Bloquear día».</p>') +
+        (sugeridos.length ? '<div class="tl-bq-sug"><small>Feriados próximos:</small>' + sugeridos.map(([f, n]) =>
+          '<button type="button" class="tl-chip" data-acc="feriado" data-f="' + f + '" data-n="' + esc(n) + '" title="Bloquear ' + esc(fechaLarga(f)) + '">+ ' + esc(fechaCorta(f) + " · " + n) + "</button>").join("") + "</div>" : "");
     }
 
     // ----- Cuadros pequeños de próximas entregas -----
@@ -1595,6 +1625,7 @@
       '<section class="tl-card tl-cal-card" id="cal-card">' + htmlCalendario() + "</section>" +
       '<div class="tl-agenda-lado">' +
       '<section class="tl-card" id="dia-card">' + htmlDia() + "</section>" +
+      '<section class="tl-card tl-card--bloq" id="bloq-card">' + htmlBloqueos() + "</section>" +
       '<section class="tl-card"><h2 class="tl-cap">' + esc(mesNombre(y, mm)) + '</h2><dl class="tl-desglose">' +
       "<div><dt>Pedidos del mes</dt><dd>" + delMes.length + "</dd></div>" +
       "<div><dt>Ventas (pedidos del mes)</dt><dd>" + plata(ventasMes) + "</dd></div>" +
@@ -1648,6 +1679,23 @@
       if (a === "hoy") { EP.y = y; EP.m = mm; EP.sel = hIso; EP.tab = "cal"; return navegar(); }
       if (a === "nuevo") return formPedido(null, EP.sel >= hIso ? EP.sel : hIso, recargar);
       if (a === "nuevo-dia") return formPedido(null, EP.sel, recargar);
+      if (a === "bloquear") return formBloqueo(filasBloq, null, EP.sel, recargar);
+      if (a === "bloquear-varios") return formBloqueo(filasBloq, null, EP.sel >= hIso ? EP.sel : hIso, recargar);
+      if (a === "editar-bloq") return formBloqueo(filasBloq, +b.dataset.i, null, recargar);
+      if (a === "ir-bloq") return recargar(b.dataset.f);
+      // Un bloqueo de varios días se edita (para acortarlo o quitarlo completo).
+      if (a === "desbloquear" && finBloq(filasBloq[+b.dataset.i]) !== filasBloq[+b.dataset.i].desde) return formBloqueo(filasBloq, +b.dataset.i, null, recargar);
+      if (a === "desbloquear" || a === "feriado") {
+        const nuevas = filasBloq.slice();
+        if (a === "desbloquear") nuevas.splice(+b.dataset.i, 1);
+        else nuevas.push({ desde: b.dataset.f, hasta: "", motivo: b.dataset.n, activo: "si" });
+        b.disabled = true;
+        guardarBloqueos(nuevas).then(() => {
+          toast(a === "desbloquear" ? "Día desbloqueado: se puede encargar otra vez" : fechaCorta(b.dataset.f) + " bloqueado (" + b.dataset.n + ")");
+          recargar(a === "feriado" ? b.dataset.f : EP.sel);
+        }).catch((ex) => { b.disabled = false; toast(errMsg(ex), true); });
+        return;
+      }
       if (a === "ver-pedido") {
         const p = todos.find((x) => String(x.id) === b.dataset.id);
         if (p) verPedido(p, () => navegar());
@@ -4492,124 +4540,58 @@
   /* ------------------------------------------------------------------
      PÁGINA WEB · Días bloqueados (no se reciben pedidos)
      ------------------------------------------------------------------ */
-  const EBQ = { y: new Date().getFullYear(), m: new Date().getMonth() };
-  // Feriados de fecha fija en Chile (para sugerirlos con un toque).
+  // Feriados de fecha fija en Chile (para sugerirlos con un toque en Inicio).
   const FERIADOS = [["01-01", "Año Nuevo"], ["05-01", "Día del Trabajo"], ["05-21", "Glorias Navales"], ["08-15", "Asunción de la Virgen"],
     ["09-18", "Fiestas Patrias"], ["09-19", "Glorias del Ejército"], ["11-01", "Día de Todos los Santos"], ["12-08", "Inmaculada Concepción"], ["12-25", "Navidad"]];
-  async function vistaBloqueos(main, vigente) {
-    let filas = await api.leerContenido("bloqueos").catch(() => null);
-    if (!vigente()) return;
-    filas = (filas || []).filter((b) => esIso(b.desde));
+  const finBloq = (b) => (esIso(b.hasta) && b.hasta >= b.desde ? b.hasta : b.desde);
+  const rangoBloq = (b) => (finBloq(b) === b.desde ? fechaLarga(b.desde) : fechaCorta(b.desde) + " al " + fechaCorta(finBloq(b)));
+  async function guardarBloqueos(filas) {
+    try { await api.guardarContenido("bloqueos", filas); }
+    catch (ex) { throw /check constraint|contenido_clave/i.test((ex && ex.message) || "") ? { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía)." } : ex; }
+    cacheCatalogo = null;
+  }
+  // Ventana para bloquear (o editar el bloqueo de) uno o varios días. i = posición en «filas» o null si es nuevo.
+  function formBloqueo(filas, i, desde, alGuardar) {
+    const b = i === null ? { desde: desde || "", hasta: "", motivo: "", activo: "si" } : filas[i];
     const hIso = hoyIso();
-    const finDe = (b) => (esIso(b.hasta) && b.hasta >= b.desde ? b.hasta : b.desde);
-    const ordenadas = () => filas.map((b, i) => [b, i]).sort((a, b) => a[0].desde.localeCompare(b[0].desde));
-    async function guardar(nuevas, msg) {
-      try { await api.guardarContenido("bloqueos", nuevas); }
-      catch (ex) { throw /check constraint|contenido_clave/i.test((ex && ex.message) || "") ? { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía)." } : ex; }
-      filas = nuevas; cacheCatalogo = null;
-      if (msg) toast(msg);
-      pintar();
-    }
-    const diasDe = (b) => Math.round((desdeIso(finDe(b)) - desdeIso(b.desde)) / 864e5) + 1;
-    const rangoTxt = (b) => finDe(b) === b.desde ? fechaLarga(b.desde) : fechaCorta(b.desde) + " al " + fechaCorta(finDe(b));
-    function pintar() {
-      const proximos = ordenadas().filter(([b]) => finDe(b) >= hIso);
-      const pasados = ordenadas().filter(([b]) => finDe(b) < hIso);
-      const y = new Date().getFullYear();
-      const sugeridos = [y, y + 1].flatMap((a) => FERIADOS.map(([md, n]) => [a + "-" + md, n]))
-        .filter(([f]) => f >= hIso && !filas.some((b) => f >= b.desde && f <= finDe(b))).slice(0, 4);
-      // Calendario del mes.
-      const primero = new Date(EBQ.y, EBQ.m, 1);
-      const offset = (primero.getDay() + 6) % 7, dias = new Date(EBQ.y, EBQ.m + 1, 0).getDate();
-      let celdas = ["L", "M", "M", "J", "V", "S", "D"].map((d) => '<div class="tl-cal-dow">' + d + "</div>").join("");
-      for (let k = 0; k < offset; k++) celdas += '<div class="tl-bq-dia is-fuera"></div>';
-      for (let d = 1; d <= dias; d++) {
-        const f = iso(new Date(EBQ.y, EBQ.m, d));
-        const b = filas.find((x) => !/^no$/i.test(x.activo || "") && f >= x.desde && f <= finDe(x));
-        const dom = new Date(EBQ.y, EBQ.m, d).getDay() === 0;
-        const tip = b ? "Bloqueado" + (b.motivo ? ": " + b.motivo : "") : dom ? "Domingo: siempre cerrado" : f < hIso ? "" : "Toca para bloquear";
-        celdas += '<button type="button" class="tl-bq-dia' + (b ? " is-bloq" : "") + (dom ? " is-dom" : "") + (f === hIso ? " is-hoy" : "") + (f < hIso ? " is-pasado" : "") + '" data-dia="' + f + '"' + (f < hIso || dom ? " disabled" : "") +
-          ' aria-label="' + esc(fechaLarga(f) + (tip ? ". " + tip : "")) + '"' + (tip ? ' data-tip="' + esc(tip) + '"' : "") + ">" + d + "</button>";
-      }
-      const item = ([b, i]) => '<li class="tl-item tl-bq-item' + (/^no$/i.test(b.activo || "") ? " is-oculto" : "") + '" data-i="' + i + '">' +
-        '<span class="tl-fecha-chip"><b>' + desdeIso(b.desde).getDate() + "</b><small>" + esc(desdeIso(b.desde).toLocaleDateString("es-CL", { month: "short" }).replace(".", "")) + "</small></span>" +
-        '<button type="button" class="tl-item-cuerpo tl-bq-abrir" data-acc="editar"><span class="tl-item-titulo">' + esc(b.motivo || "Día bloqueado") + '</span><span class="tl-item-sub">' + esc(rangoTxt(b)) + " · " + diasDe(b) + (diasDe(b) === 1 ? " día" : " días") + "</span></button>" +
-        '<label class="tl-switch tl-prod-vis"><input type="checkbox" data-k="activo"' + (/^no$/i.test(b.activo || "") ? "" : " checked") + "><span>" + (/^no$/i.test(b.activo || "") ? "Pausado" : "Bloqueado") + "</span></label></li>";
-      main.innerHTML =
-        '<div class="tl-head"><div><h1>Días bloqueados</h1><p>Los días bloqueados no se pueden elegir al encargar en guscake.cl (boleta, Arma tu torta y Banquetería). Los domingos ya están cerrados siempre.</p></div>' +
-        '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Bloquear días</button></div>" +
-        (sugeridos.length ? '<div class="tl-bq-sug"><span>Feriados próximos:</span>' + sugeridos.map(([f, n]) => '<button type="button" class="tl-chip" data-acc="feriado" data-f="' + f + '" data-n="' + esc(n) + '">' + IC.mas + esc(fechaCorta(f) + " · " + n) + "</button>").join("") + "</div>" : "") +
-        '<div class="tl-dos tl-bq-dos">' +
-        '<section class="tl-card tl-bq-cal"><div class="tl-cal-head"><button type="button" class="tl-icono-btn" data-acc="ant" aria-label="Mes anterior">' + IC.izq + "</button><h2>" + esc(mesNombre(EBQ.y, EBQ.m)) + '</h2><button type="button" class="tl-icono-btn" data-acc="sig" aria-label="Mes siguiente">' + IC.der + "</button></div>" +
-        '<div class="tl-bq-grilla">' + celdas + "</div>" +
-        '<p class="tl-bq-ley"><i class="is-bloq"></i>Bloqueado <i class="is-dom"></i>Domingo (cerrado)</p></section>' +
-        '<section class="tl-card"><h2>Próximos bloqueos <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + proximos.length + ")</span></h2>" +
-        (proximos.length ? '<ul class="tl-lista">' + proximos.map(item).join("") + "</ul>" : '<div class="tl-vacio">No hay días bloqueados. Toca un día del calendario para bloquearlo.</div>') +
-        (pasados.length ? '<details class="tl-bq-pasados"><summary>Bloqueos pasados (' + pasados.length + ')</summary><ul class="tl-lista">' + pasados.map(item).join("") + '</ul><button type="button" class="tl-enlace" data-acc="limpiar">Borrar los bloqueos pasados</button></details>' : "") +
-        "</section></div>";
-      activarTooltips(main);
-    }
-    pintar();
-    main.onclick = async (e) => {
-      const b = e.target.closest("[data-acc], [data-dia]");
-      if (!b) return;
-      try {
-        if (b.dataset.dia) {
-          const f = b.dataset.dia;
-          const i = filas.findIndex((x) => f >= x.desde && f <= finDe(x));
-          return formBloqueo(i === -1 ? { desde: f, activo: "si" } : filas[i], i === -1 ? null : i);
-        }
-        const a = b.dataset.acc;
-        if (a === "ant" || a === "sig") { const d = new Date(EBQ.y, EBQ.m + (a === "sig" ? 1 : -1), 1); EBQ.y = d.getFullYear(); EBQ.m = d.getMonth(); return pintar(); }
-        if (a === "nuevo") return formBloqueo({ desde: "", activo: "si" }, null);
-        if (a === "feriado") return guardar(filas.concat([{ desde: b.dataset.f, hasta: "", motivo: b.dataset.n, activo: "si" }]), fechaCorta(b.dataset.f) + " bloqueado (" + b.dataset.n + ")");
-        if (a === "editar") { const i = +b.closest("[data-i]").dataset.i; return formBloqueo(filas[i], i); }
-        if (a === "limpiar") {
-          if (!(await confirmar("Borrar bloqueos pasados", "Se borrarán los bloqueos que ya terminaron. No afecta a los próximos.", "Borrar"))) return;
-          return guardar(filas.filter((x) => finDe(x) >= hIso), "Bloqueos pasados borrados");
-        }
-      } catch (ex) { toast(errMsg(ex), true); }
-    };
-    main.onchange = async (e) => {
-      if (e.target.dataset.k !== "activo") return;
-      const i = +e.target.closest("[data-i]").dataset.i;
+    const feriado = (f) => { const x = FERIADOS.find(([md]) => String(f).slice(5) === md); return x ? x[1] : ""; };
+    const motivos = ["Vacaciones", "Feriado", "Agenda llena", "Evento privado"];
+    const m = abrirModal({
+      titulo: i === null ? "Bloquear " + (desde ? fechaLarga(desde) : "días") : "Editar bloqueo",
+      html: '<form class="tl-form" novalidate>' +
+        '<p class="tl-ayuda-hoja" style="margin:0">Ese día no se podrá elegir al encargar en guscake.cl (boleta, Arma tu torta y Banquetería). Desde el panel sí puedes anotar pedidos (te avisa).</p>' +
+        '<div class="tl-fila"><label class="tl-campo"><span>Desde *</span><input name="desde" type="date" min="' + hIso + '" value="' + esc(b.desde || "") + '"></label>' +
+        '<label class="tl-campo"><span>Hasta</span><input name="hasta" type="date" value="' + esc(b.hasta || "") + '"><small>Vacío = solo ese día.</small></label></div>' +
+        '<label class="tl-campo"><span>Motivo</span><input name="motivo" maxlength="60" placeholder="Ej.: Vacaciones" value="' + esc(b.motivo || (i === null ? feriado(desde) : "")) + '"><small>El cliente lo ve: «Ese día no recibimos pedidos (Vacaciones)».</small></label>' +
+        '<div class="tl-chips">' + motivos.map((t) => '<button type="button" class="tl-chip" data-motivo="' + esc(t) + '">' + esc(t) + "</button>").join("") + "</div>" +
+        '<div class="tl-error" hidden></div>' +
+        '<div class="tl-modal-acciones">' + (i !== null ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Desbloquear</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
+        '<button type="submit" class="tl-btn tl-btn--pri">' + (i === null ? "🔒 Bloquear" : "Guardar") + "</button></div></form>",
+    });
+    const f = m.el.querySelector("form");
+    f.addEventListener("click", (e) => { const c = e.target.closest("[data-motivo]"); if (c) f.motivo.value = c.dataset.motivo; });
+    const borrar = f.querySelector("[data-acc=borrar]");
+    if (borrar) borrar.addEventListener("click", async () => {
+      try { const nuevas = filas.slice(); nuevas.splice(i, 1); await guardarBloqueos(nuevas); toast("Día desbloqueado: se puede encargar otra vez"); m.cerrar(); alGuardar(b.desde); }
+      catch (ex) { toast(errMsg(ex), true); }
+    });
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const d = leerForm(f);
+      const err = f.querySelector(".tl-error");
+      const falla = (t) => { err.textContent = t; err.hidden = false; };
+      err.hidden = true;
+      if (!esIso(d.desde)) return falla("Elige desde qué día.");
+      if (d.hasta && d.hasta < d.desde) return falla("La fecha «hasta» es anterior a «desde».");
+      const fila = { desde: d.desde, hasta: d.hasta && d.hasta !== d.desde ? d.hasta : "", motivo: d.motivo.trim(), activo: "si" };
       const nuevas = filas.slice();
-      nuevas[i] = Object.assign({}, filas[i], { activo: e.target.checked ? "si" : "no" });
-      try { await guardar(nuevas, e.target.checked ? "Día bloqueado otra vez" : "Bloqueo en pausa: ese día se puede encargar"); }
-      catch (ex) { toast(errMsg(ex), true); pintar(); }
-    };
-    function formBloqueo(b, i) {
-      const m = abrirModal({
-        titulo: i === null ? "Bloquear días" : "Editar bloqueo",
-        html: '<form class="tl-form" novalidate>' +
-          '<div class="tl-fila"><label class="tl-campo"><span>Desde *</span><input name="desde" type="date" min="' + hIso + '" value="' + esc(b.desde || "") + '"></label>' +
-          '<label class="tl-campo"><span>Hasta</span><input name="hasta" type="date" value="' + esc(b.hasta || "") + '"><small>Vacío = solo ese día.</small></label></div>' +
-          '<label class="tl-campo"><span>Motivo</span><input name="motivo" maxlength="60" placeholder="Ej.: Vacaciones, Feriado, Agenda llena" value="' + esc(b.motivo || "") + '"><small>El cliente lo ve: «Ese día no recibimos pedidos (Vacaciones)».</small></label>' +
-          '<div class="tl-error" hidden></div>' +
-          '<div class="tl-modal-acciones">' + (i !== null ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Desbloquear</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
-          '<button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div></form>',
-      });
-      const f = m.el.querySelector("form");
-      const borrar = f.querySelector("[data-acc=borrar]");
-      if (borrar) borrar.addEventListener("click", async () => {
-        try { const nuevas = filas.slice(); nuevas.splice(i, 1); await guardar(nuevas, "Días desbloqueados"); m.cerrar(); }
-        catch (ex) { toast(errMsg(ex), true); }
-      });
-      f.addEventListener("submit", async (e) => {
-        e.preventDefault();
-        const d = leerForm(f);
-        const err = f.querySelector(".tl-error");
-        const falla = (t) => { err.textContent = t; err.hidden = false; };
-        err.hidden = true;
-        if (!esIso(d.desde)) return falla("Elige desde qué día.");
-        if (d.hasta && d.hasta < d.desde) return falla("La fecha «hasta» es anterior a «desde».");
-        const fila = { desde: d.desde, hasta: d.hasta && d.hasta !== d.desde ? d.hasta : "", motivo: d.motivo.trim(), activo: b.activo || "si" };
-        const nuevas = filas.slice();
-        if (i === null) nuevas.push(fila); else nuevas[i] = fila;
-        try { await conBoton(f.querySelector("[type=submit]"), () => guardar(nuevas, i === null ? "Días bloqueados en guscake.cl" : "Bloqueo guardado")); m.cerrar(); }
-        catch (ex) { falla(errMsg(ex)); }
-      });
-    }
+      if (i === null) nuevas.push(fila); else nuevas[i] = fila;
+      try {
+        await conBoton(f.querySelector("[type=submit]"), () => guardarBloqueos(nuevas));
+        toast(i === null ? rangoBloq(fila) + " bloqueado en guscake.cl" : "Bloqueo guardado");
+        m.cerrar(); alGuardar(fila.desde);
+      } catch (ex) { falla(errMsg(ex)); }
+    });
   }
 
   /* ------------------------------------------------------------------
@@ -5409,10 +5391,15 @@
     for (let k = 0; k < 7; k++) {
       const d = sumarDias(hoy, k), f = iso(d);
       const l = vivos(pedidos).filter((p) => p.fecha_entrega === f);
-      dias.push({ f, d, n: l.length, total: suma(l), bloqueado: bloqueadoEn(f) });
+      dias.push({ f, d, n: l.length, total: suma(l), bloqueado: bloqueadoEn(f), domingo: d.getDay() === 0 });
     }
-    const maxN = Math.max(1, ...dias.map((x) => x.n));
+    const maxN = Math.max(0, ...dias.map((x) => x.n));
+    // Escala fija desde 4 pedidos: así 1 pedido no se ve como un día lleno.
+    const tope = maxN <= 4 ? 4 : Math.ceil(maxN / 2) * 2;
     const total7 = dias.reduce((s, x) => s + x.n, 0);
+    const pedidos7 = vivos(pedidos).filter((p) => p.fecha_entrega >= hIso && p.fecha_entrega <= dias[6].f)
+      .sort((a, b) => (a.fecha_entrega + (a.hora_entrega || "99")).localeCompare(b.fecha_entrega + (b.hora_entrega || "99")));
+    const diaMasCargado = dias.reduce((m, x) => (x.n > m.n ? x : m), dias[0]);
 
     // ---- Estado de guscake.cl ----
     const vigenteAviso = (r) => esSi(r.activo) && !(esIso(r.desde) && r.desde > hIso) && !(esIso(r.hasta) && r.hasta < hIso);
@@ -5437,7 +5424,7 @@
       ["❓", "Preguntas frecuentes", faq ? plural(faqVis, "pregunta visible", "preguntas visibles") : "Las de la página, sin revisar", faq ? "ok" : "alerta", "#/web/faq"],
       ["🎂", "Arma tu torta", off("arma_torta") ? "Apagado" : "Encendido", off("arma_torta") ? "off" : "ok", "#/web/arma_torta"],
       ["🥂", "Banquetería", off("banqueteria") ? "En pausa" : "Encendida", off("banqueteria") ? "off" : "ok", "#/web/banqueteria"],
-      ["📅", "Próximo día bloqueado", proxBloq ? (finBloqueo(proxBloq) === proxBloq.desde ? fechaCorta(proxBloq.desde) : fechaCorta(proxBloq.desde) + " al " + fechaCorta(finBloqueo(proxBloq))) + (proxBloq.desde <= hIso ? " · hoy no se reciben pedidos" : "") : "Ninguno programado", proxBloq && proxBloq.desde <= hIso ? "alerta" : "ok", "#/web/bloqueos"],
+      ["📅", "Próximo día bloqueado", proxBloq ? (finBloqueo(proxBloq) === proxBloq.desde ? fechaCorta(proxBloq.desde) : fechaCorta(proxBloq.desde) + " al " + fechaCorta(finBloqueo(proxBloq))) + (proxBloq.desde <= hIso ? " · hoy no se reciben pedidos" : "") : "Ninguno programado", proxBloq && proxBloq.desde <= hIso ? "alerta" : "ok", "#/inicio"],
     ];
     const ESTADO_TXT = { ok: "Activo", off: "Apagado", alerta: "Revisar" };
 
@@ -5478,15 +5465,22 @@
       "</section>" +
 
       '<section class="tl-card"><h2>Próximos 7 días <span class="tl-rs-sub">' + esc(plural(total7, "pedido", "pedidos")) + " · " + esc(plata(dias.reduce((s, x) => s + x.total, 0))) + "</span></h2>" +
+      '<div class="tl-rs-graf">' +
+      '<div class="tl-rs-eje" aria-hidden="true"><span>' + tope + "</span><span>" + (tope / 2) + "</span><span>0</span></div>" +
       '<div class="tl-rs-semana" role="list">' + dias.map((x, k) => {
         const etq = k === 0 ? "Hoy" : k === 1 ? "Mañana" : x.d.toLocaleDateString("es-CL", { weekday: "short" }).replace(".", "");
-        const tip = fechaLarga(x.f) + ": " + (x.bloqueado ? "día bloqueado · " : "") + plural(x.n, "pedido", "pedidos") + (x.total ? " · " + plata(x.total) : "");
-        return '<a class="tl-rs-dia' + (k === 0 ? " is-hoy" : "") + (x.bloqueado ? " is-bloq" : "") + '" href="#/inicio" role="listitem" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
-          '<span class="tl-rs-dia-n">' + (x.n || "") + "</span>" +
-          '<span class="tl-rs-dia-barra"><i style="height:' + (x.n ? Math.max(8, (x.n / maxN) * 100) : 0).toFixed(1) + '%"></i></span>' +
-          '<span class="tl-rs-dia-etq">' + esc(etq) + "<small>" + x.d.getDate() + "</small></span>" +
-          (x.bloqueado ? '<span class="tl-rs-dia-bloq">Bloqueado</span>' : "") + "</a>";
-      }).join("") + "</div></section>" +
+        const cerrado = x.bloqueado ? "Bloqueado" : x.domingo && !x.n ? "Cerrado" : "";
+        const tip = fechaLarga(x.f) + ": " + (x.bloqueado ? "día bloqueado · " : x.domingo ? "domingo · " : "") + plural(x.n, "pedido", "pedidos") + (x.total ? " · " + plata(x.total) : "");
+        return '<a class="tl-rs-dia' + (k === 0 ? " is-hoy" : "") + (cerrado ? " is-cerrado" : "") + (x.bloqueado ? " is-bloq" : "") + '" href="#/inicio" data-ir-dia="' + x.f + '" role="listitem" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +
+          '<span class="tl-rs-dia-barra">' + (x.n ? '<i style="height:' + ((x.n / tope) * 100).toFixed(1) + '%"><b>' + x.n + "</b></i>" : "") +
+          (cerrado ? '<span class="tl-rs-dia-bloq">' + cerrado + "</span>" : "") + "</span>" +
+          '<span class="tl-rs-dia-etq">' + esc(etq) + "<small>" + x.d.getDate() + "</small>" +
+          '<em>' + (x.total ? esc(plataCorta(x.total)) : "&nbsp;") + "</em></span></a>";
+      }).join("") + "</div></div>" +
+      (total7 ? '<p class="tl-rs-graf-nota">El día con más trabajo es <strong>' + esc(diaMasCargado.f === hIso ? "hoy" : fechaLarga(diaMasCargado.f)) + "</strong> (" + esc(plural(diaMasCargado.n, "pedido", "pedidos")) + "). Toca un día para verlo en el calendario.</p>" : '<p class="tl-rs-graf-nota">No hay pedidos para los próximos 7 días.</p>') +
+      (pedidos7.length ? '<h3 class="tl-rs-graf-tit">Próximas entregas</h3><ul class="tl-mini-lista">' + pedidos7.slice(0, 6).map((p) => itemCompacto(p, true)).join("") + "</ul>" +
+        (pedidos7.length > 6 ? '<p class="tl-mini-mas">y ' + (pedidos7.length - 6) + ' más · <a href="#/inicio">ver en Inicio</a></p>' : "") : "") +
+      "</section>" +
 
       "</div>" +
 
@@ -5517,6 +5511,13 @@
     const alCambiar = () => { const el = document.getElementById("rs-conectados"); if (el && S.conectados) el.textContent = listaConectados().length; };
     document.addEventListener("gc:presencia", alCambiar);
     alSalirVista = () => document.removeEventListener("gc:presencia", alCambiar);
+    // Tocar un día del gráfico abre Inicio con ese día elegido; tocar un pedido lo abre.
+    main.onclick = (e) => {
+      const d = e.target.closest("[data-ir-dia]");
+      if (d) { const f = d.dataset.irDia, x = desdeIso(f); EP.y = x.getFullYear(); EP.m = x.getMonth(); EP.sel = f; EP.tab = "cal"; return; }
+      const v = e.target.closest("[data-acc=ver-pedido]");
+      if (v) { const p = pedidos.find((x) => String(x.id) === v.dataset.id); if (p) verPedido(p, () => navegar()); }
+    };
   }
 
   /* ------------------------------------------------------------------

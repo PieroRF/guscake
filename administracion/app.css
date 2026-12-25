@@ -1758,3 +1758,54 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
   .tl-ingreso, .tl-salida, .tl-shell--entra *, .tl-shell--sale *{animation:none !important;}
 }
 .tl-metrica--btn.tl-metrica--oscura{color:#fff;}
+
+/* =====================================================================
+   PANEL DE CONTROL · gráfico «Próximos 7 días» (escala fija, eje y líneas guía)
+   ===================================================================== */
+.tl-rs-graf{--alto:140px; position:relative; display:grid; grid-template-columns:22px minmax(0, 1fr); gap:6px; margin-top:22px;}
+.tl-rs-graf::before{content:""; position:absolute; left:28px; right:0; top:0; height:var(--alto); pointer-events:none;
+  background:linear-gradient(var(--linea), var(--linea)) top/100% 1px no-repeat, linear-gradient(var(--linea), var(--linea)) center/100% 1px no-repeat, linear-gradient(#CDBFAE, #CDBFAE) bottom/100% 1px no-repeat;
+  background-image:repeating-linear-gradient(90deg, var(--linea) 0 4px, transparent 4px 8px), repeating-linear-gradient(90deg, var(--linea) 0 4px, transparent 4px 8px), linear-gradient(#CDBFAE, #CDBFAE);}
+.tl-rs-eje{position:relative; height:var(--alto); font-family:var(--f-num); font-size:0.68rem; color:var(--suave);}
+.tl-rs-eje span{position:absolute; right:0; transform:translateY(-50%);}
+.tl-rs-eje span:nth-child(1){top:0;} .tl-rs-eje span:nth-child(2){top:50%;} .tl-rs-eje span:nth-child(3){top:100%;}
+.tl-rs-graf .tl-rs-semana{display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:4px; align-items:start;}
+.tl-rs-graf .tl-rs-dia{display:grid; grid-template-rows:var(--alto) auto; gap:6px; padding:0 0 6px; border-radius:10px; justify-items:center;}
+.tl-rs-graf .tl-rs-dia:hover{background:rgba(214,165,63,0.08);}
+.tl-rs-graf .tl-rs-dia-barra{position:relative; width:100%; height:var(--alto); background:none; border-radius:0;}
+.tl-rs-graf .tl-rs-dia-barra i{left:50%; right:auto; width:min(60%, 34px); transform:translateX(-50%); border-radius:4px 4px 0 0; background:var(--oro);}
+.tl-rs-graf .tl-rs-dia.is-hoy .tl-rs-dia-barra i{background:var(--cafe);}
+.tl-rs-graf .tl-rs-dia-barra b{position:absolute; left:50%; bottom:calc(100% + 3px); transform:translateX(-50%); font-family:var(--f-num); font-size:0.82rem; color:var(--texto);}
+.tl-rs-graf .tl-rs-dia.is-cerrado .tl-rs-dia-barra{background:repeating-linear-gradient(135deg, rgba(201,191,178,0.22) 0 5px, transparent 5px 10px);}
+.tl-rs-graf .tl-rs-dia.is-bloq .tl-rs-dia-barra{background:repeating-linear-gradient(135deg, #FBE3E7 0 5px, #FFF6F7 5px 10px);}
+.tl-rs-graf .tl-rs-dia-bloq{position:absolute; top:50%; left:50%; transform:translate(-50%, -50%) rotate(-90deg); font-size:0.62rem; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; color:var(--suave); white-space:nowrap;}
+.tl-rs-graf .tl-rs-dia.is-bloq .tl-rs-dia-bloq{color:var(--rojo);}
+.tl-rs-graf .tl-rs-dia-etq em{font-style:normal; font-family:var(--f-num); font-size:0.66rem; color:var(--suave); margin-top:1px; white-space:nowrap;}
+.tl-rs-graf-nota{margin:10px 0 0; font-size:0.84rem; color:var(--suave);}
+.tl-rs-graf-tit{margin:16px 0 8px; padding-top:12px; border-top:1px dashed var(--linea); font-size:0.78rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--suave);}
+@media (max-width:600px){ .tl-rs-graf{--alto:110px;} .tl-rs-graf .tl-rs-dia-etq{font-size:0.68rem;} }
+
+/* =====================================================================
+   INICIO · días bloqueados junto al calendario
+   ===================================================================== */
+.tl-dia-acc{display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;}
+.tl-dia-acc .tl-btn{width:100%; justify-content:center; white-space:nowrap; padding-left:10px; padding-right:10px; font-size:0.9rem; gap:6px;}
+.tl-dia-acc .tl-btn--bloq{border-color:#EDB9C2; color:var(--rojo);}
+.tl-dia-acc .tl-btn--bloq:hover{background:#FFF6F7;}
+.tl-dia-acc .tl-btn--desbloq{border-color:#C5E3D1; color:var(--verde);}
+.tl-dia-dom{display:grid; place-items:center; text-align:center; font-size:0.76rem; color:var(--suave); line-height:1.3;}
+.tl-dia-bloq{display:grid; grid-template-columns:auto minmax(0, 1fr) auto; gap:10px; align-items:center; margin:0 0 10px; padding:10px 12px; border-radius:12px; border:1px solid #EDB9C2; background:repeating-linear-gradient(135deg, #FDF0F2 0 6px, #FFF8F9 6px 12px);}
+.tl-dia-bloq-ico{font-size:1.2rem;}
+.tl-dia-bloq strong{display:block; font-size:0.9rem; color:var(--rojo);}
+.tl-dia-bloq small{display:block; font-size:0.78rem; color:var(--suave);}
+.tl-bq-cab{display:flex; justify-content:space-between; align-items:baseline; gap:8px;}
+.tl-bq-cab .tl-link{font-size:0.84rem; white-space:nowrap;}
+.tl-bq-lista{list-style:none; margin:8px 0 0; padding:0; display:grid; gap:6px;}
+.tl-bq-lista button{display:flex; align-items:center; gap:10px; width:100%; padding:6px 8px; border:1px solid var(--linea); border-radius:12px; background:#fff; text-align:left; font:inherit; color:inherit; cursor:pointer;}
+.tl-bq-lista button:hover{border-color:#EDB9C2; background:#FFF8F9;}
+.tl-bq-lista strong{display:block; font-size:0.86rem;}
+.tl-bq-lista small{display:block; font-size:0.76rem; color:var(--suave);}
+.tl-card--bloq .tl-fecha-chip{background:#FBE3E7; color:var(--rojo);}
+.tl-card--bloq .tl-bq-sug{display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:10px;}
+.tl-card--bloq .tl-bq-sug small{width:100%; color:var(--suave); font-size:0.76rem;}
+.tl-card--bloq .tl-bq-sug .tl-chip{font-size:0.78rem;}
