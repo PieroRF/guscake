@@ -1714,11 +1714,26 @@
   // Precio de 1 unidad base (1 g, 1 ml o 1 unidad) de un insumo.
   const costoBase = (ins) => (ins.precio_compra || 0) / ((ins.cantidad_compra || 1) * FACTOR[ins.unidad]);
 
+  /* Cualquier insumo se puede usar por unidad, por gramos o por mililitros.
+     Convierte la cantidad de una línea a la unidad base del insumo (g, ml o unidad):
+     entre gramos y mililitros se usa 1 ml ≈ 1 g; entre unidades y gramos, el
+     «peso de 1 unidad» del insumo. null = falta ese peso para convertir. */
+  function enBaseInsumo(ins, cant, unidad) {
+    const fi = FAMILIA[ins.unidad], fl = FAMILIA[unidad];
+    if (!fl) return null;
+    if (fi === fl) return cant * FACTOR[unidad];
+    const pu = num(ins.peso_unidad);
+    if (fl === "u") return pu > 0 ? cant * pu : null;
+    const g = cant * FACTOR[unidad];
+    if (fi === "u") return pu > 0 ? g / pu : null;
+    return g;
+  }
   function costoLinea(l, insumos) {
     const ins = insumos[l.insumo_id];
     if (!ins || !num(l.cantidad)) return { costo: 0, ok: !!ins };
-    if (FAMILIA[ins.unidad] !== FAMILIA[l.unidad]) return { costo: 0, ok: false };
-    return { costo: costoBase(ins) * num(l.cantidad) * FACTOR[l.unidad], ok: true };
+    const b = enBaseInsumo(ins, num(l.cantidad), l.unidad);
+    if (b == null) return { costo: 0, ok: false };
+    return { costo: costoBase(ins) * b, ok: true };
   }
 
   /* ---------- Cálculo de producción ----------
@@ -1735,8 +1750,8 @@
     lineas.forEach((l) => {
       const ins = insumos[l.insumo_id];
       if (!ins || !num(l.cantidad)) return;
-      const fam = FAMILIA[ins.unidad];
-      if (FAMILIA[l.unidad] !== fam) return;
+      const fam = FAMILIA[l.unidad];
+      if (!fam) return;
       if (fam === "u") {
         const pu = num(ins.peso_unidad);
         if (pu > 0) g += num(l.cantidad) * pu;
@@ -1974,7 +1989,7 @@
             return '<li><button type="button" class="tl-item" data-acc="insumo" data-id="' + i.id + '">' +
               '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(i.nombre) + "</span>" +
               '<span class="tl-item-sub">' + dec(i.cantidad_compra) + " " + esc(UNIDADES[i.unidad]) + " a " + plata(i.precio_compra) +
-              (fam === "u" ? (num(i.peso_unidad) > 0 ? " · " + dec(num(i.peso_unidad)) + " g c/u" : ' · <span class="tl-neg">sin peso por unidad</span>') : "") + "</span></span>" +
+              (num(i.peso_unidad) > 0 ? " · 1 unidad = " + dec(num(i.peso_unidad)) + " g" : fam === "u" ? ' · <span class="tl-neg">sin peso por unidad</span>' : "") + "</span></span>" +
               '<span class="tl-item-der"><strong>' + ref + "</strong></span></button></li>";
           }).join("") + "</ul>"
           : '<div class="tl-vacio">' + (q ? "Ningún insumo coincide." : "Agrega tu primer insumo: nombre, cuánto compraste y cuánto pagaste.") + "</div>";
@@ -2023,10 +2038,14 @@
       html:
         '<form class="tl-form" novalidate>' +
         '<label class="tl-campo"><span>Nombre *</span><input name="nombre" placeholder="Ej: Harina sin polvos" value="' + esc(v.nombre) + '" required></label>' +
+        '<div class="tl-campo"><span>¿Cómo lo compras?</span><div class="tl-ins-tipo" role="radiogroup">' +
+        [["masa", "Por gramaje", "g o kg"], ["vol", "Por mililitros", "ml o litros"], ["u", "Por unidad", "huevos, cajas…"]].map(([k, n, d]) =>
+          '<label><input type="radio" name="tipo" value="' + k + '"' + (FAMILIA[v.unidad] === k ? " checked" : "") + "><span><strong>" + n + "</strong><small>" + d + "</small></span></label>").join("") + "</div></div>" +
         '<div class="tl-fila"><label class="tl-campo"><span>Cantidad comprada *</span><input name="cantidad_compra" type="number" inputmode="decimal" min="0" step="any" value="' + esc(v.cantidad_compra) + '"></label>' +
-        '<label class="tl-campo"><span>Unidad</span><select name="unidad">' + Object.keys(UNIDADES).map((u) => '<option value="' + u + '"' + (u === v.unidad ? " selected" : "") + ">" + UNIDADES[u] + "</option>").join("") + "</select></label></div>" +
+        '<label class="tl-campo" id="ins-uni"><span>Unidad</span><select name="unidad"></select></label></div>' +
         '<label class="tl-campo"><span>Precio pagado por esa cantidad ($) *</span><input name="precio_compra" type="number" inputmode="numeric" min="0" step="1" value="' + (v.precio_compra != null ? v.precio_compra : "") + '"></label>' +
-        '<label class="tl-campo" id="ins-peso"><span>Peso de cada unidad (g)</span><input name="peso_unidad" type="number" inputmode="decimal" min="0" step="any" placeholder="Ej.: 55 (un huevo)" value="' + (num(v.peso_unidad) > 0 ? esc(v.peso_unidad) : "") + '"><small>Sirve para saber cuánto pesa la preparación. Déjalo vacío si no se come (cajas, velas).</small></label>' +
+        '<label class="tl-campo" id="ins-peso"><span>Peso de 1 unidad (g)</span><input name="peso_unidad" type="number" inputmode="decimal" min="0" step="any" placeholder="Ej.: 55 (un huevo)" value="' + (num(v.peso_unidad) > 0 ? esc(v.peso_unidad) : "") + '"><small></small></label>' +
+        '<p class="tl-ins-nota">En las recetas podrás agregarlo por <strong>unidad</strong>, <strong>gramos</strong> o <strong>mililitros</strong>: se convierte solo (1 ml ≈ 1 g; para unidades se usa el peso de 1 unidad).</p>' +
         '<div class="tl-aviso" id="ins-ref">—</div>' +
         '<label class="tl-campo"><span>Notas</span><input name="notas" placeholder="Marca, proveedor…" value="' + esc(v.notas) + '"></label>' +
         '<div class="tl-error" hidden></div>' +
@@ -2043,8 +2062,22 @@
         : "Equivale a <strong>" + plata(costoBase(i) * 1000) + "</strong> por " + (fam === "masa" ? "kilo" : "litro") + " (" + plata(costoBase(i) * 100) + " cada 100 " + BASE[fam] + ").";
     };
     const $peso = m.el.querySelector("#ins-peso");
-    const verPeso = () => { $peso.hidden = f.unidad.value !== "unidad"; };
-    f.addEventListener("input", () => { actualizarRef(); verPeso(); }); actualizarRef(); verPeso();
+    const $uni = m.el.querySelector("#ins-uni");
+    // Unidades según cómo se compra: gramaje (g/kg), mililitros (ml/litro) o por unidad.
+    const pintarUnidades = () => {
+      const fam = (f.querySelector('[name="tipo"]:checked') || {}).value || "masa";
+      const previa = f.unidad.value || v.unidad;
+      const lista = UNIDADES_DE[fam];
+      f.unidad.innerHTML = lista.map((u) => '<option value="' + u + '"' + (u === previa ? " selected" : "") + ">" + UNIDADES[u] + "</option>").join("");
+      if (lista.indexOf(previa) === -1) f.unidad.value = fam === "u" ? "unidad" : fam === "masa" ? "kg" : "l";
+      $uni.hidden = fam === "u";
+      $peso.querySelector("small").textContent = fam === "u"
+        ? "Sirve para usarlo en gramos en las recetas y para el peso de la preparación. Déjalo vacío si no se come (cajas, velas)."
+        : "Opcional: escríbelo si a veces lo usas por unidad (ej.: 1 barra de chocolate = 20 g, 1 sobre = 10 g).";
+    };
+    f.addEventListener("change", (e) => { if (e.target.name === "tipo") { pintarUnidades(); actualizarRef(); } });
+    f.addEventListener("input", actualizarRef);
+    pintarUnidades(); actualizarRef();
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
       const d = leerForm(f);
@@ -2052,7 +2085,7 @@
       err.hidden = true;
       const fila = { nombre: d.nombre, unidad: d.unidad, cantidad_compra: num(d.cantidad_compra), precio_compra: Math.round(num(d.precio_compra)), notas: d.notas, actualizado: new Date().toISOString() };
       // Peso por unidad (columna nueva de supabase.sql): solo se envía si se usa.
-      const pu = d.unidad === "unidad" ? num(d.peso_unidad) : 0;
+      const pu = num(d.peso_unidad);
       if (pu > 0 || (ins && "peso_unidad" in ins)) fila.peso_unidad = pu > 0 ? pu : null;
       if (!fila.nombre || fila.cantidad_compra <= 0 || d.precio_compra === "" || fila.precio_compra < 0) { err.textContent = "Completa nombre, cantidad (mayor que 0) y precio."; err.hidden = false; return; }
       try {
@@ -2154,9 +2187,7 @@
 
     function pintarLineas() {
       $lin.innerHTML = lineas.map((l, i) => {
-        const ins = insumos[l.insumo_id];
-        const fam = ins ? FAMILIA[ins.unidad] : null;
-        const unidades = fam ? UNIDADES_DE[fam] : Object.keys(UNIDADES);
+        const unidades = ["g", "kg", "ml", "l", "unidad"];
         return '<div class="tl-linea" data-i="' + i + '">' +
           '<select data-k="insumo_id" aria-label="Insumo">' + opcionesInsumo(l.insumo_id) + "</select>" +
           '<input data-k="cantidad" type="number" inputmode="decimal" min="0" step="any" placeholder="Cant." aria-label="Cantidad" value="' + esc(l.cantidad) + '">' +
@@ -2176,7 +2207,7 @@
         const l = lineas[+el.dataset.i];
         const ins = insumos[l.insumo_id];
         const c = costoLinea(l, insumos);
-        el.querySelector(".tl-linea-costo").innerHTML = ins && num(l.cantidad) ? (c.ok ? plata(c.costo) : '<em class="tl-neg">No compatible</em>') : "—";
+        el.querySelector(".tl-linea-costo").innerHTML = ins && num(l.cantidad) ? (c.ok ? plata(c.costo) : '<em class="tl-neg" title="Para convertir entre unidades y gramos, escribe en Insumos cuánto pesa 1 unidad de ' + esc(ins.nombre) + '">Falta peso de 1 u.</em>') : "—";
       });
       // tabla de tamaños
       calc.forEach((x, i) => {
@@ -2212,7 +2243,8 @@
         l[k] = e.target.value;
         if (k === "insumo_id") {
           const ins = insumos[l.insumo_id];
-          if (ins && FAMILIA[ins.unidad] !== FAMILIA[l.unidad]) l.unidad = BASE[FAMILIA[ins.unidad]];
+          // Se propone la unidad en que se compró; se puede cambiar a gramos, ml o unidades.
+          if (ins) l.unidad = BASE[FAMILIA[ins.unidad]];
           pintarLineas();
         }
       }
@@ -2257,7 +2289,7 @@
       const validas = lineas.filter((l) => l.insumo_id && num(l.cantidad) > 0);
       const malas = validas.filter((l) => !costoLinea(l, insumos).ok);
       if (!d.nombre) { err.textContent = "Escribe el nombre de la receta."; err.hidden = false; return; }
-      if (malas.length) { err.textContent = "Hay insumos con una unidad que no corresponde (por ejemplo, gramos para algo que se compra por litro)."; err.hidden = false; return; }
+      if (malas.length) { err.textContent = "Para usar " + [...new Set(malas.map((l) => (insumos[l.insumo_id] || {}).nombre))].join(", ") + " con esa unidad, escribe en Insumos cuánto pesa 1 unidad (por ejemplo, 1 huevo = 55 g)."; err.hidden = false; return; }
       const fila = {
         nombre: d.nombre,
         horas_trabajo: Math.max(0, num(d.horas_trabajo)),

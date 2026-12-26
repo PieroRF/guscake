@@ -1827,3 +1827,14 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-permisos > small{color:var(--suave); font-size:0.78rem;}
 .tl-usuario-areas{color:var(--cafe-3, #6B4A33); font-weight:600;}
 .tl-usuario-areas.is-vacio{color:var(--rojo);}
+
+/* Insumo: cómo se compra (gramaje, mililitros o unidad) */
+.tl-ins-tipo{display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;}
+.tl-ins-tipo label{display:flex; cursor:pointer;}
+.tl-ins-tipo input{position:absolute; opacity:0; pointer-events:none;}
+.tl-ins-tipo span{flex:1; display:block; text-align:center; padding:9px 6px; border:1px solid var(--linea); border-radius:12px; background:#fff; transition:border-color 0.15s ease, box-shadow 0.15s ease;}
+.tl-ins-tipo strong{display:block; font-size:0.86rem;}
+.tl-ins-tipo small{display:block; color:var(--suave); font-size:0.74rem;}
+.tl-ins-tipo input:checked + span{border-color:var(--oro); box-shadow:0 0 0 3px rgba(217,169,79,0.18); background:#FFFBF2;}
+.tl-ins-tipo input:focus-visible + span{outline:2px solid var(--cafe); outline-offset:2px;}
+.tl-ins-nota{margin:0; font-size:0.8rem; color:var(--suave); line-height:1.45;}
