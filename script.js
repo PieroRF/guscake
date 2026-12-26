@@ -841,6 +841,8 @@ vitrinaEl.addEventListener("click", (e) => {
   if (!chip) return;
   const card = chip.closest(".product-card");
   card.querySelectorAll(".price-chip").forEach(c => c.classList.remove("active"));
+  const pv = window.GC_VISITA && PRODUCTS.find(x => x.id === card.dataset.id);
+  if (pv) window.GC_VISITA("producto", pv.name);
   chip.classList.add("active");
   const priceEl = card.querySelector(".product-price");
   priceEl.innerHTML = precioVitrina({ price: Number(chip.dataset.price), regular: Number(chip.dataset.regular) || 0 });
@@ -853,6 +855,7 @@ vitrinaEl.addEventListener("click", (e) => {
 let cart = {}; // { "id::label": { name, label, price, qty, emoji } }
 
 function addToCart(key, item, btn) {
+  if (window.GC_VISITA && item && item.name) window.GC_VISITA("carrito", item.name);
   if (cart[key]) {
     cart[key].qty += 1;
   } else {
@@ -1009,6 +1012,7 @@ vitrinaEl.addEventListener("click", (e) => {
   if (!photo || photo.style.display === "none") return;
   const card = photo.closest(".product-card");
   const p = card && PRODUCTS.find(x => x.id === card.dataset.id);
+  if (p && window.GC_VISITA) window.GC_VISITA("producto", p.name);
   openLightbox(photo.src, p ? p.name : photo.alt, p ? p.desc : "");
 });
 

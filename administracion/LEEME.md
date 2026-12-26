@@ -104,10 +104,14 @@ El servicio de correo que trae Supabase **solo envía a los miembros de tu cuent
 Mientras no hagas este paso, usa **Crear la cuenta yo**.
 
 ### 10. Panel de control (administrador)
-En **Panel de control** (en el celular: **Más → Panel de control**) hay tres pestañas:
-- **Resumen:** saludo con las entregas de hoy, pedidos abiertos y conectados; lo vendido en el mes, pedidos y saldo por cobrar (comparados con el mes anterior a la misma fecha); **Necesita tu atención** (pedidos web sin revisar, atrasados, entregas de hoy con saldo, personas esperando acceso, productos sin foto o sin precio, cupones que vencen en 7 días, galería y preguntas frecuentes por revisar); **Próximos 7 días** (gráfico de pedidos por día con escala fija desde 4, monto de cada día, domingos y días bloqueados marcados, el día con más trabajo y la lista de las próximas entregas; tocar un día lo abre en el calendario de Inicio); **Estado de guscake.cl** (decoración, promoción, vitrina, cupones, quiz, galería, preguntas frecuentes, Arma tu torta, Banquetería y próximo día bloqueado, cada uno con su enlace), la actividad reciente y accesos rápidos.
-- **Actividad:** **conectados ahora**, en vivo (quién tiene abierto el panel, en qué sección y desde qué dispositivo) y todo lo que el equipo agrega, cambia o elimina, agrupado por día. Se filtra por tipo (pedidos, página web, gastos y costos, equipo, conexiones), por persona y con un buscador; «Ver actividad más antigua» trae hasta 200 movimientos. Se guarda 60 días.
-- **Usuarios:** quién puede entrar, con qué tipo de perfil y qué puede modificar.
+En **Panel de control** (en el celular: **Más → Panel de control**) hay cinco pestañas:
+- **Resumen:** **meta de ventas del mes** (botón «Fijar meta»: una barra muestra lo vendido, lo agendado y una marca de dónde deberías ir hoy para llegar); saludo con las entregas de hoy, pedidos abiertos y conectados; lo vendido en el mes, pedidos y saldo por cobrar (comparados con el mes anterior a la misma fecha); **Necesita tu atención** (pedidos web sin revisar, atrasados, entregas de hoy con saldo, personas esperando acceso, productos sin foto o sin precio, cupones que vencen en 7 días, galería y preguntas frecuentes por revisar); **Próximos 7 días** (gráfico de pedidos por día con escala fija desde 4, monto de cada día, domingos y días bloqueados marcados, el día con más trabajo y la lista de las próximas entregas; tocar un día lo abre en el calendario de Inicio); **Estado de guscake.cl** (decoración, promoción, vitrina, cupones, quiz, galería, preguntas frecuentes, Arma tu torta, Banquetería y próximo día bloqueado, cada uno con su enlace), la actividad reciente y accesos rápidos.
+- **Actividad:** **Cambios recientes** arriba (ver «Deshacer cambios» más abajo); **conectados ahora**, en vivo (quién tiene abierto el panel, en qué sección y desde qué dispositivo) y todo lo que el equipo agrega, cambia o elimina, agrupado por día. Se filtra por tipo (pedidos, página web, gastos y costos, equipo, conexiones), por persona y con un buscador; «Ver actividad más antigua» trae hasta 200 movimientos. Se guarda 60 días.
+- **Usuarios:** quién puede entrar, con qué tipo de perfil y qué puede modificar. El botón **Historial** de cada persona muestra lo que hizo en los últimos 7 días: pedidos creados, precios cambiados, productos ocultados y eliminaciones (con su botón para deshacer), otros movimientos y sus últimos ingresos al panel.
+- **Visitas:** cuántas personas entran a guscake.cl (7, 30 o 90 días), páginas vistas, gráfico de visitas por día (con un punto verde los días con pedidos web), el camino **visitaron → miraron un producto → agregaron al carrito → hicieron un pedido web**, productos más mirados, páginas más visitadas y de dónde llegan (Instagram, Google, WhatsApp, directo). Es gratis y anónimo: cada visita usa un número al azar que dura mientras la pestaña está abierta, sin cookies, sin IP ni datos personales. No se cuentan los dispositivos del equipo (los que han entrado al panel), los robots ni las pruebas en el computador. Los datos se guardan 400 días.
+- **Seguridad:** **Respaldo descargable** (un Excel con una hoja por cada cosa: pedidos, clientes, productos, insumos, recetas, insumos de cada receta, gastos, cupones, categorías y usuarios); **Cerrar sesión a distancia** (saca a alguien de todos sus dispositivos, por ejemplo si pierde el celular; tendrá que volver a ingresar con su contraseña); y el **Registro de ingresos**: quién entró, a qué hora y desde qué dispositivo, más los intentos fallidos (contraseña incorrecta, fuera de horario). Si hay 5 o más intentos fallidos en 24 horas aparece una alerta. Se guarda 6 meses.
+
+**Deshacer cambios:** en **Actividad → Cambios recientes** (y en el Historial de cada persona) aparecen los cambios de pedidos, productos, insumos, recetas, gastos y cupones de los últimos 45 días. Cada uno tiene su botón: **Restaurar** (algo eliminado vuelve tal como estaba; una receta vuelve con sus insumos), **Deshacer** (un cambio vuelve al valor anterior, por ejemplo un precio mal puesto) o **Quitar** (algo creado por error se elimina). Solo se puede deshacer el cambio **más reciente** de cada cosa: si después hubo otro cambio sobre lo mismo, primero se deshace ese. Solo el administrador puede deshacer.
 
 **Avisos flotantes:** mientras tienes Administración abierta, cada vez que alguien del equipo se conecta o cambia algo aparece arriba una ventana del tipo «Gustavo Riquelme se ha conectado» o «Gustavo Riquelme agregó un pedido». Desaparece sola a los 3 segundos. Solo los ve el administrador, y no aparecen por tus propios cambios.
 
@@ -175,7 +179,14 @@ Al anotar un pedido eliges los productos de la lista de la vitrina (con su tama�
 
 ## Reportes
 - **Reporte del mes**: ventas, gastos, resultado, pedidos, clientes (personas distintas que compraron), productos vendidos, lo cobrado y lo por cobrar, comparado con el mes anterior; ventas por semana, lo más vendido, gastos por categoría y la lista de pedidos. Se descarga en **PDF** (botón «Descargar PDF», elige «Guardar como PDF») o en **Excel**. También está en el botón «Reporte del mes» de Inicio.
+- **Comparación anual** (dentro del Reporte del mes): este mes contra el mismo mes del año pasado (por ejemplo, diciembre 2026 vs diciembre 2025) en ventas, pedidos, clientes, productos vendidos, gastos y resultado. Útil por la temporada.
 - **Ranking de productos**: lo más vendido por unidades o por ingresos, por período y categoría, con podio, ventas por categoría y productos visibles que nadie pidió. Los pedidos antiguos (anotados como texto, por ejemplo «2x Torta Tres Leches») se cuentan leyendo ese texto; los nuevos usan la lista exacta de productos.
+
+- **Clientes**: quiénes compran más, cuántos pedidos y cuánto llevan, cuándo fue su último pedido y desde cuándo son clientes. Filtros: **Frecuentes** (3 o más pedidos), **Volvieron este mes** (clientes con pedidos anteriores que compraron este mes), **Dejaron de comprar** (2 o más pedidos y ninguno en más de 4 meses) y **Una sola compra**. Tocar un cliente muestra todos sus pedidos y un enlace a WhatsApp. Se reconocen por el **teléfono** (o por el nombre, si no dejaron teléfono).
+
+**Clientes conocidos al anotar un pedido:** mientras escribes el nombre o el teléfono, el panel sugiere clientes que ya compraron; al tocar uno se completan nombre, teléfono y dirección. Si el teléfono coincide con un cliente anterior aparece «⭐ Cliente conocido: N pedidos anteriores · último el …». El aviso también aparece al abrir un pedido.
+
+**Mayúsculas:** el nombre del cliente y la dirección de cada pedido se guardan siempre en MAYÚSCULAS, sin importar cómo se escriban (también los que llegan desde la página web). Los pedidos antiguos se pasan a mayúsculas al ejecutar `supabase.sql`.
 
 ## Datos siempre al día
 El panel se actualiza solo: cuando alguien agrega o cambia un pedido, gasto, insumo, receta o producto (en cualquier equipo), la pantalla abierta se vuelve a cargar en unos segundos, sin perder el lugar. Si hay una ventana abierta o estás escribiendo, espera a que termines. Al volver a la app en el celular, también trae lo último. En el pedido, el **saldo por cobrar** se calcula mientras escribes el total y el abono.
@@ -227,9 +238,13 @@ Hay dos tipos de perfil:
 | Pedidos y calendario | Inicio: anotar y editar pedidos, bloquear días, ruta del día |
 | Costos | Insumos, recetas y cálculo de cobro |
 | Gastos | Anotar y editar gastos |
-| Reportes | Reporte del mes y ranking (solo ver) |
+| Reportes | Reporte del mes, ranking y clientes (solo ver) |
 | Productos y ofertas | Página web → Productos, categorías, Cupones y ofertas |
 | Contenido de la página | Página web → Avisos, Arma tu torta, Banquetería, Galería, Preguntas frecuentes, Quiz y Ajustes |
+
+Cada área tiene tres niveles: **No**, **Solo ver** (puede revisar el área pero no cambiar nada, por ejemplo ver los costos sin tocar las recetas; arriba aparece el aviso «Solo puedes ver esta sección») y **Ver y modificar**. Los atajos (Todo, Solo ver todo, Ventas, Cocina, Página web) marcan varias áreas de una vez.
+
+**Horario de acceso:** en «Perfil y permisos» se puede limitar a un usuario a ciertos días y horas (hora de Chile), por ejemplo lunes a viernes de 08:00 a 19:00. Fuera de ese horario ve la pantalla «Fuera de tu horario», no puede entrar y la base de datos tampoco le deja modificar nada. Al administrador no se le aplica.
 
 - **Mi perfil** está siempre disponible. Un usuario sin áreas solo ve Mi perfil.
 - Las secciones que no tiene permitidas no aparecen en su menú.
@@ -241,7 +256,9 @@ La **receta es la preparación completa** (toda la masa, todo el relleno). En la
 
 1. **Ingredientes** de la preparación completa (insumo, cantidad, unidad; el costo de cada uno aparece al lado).
 2. **Mano de obra y costos:** horas de trabajo, valor hora, empaque por unidad, gastos operativos (%), ganancia (%) y redondeo. Cada receta guarda los suyos; una receta nueva parte con los de **Ajustes**.
-3. **Pesos y gramaje:** el **peso final** de la preparación y cuántos gramos pesa una unidad (o cada tamaño).
+3. **Cuántos salen, pesos y gramaje:** **¿cuántos productos salen de esta receta?** (botones − y +; por ejemplo, si con la receta haces 3 tortas, pon 3), el **peso final** de la preparación y, si quieres, cuántos gramos pesa una unidad (o cada tamaño).
+
+**Por unidades o por peso:** si no escribes el gramaje, la preparación se divide en partes iguales según **cuántos salen**: con 3 tortas, cada una lleva 1/3 de los insumos y de la mano de obra, más su empaque, gastos y ganancia, y ese es el precio por unidad. Si escribes el gramaje de la unidad, se reparte por peso (y el panel te avisa). Si el producto tiene varios tamaños, cada uno necesita su gramaje.
 
 El **precio sugerido** se muestra de dos formas: **1 kg** del producto (sin empaque) y **por unidad**, según el gramaje definido. Cada unidad se lleva la parte de la preparación que le toca según su **peso**:
 

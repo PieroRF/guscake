@@ -18,6 +18,43 @@
   const SECCIONES = ["avisos", "arma_torta", "banqueteria", "quiz"];
   const html = document.documentElement;
 
+  // ---------- Visitas anónimas (para el panel: Control > Visitas) ----------
+  // Sin cookies ni IP: un número al azar que vive solo mientras la pestaña está abierta.
+  // No cuenta al equipo (quien entró al panel en este navegador), ni robots, ni pruebas locales.
+  (function () {
+    try {
+      const nav = navigator;
+      if (/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(location.hostname) || location.protocol === "file:") return;
+      if (localStorage.getItem("gc_equipo") === "1") return;
+      if (nav.webdriver || /bot|crawl|spider|slurp|preview|lighthouse|headless/i.test(nav.userAgent || "")) return;
+      let sid = sessionStorage.getItem("gc_s");
+      if (!/^[a-z0-9]{8,20}$/.test(sid || "")) {
+        sid = (Math.random().toString(36).slice(2) + Date.now().toString(36)).slice(0, 16);
+        sessionStorage.setItem("gc_s", sid);
+      }
+      const movil = /Mobi|Android|iPhone|iPad/i.test(nav.userAgent || "");
+      const recientes = {};
+      const enviar = (tipo, dato) => {
+        const k = tipo + "|" + (dato || "") + "|" + location.pathname;
+        const ahora = Date.now();
+        if (recientes[k] && ahora - recientes[k] < 30000) return;
+        recientes[k] = ahora;
+        const e = { s: sid, t: tipo, p: location.pathname.slice(0, 120), m: movil };
+        if (dato) e.d = String(dato).slice(0, 120);
+        if (tipo === "visita" && document.referrer) {
+          try { const h = new URL(document.referrer).hostname; if (h && h !== location.hostname) e.o = h.slice(0, 80); } catch (_) {}
+        }
+        fetch(URL_BASE + "/rest/v1/rpc/registrar_visita", {
+          method: "POST", keepalive: true,
+          headers: { apikey: CLAVE, "Content-Type": "application/json" },
+          body: JSON.stringify({ e }),
+        }).catch(() => {});
+      };
+      window.GC_VISITA = enviar;
+      enviar("visita");
+    } catch (_) {}
+  })();
+
   // Estilos para ocultar lo que esté apagado (van aquí para no tocar el CSS de cada página).
   const css = document.createElement("style");
   css.textContent =

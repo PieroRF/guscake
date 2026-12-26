@@ -833,6 +833,333 @@ create policy fotos_borrar on storage.objects for delete to authenticated
   using (bucket_id = 'productos' and (public.puede('productos') or public.puede('web')));
 
 -- =====================================================================
+-- PANEL DE CONTROL: EQUIPO, CLIENTES, VISITAS Y SEGURIDAD
+--   · Horario de acceso por usuario y «cerrar sesión a distancia».
+--   · Permiso «solo ver» (permisos «area:ver»: ven, pero no modifican).
+--   · Historial de cambios para deshacer errores (30-45 días).
+--   · Metas de ventas por mes.
+--   · Nombres de clientes y direcciones siempre en MAYÚSCULAS.
+--   · Visitas de guscake.cl (anónimas, sin cookies ni IP).
+--   · Registro de ingresos al panel (y los intentos fallidos).
+-- =====================================================================
+alter table public.perfiles add column if not exists horario jsonb;          -- {"dias":[1..7],"desde":"08:00","hasta":"20:00"}
+alter table public.perfiles add column if not exists cerrar_antes timestamptz; -- sesiones iniciadas antes de esto quedan cerradas
+
+-- ¿Ahora (hora de Chile) está dentro del horario? Sin horario = siempre.
+create or replace function public.en_horario(h jsonb) returns boolean
+language plpgsql stable set search_path = public as $$
+declare ahora timestamp := now() at time zone 'America/Santiago'; d text; v_desde time; v_hasta time;
+begin
+  if h is null or jsonb_typeof(h) <> 'object' then return true; end if;
+  d := extract(isodow from ahora)::int::text;
+  if jsonb_typeof(h->'dias') = 'array' and not exists (select 1 from jsonb_array_elements_text(h->'dias') x where x = d) then return false; end if;
+  begin v_desde := coalesce(nullif(h->>'desde', '')::time, '00:00'); exception when others then v_desde := '00:00'; end;
+  begin v_hasta := coalesce(nullif(h->>'hasta', '')::time, '23:59:59'); exception when others then v_hasta := '23:59:59'; end;
+  return ahora::time >= v_desde and ahora::time < v_hasta + interval '1 minute';
+end $$;
+
+-- ¿La sesión se inició después del último «cerrar sesión a distancia»?
+-- (usa la hora de inicio de sesión que trae el token de Supabase).
+create or replace function public.sesion_vigente(corte timestamptz) returns boolean
+language plpgsql stable set search_path = public as $$
+declare t text;
+begin
+  if corte is null then return true; end if;
+  t := auth.jwt()->'amr'->0->>'timestamp';
+  if t is null or t !~ '^\d{9,11}$' then return true; end if;
+  return to_timestamp(t::bigint) > corte;
+end $$;
+
+create or replace function public.es_activo()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from perfiles where id = auth.uid() and activo
+                 and (rol = 'admin' or public.en_horario(horario)) and public.sesion_vigente(cerrar_antes));
+$$;
+create or replace function public.es_admin()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from perfiles where id = auth.uid() and activo and rol = 'admin' and public.sesion_vigente(cerrar_antes));
+$$;
+-- Modificar un área: «area» en permisos (con «area:ver» solo se mira).
+create or replace function public.puede(area text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from perfiles where id = auth.uid() and activo and public.sesion_vigente(cerrar_antes)
+                 and (rol = 'admin' or (public.en_horario(horario) and (permisos is null or area = any(permisos)))));
+$$;
+
+-- Solo el administrador cambia perfil, acceso, permisos, horario o cierra sesiones.
+create or replace function public.proteger_perfil()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.rol = 'pastelero' then new.rol := 'usuario'; end if;
+  if auth.uid() is null then
+    return new;
+  end if;
+  if (new.rol is distinct from old.rol or new.activo is distinct from old.activo
+      or new.permisos is distinct from old.permisos or new.horario is distinct from old.horario
+      or new.cerrar_antes is distinct from old.cerrar_antes) and not public.es_admin() then
+    raise exception 'Solo un administrador puede cambiar el perfil, el acceso, los permisos o el horario.';
+  end if;
+  if old.id = auth.uid() and (new.rol <> 'admin' or not new.activo) and old.rol = 'admin' then
+    raise exception 'No puedes quitarte a ti mismo el rol de administrador.';
+  end if;
+  new.email := old.email;
+  return new;
+end $$;
+
+-- Cerrar sesión a distancia: corta todas las sesiones abiertas de un usuario.
+create or replace function public.cerrar_sesiones(p_usuario uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.es_admin() then raise exception 'Solo un administrador puede cerrar sesiones.' using errcode = '42501'; end if;
+  update public.perfiles set cerrar_antes = now() where id = p_usuario;
+  -- Además invalida las sesiones guardadas (si Supabase lo permite).
+  begin delete from auth.sessions where user_id = p_usuario; exception when others then null; end;
+end $$;
+revoke execute on function public.cerrar_sesiones(uuid) from anon, public;
+grant execute on function public.cerrar_sesiones(uuid) to authenticated;
+
+-- ---------- Metas de ventas: {"2026-12": 1500000, …} (solo el administrador) ----------
+alter table public.ajustes add column if not exists metas jsonb not null default '{}'::jsonb;
+create or replace function public.proteger_ajustes() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and (new.avisos_correos is distinct from old.avisos_correos or new.metas is distinct from old.metas) and not public.es_admin() then
+    raise exception 'Solo el administrador puede cambiar los correos de aviso y las metas.' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+
+-- ---------- Clientes: nombre y dirección siempre en MAYÚSCULAS ----------
+create or replace function public.pedido_mayusculas() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  new.cliente := upper(btrim(coalesce(new.cliente, '')));
+  new.direccion := upper(btrim(coalesce(new.direccion, '')));
+  return new;
+end $$;
+drop trigger if exists pedidos_mayusculas on public.pedidos;
+create trigger pedidos_mayusculas before insert or update of cliente, direccion on public.pedidos
+  for each row execute function public.pedido_mayusculas();
+update public.pedidos set cliente = upper(btrim(cliente)), direccion = upper(btrim(direccion))
+ where cliente is distinct from upper(btrim(cliente)) or direccion is distinct from upper(btrim(direccion));
+
+-- ---------- Historial de cambios (para ver qué hizo cada uno y deshacer) ----------
+create table if not exists public.historial_cambios (
+  id            bigint generated always as identity primary key,
+  creado        timestamptz not null default now(),
+  usuario       uuid references auth.users(id) on delete set null,
+  tabla         text not null,
+  fila_id       text not null,
+  op            text not null check (op in ('INSERT', 'UPDATE', 'DELETE')),
+  antes         jsonb,
+  despues       jsonb,
+  deshecho      timestamptz,
+  deshecho_por  uuid references auth.users(id) on delete set null
+);
+create index if not exists historial_cambios_creado on public.historial_cambios (creado desc);
+create index if not exists historial_cambios_fila on public.historial_cambios (tabla, fila_id);
+create index if not exists historial_cambios_usuario on public.historial_cambios (usuario, creado desc);
+alter table public.historial_cambios enable row level security;
+drop policy if exists historial_ver on public.historial_cambios;
+create policy historial_ver on public.historial_cambios for select to authenticated using (public.es_admin());
+revoke all on public.historial_cambios from anon;
+grant select on public.historial_cambios to authenticated;
+
+-- Anota cada cambio hecho por alguien del equipo (no los de la página web ni los automáticos).
+create or replace function public.anotar_cambio() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_old jsonb; v_new jsonb;
+begin
+  if auth.uid() is null or coalesce(current_setting('gc.deshaciendo', true), '') = '1' then return null; end if;
+  if tg_op = 'INSERT' then
+    if tg_table_name = 'receta_insumos' then return null; end if;
+    v_new := to_jsonb(new);
+  elsif tg_op = 'DELETE' then
+    v_old := to_jsonb(old);
+  else
+    if tg_table_name = 'receta_insumos' then return null; end if;
+    v_old := to_jsonb(old); v_new := to_jsonb(new);
+    if (v_old - 'actualizado' - 'web_notificado') = (v_new - 'actualizado' - 'web_notificado') then return null; end if;
+  end if;
+  insert into public.historial_cambios (usuario, tabla, fila_id, op, antes, despues)
+  values (auth.uid(), tg_table_name, coalesce(v_new, v_old)->>'id', tg_op, v_old, v_new);
+  return null;
+end $$;
+do $$
+declare t text;
+begin
+  foreach t in array array['pedidos', 'productos', 'insumos', 'recetas', 'receta_insumos', 'gastos', 'cupones'] loop
+    execute format('drop trigger if exists anotar_cambio on public.%I', t);
+    execute format('create trigger anotar_cambio after insert or update or delete on public.%I for each row execute function public.anotar_cambio()', t);
+  end loop;
+end $$;
+create or replace function public.limpiar_historial() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.historial_cambios where creado < now() - interval '45 days';
+  return null;
+end $$;
+drop trigger if exists historial_limpiar on public.historial_cambios;
+create trigger historial_limpiar after insert on public.historial_cambios
+  for each statement execute function public.limpiar_historial();
+revoke execute on function public.anotar_cambio(), public.limpiar_historial(), public.pedido_mayusculas() from anon, authenticated, public;
+
+-- Deshacer: vuelve una fila a como estaba (restaura lo eliminado, revierte lo
+-- modificado o quita lo creado). Solo el cambio más reciente de cada cosa.
+create or replace function public.deshacer_cambio(p_id bigint) returns text
+language plpgsql security definer set search_path = public as $$
+declare h public.historial_cambios; cols text; n int;
+begin
+  if not public.es_admin() then raise exception 'Solo un administrador puede deshacer cambios.' using errcode = '42501'; end if;
+  select * into h from public.historial_cambios where id = p_id for update;
+  if not found then raise exception 'Ese cambio ya no está en el historial.'; end if;
+  if h.deshecho is not null then raise exception 'Ese cambio ya se deshizo.'; end if;
+  if h.tabla not in ('pedidos', 'productos', 'insumos', 'recetas', 'gastos', 'cupones') then raise exception 'Este cambio no se puede deshacer.'; end if;
+  if exists (select 1 from public.historial_cambios x where x.tabla = h.tabla and x.fila_id = h.fila_id and x.id > h.id and x.deshecho is null) then
+    raise exception 'Hay cambios posteriores en lo mismo: deshaz primero el más reciente.';
+  end if;
+  perform set_config('gc.deshaciendo', '1', true);
+  select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into cols
+    from information_schema.columns where table_schema = 'public' and table_name = h.tabla and column_name <> 'id';
+  if h.op = 'INSERT' then
+    execute format('delete from public.%I where id = $1', h.tabla) using h.fila_id::bigint;
+  elsif h.op = 'DELETE' then
+    begin
+      execute format('insert into public.%I overriding system value select * from jsonb_populate_record(null::public.%I, $1)', h.tabla, h.tabla) using h.antes;
+    exception
+      when unique_violation then raise exception 'Ya existe otra vez: no hace falta restaurarlo.';
+      when foreign_key_violation then raise exception 'No se puede restaurar: depende de algo que también se eliminó.';
+    end;
+  else
+    execute format('update public.%I set (%s) = (select %s from jsonb_populate_record(null::public.%I, $1)) where id = $2', h.tabla, cols, cols, h.tabla)
+      using h.antes, h.fila_id::bigint;
+    get diagnostics n = row_count;
+    if n = 0 then raise exception 'Ya no existe: se eliminó después.'; end if;
+  end if;
+  -- Una receta vuelve con los insumos que tenía en ese momento.
+  if h.tabla = 'recetas' and h.op in ('UPDATE', 'DELETE') and exists (
+      select 1 from public.historial_cambios x where x.tabla = 'receta_insumos' and x.op = 'DELETE'
+         and x.antes->>'receta_id' = h.fila_id and x.creado between h.creado - interval '3 seconds' and h.creado + interval '15 seconds') then
+    delete from public.receta_insumos where receta_id = h.fila_id::bigint;
+    insert into public.receta_insumos overriding system value
+      select (jsonb_populate_record(null::public.receta_insumos, x.antes)).*
+        from public.historial_cambios x
+       where x.tabla = 'receta_insumos' and x.op = 'DELETE' and x.antes->>'receta_id' = h.fila_id
+         and x.creado between h.creado - interval '3 seconds' and h.creado + interval '15 seconds'
+      on conflict do nothing;
+  end if;
+  update public.historial_cambios set deshecho = now(), deshecho_por = auth.uid() where id = h.id;
+  return 'ok';
+end $$;
+revoke execute on function public.deshacer_cambio(bigint) from anon, public;
+grant execute on function public.deshacer_cambio(bigint) to authenticated;
+
+-- ---------- Visitas de guscake.cl (anónimas: sin cookies, sin IP) ----------
+create table if not exists public.visitas (
+  id      bigint generated always as identity primary key,
+  creado  timestamptz not null default now(),
+  sesion  text not null check (sesion ~ '^[a-z0-9]{8,32}$'),
+  tipo    text not null check (tipo in ('visita', 'producto', 'carrito')),
+  pagina  text not null default '' check (char_length(pagina) <= 120),
+  dato    text not null default '' check (char_length(dato) <= 120),
+  origen  text not null default '' check (char_length(origen) <= 80),
+  movil   boolean not null default false
+);
+create index if not exists visitas_creado on public.visitas (creado desc);
+create index if not exists visitas_sesion on public.visitas (sesion, creado desc);
+alter table public.visitas enable row level security;
+revoke all on public.visitas from anon, authenticated;
+
+create or replace function public.registrar_visita(e jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_s text := lower(left(coalesce(e->>'s', ''), 32)); v_t text := coalesce(e->>'t', '');
+begin
+  if v_s !~ '^[a-z0-9]{8,32}$' or v_t not in ('visita', 'producto', 'carrito') then return; end if;
+  if (select count(*) from public.visitas where sesion = v_s and creado > now() - interval '1 hour') >= 150 then return; end if;
+  if (select count(*) from public.visitas where creado > now() - interval '1 minute') >= 300 then return; end if;
+  insert into public.visitas (sesion, tipo, pagina, dato, origen, movil)
+  values (v_s, v_t, left(coalesce(e->>'p', ''), 120), left(coalesce(e->>'d', ''), 120), left(lower(coalesce(e->>'o', '')), 80), coalesce(e->>'m', '') = 'true');
+  if random() < 0.01 then delete from public.visitas where creado < now() - interval '400 days'; end if;
+exception when others then return;
+end $$;
+revoke execute on function public.registrar_visita(jsonb) from public;
+grant execute on function public.registrar_visita(jsonb) to anon, authenticated;
+
+-- Resumen para el Panel de control (solo el administrador).
+create or replace function public.resumen_visitas(p_dias int) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_dias int := greatest(1, least(coalesce(p_dias, 30), 365));
+  v_desde timestamptz := (date_trunc('day', now() at time zone 'America/Santiago') - make_interval(days => v_dias - 1)) at time zone 'America/Santiago';
+  r jsonb;
+begin
+  if not public.es_admin() then raise exception 'Solo el administrador.' using errcode = '42501'; end if;
+  select jsonb_build_object(
+    'dias', v_dias,
+    'sesiones', (select count(distinct sesion) from public.visitas where creado >= v_desde),
+    'paginas', (select count(*) from public.visitas where creado >= v_desde and tipo = 'visita'),
+    'movil', (select count(distinct sesion) from public.visitas where creado >= v_desde and movil),
+    'con_producto', (select count(distinct sesion) from public.visitas where creado >= v_desde and tipo = 'producto'),
+    'con_carrito', (select count(distinct sesion) from public.visitas where creado >= v_desde and tipo = 'carrito'),
+    'pedidos_web', (select count(*) from public.pedidos where origen = 'web' and creado >= v_desde and estado <> 'cancelado'),
+    'por_dia', (select coalesce(jsonb_agg(jsonb_build_object('d', d, 's', s) order by d), '[]'::jsonb) from (
+        select (creado at time zone 'America/Santiago')::date d, count(distinct sesion) s from public.visitas where creado >= v_desde group by 1) x),
+    'pedidos_dia', (select coalesce(jsonb_agg(jsonb_build_object('d', d, 'n', n) order by d), '[]'::jsonb) from (
+        select (creado at time zone 'America/Santiago')::date d, count(*) n from public.pedidos where origen = 'web' and creado >= v_desde and estado <> 'cancelado' group by 1) x),
+    'productos', (select coalesce(jsonb_agg(jsonb_build_object('n', dato, 'vistas', vistas, 'carrito', carrito) order by vistas + carrito desc), '[]'::jsonb) from (
+        select dato, count(*) filter (where tipo = 'producto') vistas, count(*) filter (where tipo = 'carrito') carrito
+          from public.visitas where creado >= v_desde and tipo in ('producto', 'carrito') and dato <> ''
+         group by dato order by count(*) desc limit 10) x),
+    'paginas_top', (select coalesce(jsonb_agg(jsonb_build_object('p', pagina, 'n', n) order by n desc), '[]'::jsonb) from (
+        select pagina, count(*) n from public.visitas where creado >= v_desde and tipo = 'visita' group by pagina order by n desc limit 8) x),
+    'origenes', (select coalesce(jsonb_agg(jsonb_build_object('o', o, 'n', n) order by n desc), '[]'::jsonb) from (
+        select coalesce(nullif(origen, ''), 'directo') o, count(distinct sesion) n from public.visitas
+         where creado >= v_desde and tipo = 'visita' group by 1 order by n desc limit 8) x)
+  ) into r;
+  return r;
+end $$;
+revoke execute on function public.resumen_visitas(int) from anon, public;
+grant execute on function public.resumen_visitas(int) to authenticated;
+
+-- ---------- Registro de ingresos al panel (y los intentos fallidos) ----------
+create table if not exists public.ingresos (
+  id           bigint generated always as identity primary key,
+  creado       timestamptz not null default now(),
+  usuario      uuid references auth.users(id) on delete set null,
+  email        text not null default '' check (char_length(email) <= 120),
+  ok           boolean not null,
+  motivo       text not null default '' check (char_length(motivo) <= 80),
+  dispositivo  text not null default '' check (char_length(dispositivo) <= 80)
+);
+create index if not exists ingresos_creado on public.ingresos (creado desc);
+alter table public.ingresos enable row level security;
+drop policy if exists ingresos_ver on public.ingresos;
+create policy ingresos_ver on public.ingresos for select to authenticated using (public.es_admin());
+revoke all on public.ingresos from anon;
+grant select on public.ingresos to authenticated;
+
+create or replace function public.registrar_ingreso(p_email text, p_ok boolean, p_motivo text, p_dispositivo text) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_email text := lower(left(btrim(coalesce(p_email, '')), 120)); v_usuario uuid;
+begin
+  if coalesce(p_ok, false) then
+    if auth.uid() is null then return; end if;
+    v_usuario := auth.uid();
+    select coalesce(email, v_email) into v_email from public.perfiles where id = v_usuario;
+  else
+    if (select count(*) from public.ingresos where not ok and email = v_email and creado > now() - interval '1 hour') >= 20 then return; end if;
+    if (select count(*) from public.ingresos where not ok and creado > now() - interval '1 hour') >= 300 then return; end if;
+    select id into v_usuario from public.perfiles where lower(email) = v_email limit 1;
+  end if;
+  insert into public.ingresos (usuario, email, ok, motivo, dispositivo)
+  values (v_usuario, coalesce(v_email, ''), coalesce(p_ok, false), left(coalesce(p_motivo, ''), 80), left(coalesce(p_dispositivo, ''), 80));
+  if random() < 0.02 then delete from public.ingresos where creado < now() - interval '180 days'; end if;
+exception when others then return;
+end $$;
+revoke execute on function public.registrar_ingreso(text, boolean, text, text) from public;
+grant execute on function public.registrar_ingreso(text, boolean, text, text) to anon, authenticated;
+
+-- =====================================================================
 -- PRIMER ADMINISTRADOR
 -- Después de crear tu usuario en Authentication → Users, ejecuta esta
 -- línea (con tu correo) en una consulta nueva:
