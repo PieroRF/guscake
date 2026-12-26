@@ -2134,6 +2134,7 @@
         '<section class="tl-rc-bloque"><h3 class="tl-rc-paso"><b>1</b>Ingredientes de la preparación completa</h3>' +
         '<div class="tl-linea tl-linea--cab" aria-hidden="true"><span>Insumo</span><span>Cantidad</span><span>Unidad</span><span>Costo</span><span></span></div>' +
         '<div class="tl-lineas" id="rc-lineas"></div>' +
+        '<div id="rc-faltan"></div>' +
         '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm tl-rc-add" data-acc="add">' + IC.mas + "Agregar insumo</button></section>" +
         '<section class="tl-rc-bloque"><h3 class="tl-rc-paso"><b>2</b>Mano de obra y costos</h3><div class="tl-rc-campos">' +
         '<label class="tl-campo"><span>Horas de trabajo</span><input name="horas_trabajo" type="number" inputmode="decimal" min="0" step="0.25" value="' + esc(v.horas_trabajo) + '"><small>De toda la preparación.</small></label>' +
@@ -2155,6 +2156,26 @@
     });
     const f = m.el.querySelector("form");
     const $lin = m.el.querySelector("#rc-lineas");
+    const $faltan = m.el.querySelector("#rc-faltan");
+    // Enter en el peso guarda ese peso (no la receta completa).
+    $faltan.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset.pu) { e.preventDefault(); const b = $faltan.querySelector('[data-acc="guardar-pu"][data-id="' + e.target.dataset.pu + '"]'); if (b) b.click(); } });
+    let claveFaltan = "";
+    // Insumos que se usan en otra unidad (gramos ↔ unidades) y no tienen su peso de 1 unidad:
+    // se pide ahí mismo, sin salir de la receta, y queda guardado en el insumo.
+    function pintarFaltan() {
+      const ids = [];
+      lineas.forEach((l) => {
+        const ins = insumos[l.insumo_id];
+        if (ins && num(l.cantidad) && enBaseInsumo(ins, num(l.cantidad), l.unidad) == null && ids.indexOf(String(ins.id)) === -1) ids.push(String(ins.id));
+      });
+      const clave = ids.join(",");
+      if (clave === claveFaltan) return;
+      claveFaltan = clave;
+      $faltan.innerHTML = ids.length ? '<div class="tl-rc-faltan"><p>Para usar estos insumos en gramos o en unidades, indica cuánto pesa <strong>1 unidad</strong> (queda guardado en el insumo):</p>' +
+        ids.map((id) => '<div class="tl-rc-faltan-fila"><span>1 ' + esc(/huevo/i.test(insumos[id].nombre) ? "huevo" : "unidad de " + insumos[id].nombre) + " =</span>" +
+          '<input type="number" inputmode="decimal" min="0" step="any" data-pu="' + id + '" placeholder="' + (/huevo/i.test(insumos[id].nombre) ? "Ej.: 55" : "Ej.: 20") + '" aria-label="Gramos de 1 unidad de ' + esc(insumos[id].nombre) + '"><span>g</span>' +
+          '<button type="button" class="tl-btn tl-btn--oro tl-btn--sm" data-acc="guardar-pu" data-id="' + id + '">Guardar</button></div>').join("") + "</div>" : "";
+    }
     const $calc = m.el.querySelector("#rc-calc");
     const $prods = m.el.querySelector("#rc-prods");
     const $mini = m.el.querySelector("#rc-mini");
@@ -2207,8 +2228,9 @@
         const l = lineas[+el.dataset.i];
         const ins = insumos[l.insumo_id];
         const c = costoLinea(l, insumos);
-        el.querySelector(".tl-linea-costo").innerHTML = ins && num(l.cantidad) ? (c.ok ? plata(c.costo) : '<em class="tl-neg" title="Para convertir entre unidades y gramos, escribe en Insumos cuánto pesa 1 unidad de ' + esc(ins.nombre) + '">Falta peso de 1 u.</em>') : "—";
+        el.querySelector(".tl-linea-costo").innerHTML = ins && num(l.cantidad) ? (c.ok ? plata(c.costo) : '<em class="tl-neg" title="Indica abajo cuánto pesa 1 unidad de ' + esc(ins.nombre) + '">Falta peso ↓</em>') : "—";
       });
+      pintarFaltan();
       // tabla de tamaños
       calc.forEach((x, i) => {
         const fila = $prods.querySelector('[data-p="' + i + '"]');
@@ -2269,6 +2291,19 @@
         pintarLineas(); recalcular();
         const sels = $lin.querySelectorAll("select[data-k=insumo_id]");
         sels[sels.length - 1].focus();
+      }
+      if (b.dataset.acc === "guardar-pu") {
+        const id = b.dataset.id;
+        const inp = $faltan.querySelector('[data-pu="' + id + '"]');
+        const pu = num(inp && inp.value);
+        if (!(pu > 0)) { toast("Escribe cuántos gramos pesa 1 unidad", true); if (inp) inp.focus(); return; }
+        try {
+          await conBoton(b, () => api.actualizar("insumos", id, { peso_unidad: pu, actualizado: new Date().toISOString() }));
+          insumos[id].peso_unidad = pu;
+          toast("Peso guardado: 1 unidad de " + insumos[id].nombre + " = " + dec(pu) + " g");
+          recalcular();
+        } catch (ex) { toast(/peso_unidad/i.test((ex && ex.message) || "") ? "Falta ejecutar el supabase.sql actualizado (peso por unidad)." : errMsg(ex), true); }
+        return;
       }
       if (b.dataset.acc === "quitar") {
         lineas.splice(+b.closest(".tl-linea").dataset.i, 1);

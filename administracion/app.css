@@ -1838,3 +1838,9 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-ins-tipo input:checked + span{border-color:var(--oro); box-shadow:0 0 0 3px rgba(217,169,79,0.18); background:#FFFBF2;}
 .tl-ins-tipo input:focus-visible + span{outline:2px solid var(--cafe); outline-offset:2px;}
 .tl-ins-nota{margin:0; font-size:0.8rem; color:var(--suave); line-height:1.45;}
+
+/* Receta: pedir el peso de 1 unidad cuando se usa en otra unidad */
+.tl-rc-faltan{margin:10px 0 4px; padding:12px 14px; border:1px dashed #E7B9A0; background:#FFF7F1; border-radius:12px; display:grid; gap:8px;}
+.tl-rc-faltan p{margin:0; font-size:0.84rem; color:var(--texto, #2A1A12);}
+.tl-rc-faltan-fila{display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:0.9rem; font-weight:600;}
+.tl-rc-faltan .tl-rc-faltan-fila input{width:96px !important; flex:none; min-height:38px !important; padding:6px 10px; border:1px solid var(--linea); border-radius:10px; font:inherit;}
