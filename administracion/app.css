@@ -657,7 +657,7 @@ button.tl-item:hover{border-color:var(--oro);}
    ===================================================================== */
 :root{ --admin:#6A3FA0; --admin-2:#EDE6F7; --admin-3:#D9CBEF; }
 
-/* Íconos de rol: corona (administrador) y gorro de chef (pastelero) */
+/* Íconos de rol: corona (administrador) y gorro de chef (usuario) */
 .tl-rol-ico{display:inline-flex; flex:none; vertical-align:-2px; margin-right:5px;}
 .tl-rol-ico svg{width:14px; height:14px;}
 .tl-rol{display:inline-flex; align-items:center;}
@@ -666,7 +666,7 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-rol--admin{background:rgba(160,120,230,0.22); color:#E6D8FF; border-color:rgba(190,160,240,0.45);}
 .tl-rolchip{display:inline-flex; align-items:center; font-size:0.74rem; font-weight:700; padding:3px 10px; border-radius:999px; white-space:nowrap;}
 .tl-rolchip--admin{background:var(--admin-2); color:var(--admin);}
-.tl-rolchip--pastelero{background:#FFF1DC; color:var(--naranjo);}
+.tl-rolchip--usuario, .tl-rolchip--pastelero{background:#FFF1DC; color:var(--naranjo);}
 .tl-perfil-sub{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
 .tl-head p .tl-rol-ico{margin-left:2px;}
 
@@ -770,7 +770,7 @@ button.tl-item:hover{border-color:var(--oro);}
 
 /* =====================================================================
    Franja superior renovada: color según el perfil, ícono junto al título
-   (corona = administrador, gorro de chef = pastelero), saludo y fecha.
+   (corona = administrador, gorro de chef = usuario), saludo y fecha.
    ===================================================================== */
 :root{ --alto-top:72px; }
 .tl-top{
@@ -1817,3 +1817,13 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-dia-acc--arriba .tl-btn--bloq,
 .tl-dia-acc--arriba .tl-btn--desbloq{width:auto; padding:7px 12px; font-size:0.8rem; min-height:36px;}
 .tl-dia-acc--arriba .tl-dia-dom{font-size:0.78rem; max-width:150px;}
+
+/* Usuarios: tipo de perfil y áreas permitidas */
+.tl-permisos{display:grid; gap:8px;}
+.tl-permisos-atajos{display:flex; flex-wrap:wrap; gap:6px; align-items:center;}
+.tl-permisos-atajos small{color:var(--suave); font-size:0.8rem; margin-right:2px;}
+.tl-permisos-atajos .tl-chip{padding:5px 11px; font-size:0.8rem;}
+.tl-permisos-lista{display:grid; gap:6px;}
+.tl-permisos > small{color:var(--suave); font-size:0.78rem;}
+.tl-usuario-areas{color:var(--cafe-3, #6B4A33); font-weight:600;}
+.tl-usuario-areas.is-vacio{color:var(--rojo);}

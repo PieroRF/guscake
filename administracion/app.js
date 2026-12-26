@@ -51,6 +51,18 @@
   const primerDia = (y, m) => iso(new Date(y, m, 1));
   const ultimoDia = (y, m) => iso(new Date(y, m + 1, 0));
   const esAdmin = () => S.perfil && S.perfil.rol === "admin";
+  // Áreas que el administrador puede permitir a cada usuario (la base de datos
+  // también las hace cumplir al modificar). permisos null = todas.
+  const AREAS = [
+    ["pedidos", "Pedidos y calendario", "Inicio: anotar y editar pedidos, bloquear días y la ruta del día."],
+    ["costos", "Costos", "Insumos, recetas y cálculo de cobro."],
+    ["gastos", "Gastos", "Anotar y editar los gastos del negocio."],
+    ["reportes", "Reportes", "Ver el reporte del mes y el ranking de productos."],
+    ["productos", "Productos y ofertas", "Página web: productos de la vitrina, categorías, cupones y ofertas."],
+    ["web", "Contenido de la página", "Página web: avisos, Arma tu torta, Banquetería, galería, preguntas frecuentes, quiz y ajustes."],
+  ];
+  const permisosDe = (p) => (!p ? [] : p.rol === "admin" || !Array.isArray(p.permisos) ? AREAS.map((a) => a[0]) : p.permisos.filter((k) => AREAS.some((a) => a[0] === k)));
+  const tienePermiso = (k) => permisosDe(S.perfil).includes(k);
   const iconoRol = (r) => '<span class="tl-rol-ico" aria-hidden="true">' + (r === "admin" ? IC.corona : IC.gorro) + "</span>";
 
   function errMsg(e) {
@@ -136,7 +148,7 @@
     ajustes: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>'),
     inventario: svg('<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>'),
     camara: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
-    // Íconos de rol: corona = administrador, gorro de chef = pastelero
+    // Íconos de rol: corona = administrador, gorro de chef = usuario
     corona: svg('<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/><path d="M5 19h14"/>'),
     gorro: svg('<path d="M7 14.5V20h10v-5.5"/><path d="M7 14.5a4 4 0 01-1.2-7.8A4.5 4.5 0 0112 4a4.5 4.5 0 016.2 2.7A4 4 0 0117 14.5z"/><path d="M7 17h10"/>'),
     control: svg('<rect x="3" y="3" width="7.5" height="9" rx="1.8"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="1.8"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.8"/><rect x="3" y="15" width="7.5" height="6" rx="1.8"/>'),
@@ -484,7 +496,7 @@
       saludo() {
         const h = ov.querySelector(".tl-ingreso-hola");
         h.textContent = saludoTop();
-        ov.querySelector(".tl-ingreso-rol").textContent = esAdmin() ? "Perfil administrador" : "Perfil pastelero";
+        ov.querySelector(".tl-ingreso-rol").textContent = esAdmin() ? "Perfil administrador" : "Perfil usuario";
         h.classList.add("is-nuevo");
       },
       quitar,
@@ -543,31 +555,31 @@
       titulo: "Página web",
       texto: "Todo lo que se ve en guscake.cl: los productos de la vitrina y las demás secciones.",
       tabs: [
-        ["productos", "Productos", vistaInventario],
-        ["avisos", "Avisos", vistaHoja("avisos")],
-        ["cupones", "Cupones y ofertas", vistaCupones],
-        ["arma_torta", "Arma tu torta", vistaHoja("arma_torta")],
-        ["banqueteria", "Banquetería", vistaHoja("banqueteria")],
-        ["galeria", "Galería", vistaHoja("galeria")],
-        ["faq", "Preguntas frecuentes", vistaHoja("faq")],
-        ["quiz", "Quiz", vistaQuiz],
-        ["ajustes", "Ajustes", vistaAjustes],
+        ["productos", "Productos", vistaInventario, "productos"],
+        ["avisos", "Avisos", vistaHoja("avisos"), "web"],
+        ["cupones", "Cupones y ofertas", vistaCupones, "productos"],
+        ["arma_torta", "Arma tu torta", vistaHoja("arma_torta"), "web"],
+        ["banqueteria", "Banquetería", vistaHoja("banqueteria"), "web"],
+        ["galeria", "Galería", vistaHoja("galeria"), "web"],
+        ["faq", "Preguntas frecuentes", vistaHoja("faq"), "web"],
+        ["quiz", "Quiz", vistaQuiz, "web"],
+        ["ajustes", "Ajustes", vistaAjustes, "web"],
       ],
     },
     costos: {
       titulo: "Costos y gastos",
       texto: "Cuánto cuesta producir cada producto (insumos y recetas) y lo que se gasta en el negocio mes a mes.",
       tabs: [
-        ["costos", "Costos", vistaCobro],
-        ["gastos", "Gastos", vistaGastos],
+        ["costos", "Costos", vistaCobro, "costos"],
+        ["gastos", "Gastos", vistaGastos, "gastos"],
       ],
     },
     reportes: {
       titulo: "Reportes",
       texto: "Cómo va el negocio: el resumen del mes y los productos que más se venden.",
       tabs: [
-        ["mes", "Reporte del mes", vistaReporte],
-        ["ranking", "Ranking de productos", vistaRanking],
+        ["mes", "Reporte del mes", vistaReporte, "reportes"],
+        ["ranking", "Ranking de productos", vistaRanking, "reportes"],
       ],
     },
     control: {
@@ -586,11 +598,14 @@
       const g = GRUPOS[clave];
       // Días bloqueados se maneja ahora desde el calendario de Inicio.
       if (clave === "web" && subRuta() === "bloqueos") { location.replace(location.pathname + "#/inicio"); return; }
-      const sub = g.tabs.find((x) => x[0] === subRuta()) || g.tabs[0];
+      // Solo las pestañas que este usuario tiene permitidas.
+      const tabs = g.tabs.filter((x) => !x[3] || tienePermiso(x[3]));
+      if (!tabs.length) { location.replace(location.pathname + "#/" + rutaInicial()); return; }
+      const sub = tabs.find((x) => x[0] === subRuta()) || tabs[0];
       main.innerHTML =
         '<div class="tl-grupo-cab' + (g.admin ? " tl-grupo-cab--admin" : "") + '">' +
         '<div class="tl-grupo-tit"><h1>' + (g.admin ? iconoRol("admin") : "") + esc(g.titulo) + "</h1><p>" + esc(g.texto) + "</p></div>" +
-        '<nav class="tl-subtabs" aria-label="' + esc(g.titulo) + '">' + g.tabs.map((x) =>
+        '<nav class="tl-subtabs" aria-label="' + esc(g.titulo) + '">' + tabs.map((x) =>
           '<a href="#/' + clave + "/" + x[0] + '"' + (x === sub ? ' class="is-activo" aria-current="page"' : "") + ">" + esc(x[1]) + "</a>").join("") +
         "</nav></div>" +
         '<div class="tl-sub">' + ESQUELETO.replace('<div class="tl-esq tl-esq--tit"></div><div class="tl-esq tl-esq--sub"></div>', "") + "</div>";
@@ -613,14 +628,18 @@
   const ALIAS = { pedidos: "inicio", inventario: "web/productos", usuarios: "control/usuarios", cobro: "costos/costos", gastos: "costos/gastos", ajustes: "web/ajustes" };
 
   const RUTAS = {
-    inicio: { titulo: "Inicio", icono: "inicio", vista: vistaInicio },
-    costos: { titulo: "Costos y gastos", corto: "Costos", icono: "cobro", vista: vistaGrupo("costos") },
-    reportes: { titulo: "Reportes", icono: "reportes", vista: vistaGrupo("reportes") },
-    web: { titulo: "Página web", icono: "web", vista: vistaGrupo("web") },
-    ruta: { titulo: "Ruta del día", icono: "pedidos", vista: vistaRuta, oculta: true },
+    inicio: { titulo: "Inicio", icono: "inicio", vista: vistaInicio, permiso: ["pedidos"] },
+    costos: { titulo: "Costos y gastos", corto: "Costos", icono: "cobro", vista: vistaGrupo("costos"), permiso: ["costos", "gastos"] },
+    reportes: { titulo: "Reportes", icono: "reportes", vista: vistaGrupo("reportes"), permiso: ["reportes"] },
+    web: { titulo: "Página web", icono: "web", vista: vistaGrupo("web"), permiso: ["productos", "web"] },
+    ruta: { titulo: "Ruta del día", icono: "pedidos", vista: vistaRuta, oculta: true, permiso: ["pedidos"] },
     perfil: { titulo: "Mi perfil", icono: "perfil", vista: vistaPerfil },
     control: { titulo: "Panel de control", icono: "control", vista: vistaGrupo("control"), pc: true, admin: true },
   };
+
+  const rutaPermitida = (k) => { const r = RUTAS[k]; return !!r && (!r.admin || esAdmin()) && (!r.permiso || r.permiso.some(tienePermiso)); };
+  // Primera sección que este usuario puede usar (si no tiene ninguna, Mi perfil).
+  const rutaInicial = () => ["inicio", "costos", "reportes", "web"].find(rutaPermitida) || "perfil";
 
   async function entrarApp(user) {
     S.user = user;
@@ -895,10 +914,10 @@
   function pintarShell() {
     const nombre = S.perfil.nombre || S.user.email;
     const admin = esAdmin();
-    const rolCls = admin ? "admin" : "pastelero";
+    const rolCls = admin ? "admin" : "usuario";
     const fechaTop = new Date().toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
     const enlaces = Object.keys(RUTAS)
-      .filter((k) => (!RUTAS[k].admin || esAdmin()) && !RUTAS[k].oculta)
+      .filter((k) => rutaPermitida(k) && !RUTAS[k].oculta)
       .map((k) => {
         const r = RUTAS[k];
         const cls = (r.pc ? "tl-nav-solo-pc" : "") + (r.admin ? " tl-nav-admin" : "");
@@ -912,7 +931,7 @@
       '<header class="tl-top tl-top--' + rolCls + '">' +
       '<div class="tl-top-marca"><span class="tl-top-logo"><img src="../img/logo-icon.png" alt=""></span>' +
       '<div class="tl-top-tit"><strong>Administración<span class="tl-top-ico" title="' + esc(rolTxt(S.perfil.rol)) + '">' + (admin ? IC.corona : IC.gorro) + "</span></strong>" +
-      "<small>" + (admin ? "Perfil administrador" : "Perfil pastelero") + " · GusCake</small></div></div>" +
+      "<small>" + (admin ? "Perfil administrador" : "Perfil usuario") + " · GusCake</small></div></div>" +
       '<div class="tl-top-user"><div class="tl-top-quien"><span class="tl-top-nombre">' + esc(saludoTop()) + '</span><span class="tl-top-fecha">' + esc(fechaTop) + "</span></div>" +
       '<span class="tl-top-avatar" title="' + esc(nombre) + '" aria-hidden="true">' + esc(inicialTop()) + "</span>" +
       '<button type="button" class="tl-icono-btn" id="btn-salir" aria-label="Cerrar sesión" title="Cerrar sesión">' + IC.salir + "</button></div></header>" +
@@ -943,9 +962,9 @@
       history.replaceState(null, "", location.pathname + "#/" + ALIAS[ruta]);
       ruta = rutaActual();
     }
-    if (!RUTAS[ruta] || (RUTAS[ruta].admin && !esAdmin())) {
-      ruta = "inicio";
-      history.replaceState(null, "", location.pathname + "#/inicio");
+    if (!rutaPermitida(ruta)) {
+      ruta = rutaInicial();
+      history.replaceState(null, "", location.pathname + "#/" + ruta);
     }
     document.querySelectorAll(".tl-nav a").forEach((a) => {
       const activo = a.dataset.ruta === ruta || (ruta === "ruta" && a.dataset.ruta === "inicio") || ruta === "control" && a.dataset.ruta === "perfil" && !window.matchMedia("(min-width: 900px)").matches;
@@ -1614,7 +1633,7 @@
       "<div><dt>Ventas (pedidos del mes)</dt><dd>" + plata(ventasMes) + "</dd></div>" +
       "<div><dt>Gastos registrados</dt><dd>" + plata(gastosMes) + "</dd></div>" +
       '<div><dt>Resultado</dt><dd class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</dd></div></dl>" +
-      '<div class="tl-botones-2"><a class="tl-btn tl-btn--oro tl-rep-link" href="#/reportes/mes">' + IC.reportes + 'Reporte del mes</a><a class="tl-btn tl-btn--sec" href="#/costos/gastos">Ver gastos</a></div>' +
+      (tienePermiso("reportes") || tienePermiso("gastos") ? '<div class="tl-botones-2">' + (tienePermiso("reportes") ? '<a class="tl-btn tl-btn--oro tl-rep-link" href="#/reportes/mes">' + IC.reportes + "Reporte del mes</a>" : "") + (tienePermiso("gastos") ? '<a class="tl-btn tl-btn--sec" href="#/costos/gastos">Ver gastos</a>' : "") + "</div>" : "") +
       "</section></div></div>" +
       '<h2 class="tl-seccion">Próximas entregas</h2>' +
       '<div class="tl-proximas">' +
@@ -5014,7 +5033,7 @@
     main.innerHTML =
       '<div class="tl-head"><div><h1>Mi perfil</h1><p class="tl-perfil-sub">' + esc(S.user.email) + " " + chipRol(S.perfil.rol) + "</p></div></div>" +
       '<ul class="tl-lista tl-nav-solo-movil-bloque" style="margin-bottom:14px">' +
-      '<li><a class="tl-item tl-mas-item" href="#/web/ajustes">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes</span><span class="tl-item-sub">Cálculo, avisos de entregas y partida de la ruta</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
+      (tienePermiso("web") ? '<li><a class="tl-item tl-mas-item" href="#/web/ajustes">' + IC.ajustes.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Ajustes</span><span class="tl-item-sub">Cálculo, avisos de entregas y partida de la ruta</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" : "") +
       (esAdmin() ? '<li class="tl-mas-sep">' + iconoRol("admin") + "Administrador</li>" +
       '<li><a class="tl-item tl-mas-item tl-mas-item--admin" href="#/control">' + IC.control.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Panel de control</span><span class="tl-item-sub">Actividad del equipo y quién está conectado</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" +
       '<li><a class="tl-item tl-mas-item tl-mas-item--admin" href="#/control/usuarios">' + IC.usuarios.replace("<svg", '<svg width="22" height="22"') + '<span class="tl-item-cuerpo"><span class="tl-item-titulo">Usuarios</span><span class="tl-item-sub">Quién puede entrar a Administración</span></span>' + IC.der.replace("<svg", '<svg width="18" height="18"') + "</a></li>" : "") +
@@ -5203,8 +5222,68 @@
   const errFuncion = (ex) => (ex && ex.message === "FUNCION_NO_INSTALADA")
     ? "Falta instalar la función «gestionar-usuarios» en Supabase (guía, paso 8)."
     : errMsg(ex);
-  const rolTxt = (r) => (r === "admin" ? "Administrador" : "Pastelero");
-  const chipRol = (r) => '<span class="tl-rolchip tl-rolchip--' + (r === "admin" ? "admin" : "pastelero") + '">' + iconoRol(r) + rolTxt(r) + "</span>";
+  const rolTxt = (r) => (r === "admin" ? "Administrador" : "Usuario");
+  const chipRol = (r) => '<span class="tl-rolchip tl-rolchip--' + (r === "admin" ? "admin" : "usuario") + '">' + iconoRol(r) + rolTxt(r) + "</span>";
+  // Casillas de áreas (con atajos) para el formulario de usuario.
+  const ATAJOS = [["Todo", AREAS.map((a) => a[0])], ["Ventas", ["pedidos", "reportes"]], ["Cocina", ["pedidos", "costos", "gastos"]], ["Página web", ["productos", "web"]]];
+  const htmlAreas = (sel) =>
+    '<div class="tl-campo tl-permisos"><span>¿Qué podrá ver y modificar?</span>' +
+    '<div class="tl-permisos-atajos"><small>Atajos:</small>' + ATAJOS.map(([n], i) => '<button type="button" class="tl-chip" data-atajo="' + i + '">' + esc(n) + "</button>").join("") + "</div>" +
+    '<div class="tl-permisos-lista">' + AREAS.map(([k, n, d]) =>
+      '<label class="tl-opcion"><input type="checkbox" name="permiso" value="' + k + '"' + (sel.includes(k) ? " checked" : "") + "><span><strong>" + esc(n) + "</strong><small>" + esc(d) + "</small></span></label>").join("") + "</div>" +
+    "<small>Mi perfil está siempre disponible. El administrador puede todo, más el Panel de control y los usuarios.</small></div>";
+  // Muestra u oculta las áreas según el tipo de perfil y activa los atajos.
+  function enlazarAreas(form) {
+    const caja = form.querySelector(".tl-permisos");
+    const sync = () => { caja.hidden = form.rol.value === "admin"; };
+    form.addEventListener("change", (e) => { if (e.target.name === "rol") sync(); });
+    caja.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-atajo]");
+      if (!b) return;
+      const lista = ATAJOS[+b.dataset.atajo][1];
+      caja.querySelectorAll('[name="permiso"]').forEach((x) => { x.checked = lista.includes(x.value); });
+    });
+    sync();
+  }
+  const leerAreas = (form) => [...form.querySelectorAll('[name="permiso"]:checked')].map((x) => x.value);
+  const resumenAreas = (p) => {
+    if (p.rol === "admin") return "Puede todo";
+    const l = permisosDe(p);
+    if (!l.length) return "⚠ Sin permisos: solo verá Mi perfil";
+    if (l.length === AREAS.length) return "Puede: todas las áreas";
+    return "Puede: " + AREAS.filter((a) => l.includes(a[0])).map((a) => a[1]).join(" · ");
+  };
+  // Modal para cambiar el tipo de perfil y las áreas de un usuario.
+  function formPerfilUsuario(p, alGuardar, aviso) {
+    const { el, cerrar } = abrirModal({
+      titulo: "Perfil de " + (p.nombre || p.email),
+      html: (aviso ? '<div class="tl-aviso" style="margin-bottom:12px">' + esc(aviso) + "</div>" : "") +
+        '<form class="tl-form" novalidate>' +
+        '<div class="tl-campo"><span>Tipo de perfil</span>' +
+        '<label class="tl-opcion"><input type="radio" name="rol" value="usuario"' + (p.rol !== "admin" ? " checked" : "") + "><span><strong>" + iconoRol("usuario") + "Usuario</strong><small>Solo las áreas que marques abajo.</small></span></label>" +
+        '<label class="tl-opcion"><input type="radio" name="rol" value="admin"' + (p.rol === "admin" ? " checked" : "") + "><span><strong>" + iconoRol("admin") + "Administrador</strong><small>Todo, más el Panel de control y la gestión de usuarios.</small></span></label></div>" +
+        htmlAreas(p.rol === "admin" ? AREAS.map((a) => a[0]) : permisosDe(p)) +
+        '<div class="tl-error" hidden></div>' +
+        '<div class="tl-modal-acciones"><button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button><button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div></form>',
+    });
+    const f = el.querySelector("form");
+    enlazarAreas(f);
+    f.querySelector("[data-cerrar]").onclick = cerrar;
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const rol = f.querySelector('[name="rol"]:checked').value;
+      const permisos = leerAreas(f);
+      const err = f.querySelector(".tl-error");
+      if (rol === "usuario" && !permisos.length) { err.textContent = "Marca al menos un área."; err.hidden = false; return; }
+      const cambios = rol === "admin" ? { rol } : { rol, permisos };
+      try {
+        await conBoton(f.querySelector("[type=submit]"), () => api.actualizar("perfiles", p.id, cambios));
+        cerrar();
+        toast("Perfil actualizado. Si está conectado, lo verá al volver a entrar.");
+        alGuardar();
+      } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
+    };
+  }
 
   async function vistaUsuarios(main, vigente) {
     const perfiles = await api.listar("perfiles", { orden: ["-activo", "nombre"] });
@@ -5216,38 +5295,39 @@
         '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + (enLinea.has(p.id) ? '<i class="tl-punto" title="Conectado ahora"></i>' : "") +
         esc(p.nombre || "(sin nombre)") + (yo ? ' <small style="color:var(--suave)">(tú)</small>' : "") + " " + chipRol(p.rol) + "</span>" +
         '<span class="tl-item-sub">' + esc(p.email) + "</span>" +
-        '<span class="tl-item-sub">Último acceso: ' + esc(haceCuanto(p.ultimo_acceso)) + "</span></span>" +
+        '<span class="tl-item-sub">Último acceso: ' + esc(haceCuanto(p.ultimo_acceso)) + "</span>" +
+        '<span class="tl-item-sub tl-usuario-areas' + (p.rol !== "admin" && !permisosDe(p).length ? " is-vacio" : "") + '">' + esc(resumenAreas(p)) + "</span></span>" +
         '<span class="tl-usuario-acc">' +
-        '<span class="tl-form"><select data-k="rol" aria-label="Rol"' + (yo ? " disabled" : "") + ">" +
-        '<option value="pastelero"' + (p.rol === "pastelero" ? " selected" : "") + ">Pastelero</option>" +
-        '<option value="admin"' + (p.rol === "admin" ? " selected" : "") + ">Administrador</option></select></span>" +
+        (yo ? "" : '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="perfil">Perfil y permisos</button>') +
         '<label class="tl-switch"><input type="checkbox" data-k="activo"' + (p.activo ? " checked" : "") + (yo ? " disabled" : "") + "> Acceso</label>" +
         (yo ? '<span class="tl-icono-btn tl-hueco" aria-hidden="true"></span>' : '<button type="button" class="tl-icono-btn" data-acc="eliminar" aria-label="Eliminar usuario" title="Eliminar usuario">' + IC.basura + "</button>") +
         "</span></li>";
     };
     const pend = perfiles.filter((p) => !p.activo).length;
     main.innerHTML =
-      '<div class="tl-head"><div><h1>Usuarios</h1><p>Quién puede entrar a Administración y con qué permisos.</p></div></div>' +
+      '<div class="tl-head"><div><h1>Usuarios</h1><p>Quién puede entrar a Administración, con qué tipo de perfil y qué puede modificar.</p></div></div>' +
       (pend ? '<div class="tl-error" style="margin-bottom:14px">' + pend + " usuario(s) sin acceso. Márcalos con «Acceso» para autorizarlos.</div>" : "") +
       '<div class="tl-dos"><section class="tl-card"><h2>Equipo <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + perfiles.length + ")</span></h2>" +
       '<ul class="tl-lista">' + perfiles.map(fila).join("") + "</ul></section>" +
-      '<section class="tl-card"><h2>Autorizar a una persona</h2>' +
+      '<section class="tl-card"><h2>Agregar un usuario</h2>' +
       '<form class="tl-form" id="f-invitar" novalidate>' +
       '<label class="tl-campo"><span>Correo electrónico *</span><input name="email" type="email" inputmode="email" autocomplete="off" placeholder="nombre@correo.cl" required></label>' +
       '<div class="tl-fila"><label class="tl-campo"><span>Nombre</span><input name="nombre" autocomplete="off"></label>' +
-      '<label class="tl-campo"><span>Rol</span><select name="rol"><option value="pastelero">Pastelero</option><option value="admin">Administrador</option></select></label></div>' +
+      '<label class="tl-campo"><span>Tipo de perfil</span><select name="rol"><option value="usuario">Usuario</option><option value="admin">Administrador</option></select></label></div>' +
+      htmlAreas(["pedidos"]) +
       '<div class="tl-campo"><span>¿Cómo entrará?</span>' +
       '<label class="tl-opcion"><input type="radio" name="metodo" value="invitar" checked><span><strong>Enviarle un correo</strong><small>Recibe un enlace y crea su propia contraseña.</small></span></label>' +
       '<label class="tl-opcion"><input type="radio" name="metodo" value="crear"><span><strong>Crear la cuenta yo</strong><small>Le entregas una contraseña temporal; luego puede cambiarla en «Mi perfil».</small></span></label></div>' +
       '<label class="tl-campo" data-clave hidden><span>Contraseña temporal (mínimo 8 caracteres)</span><input name="clave" type="text" autocomplete="off" spellcheck="false"></label>' +
       '<div class="tl-error" hidden></div>' +
-      '<button type="submit" class="tl-btn tl-btn--pri">Autorizar acceso</button></form>' +
-      '<div class="tl-aviso" style="margin-top:14px"><strong>Pastelero:</strong> pedidos, gastos, insumos, recetas y cálculo de cobro.<br><strong>Administrador:</strong> todo lo anterior, más el panel de control, los usuarios y los ajustes.</div>' +
+      '<button type="submit" class="tl-btn tl-btn--pri">Agregar usuario</button></form>' +
+      '<div class="tl-aviso" style="margin-top:14px"><strong>Usuario:</strong> ve y modifica solo las áreas que le marques (puedes cambiarlas cuando quieras con «Perfil y permisos»).<br><strong>Administrador:</strong> todo, más el Panel de control y la gestión de usuarios.</div>' +
       '<div class="tl-aviso" style="margin-top:8px">Para quitarle el acceso a alguien sin borrar su cuenta, desmarca <strong>Acceso</strong>. El basurero elimina la cuenta por completo.</div>' +
       "</section></div>";
 
     const f = document.getElementById("f-invitar");
     const campoClave = f.querySelector("[data-clave]");
+    enlazarAreas(f);
     f.addEventListener("change", () => { campoClave.hidden = f.metodo.value !== "crear"; });
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -5257,13 +5337,19 @@
       d.email = (d.email || "").toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) { err.textContent = "Escribe un correo válido."; err.hidden = false; return; }
       if (perfiles.some((p) => (p.email || "").toLowerCase() === d.email)) { err.textContent = "Ese correo ya está en el equipo. Usa «Acceso» y «Rol» en la lista."; err.hidden = false; return; }
+      const permisos = leerAreas(f);
+      if (d.rol !== "admin" && !permisos.length) { err.textContent = "Marca al menos un área que podrá usar."; err.hidden = false; return; }
       if (d.metodo === "crear" && (d.clave || "").length < 8) { err.textContent = "La contraseña temporal debe tener al menos 8 caracteres."; err.hidden = false; return; }
       try {
-        await conBoton(f.querySelector("[type=submit]"), () => api.funcion(FN_USUARIOS, {
-          accion: d.metodo, email: d.email, nombre: d.nombre, rol: d.rol,
-          clave: d.metodo === "crear" ? d.clave : undefined,
-          redirectTo: location.origin + location.pathname,
-        }));
+        await conBoton(f.querySelector("[type=submit]"), async () => {
+          const res = await api.funcion(FN_USUARIOS, {
+            accion: d.metodo, email: d.email, nombre: d.nombre, rol: d.rol,
+            clave: d.metodo === "crear" ? d.clave : undefined,
+            redirectTo: location.origin + location.pathname,
+          });
+          // Las áreas permitidas se guardan en su perfil recién creado.
+          if (d.rol !== "admin" && res && res.id) await api.actualizar("perfiles", res.id, { permisos });
+        });
         toast(d.metodo === "crear" ? "Cuenta creada con acceso" : "Invitación enviada a " + d.email);
         navegar();
       } catch (ex) { err.textContent = errFuncion(ex); err.hidden = false; }
@@ -5277,13 +5363,21 @@
       e.target.disabled = true;
       try {
         await api.actualizar("perfiles", li.dataset.id, { [k]: valor });
-        toast(k === "activo" ? (valor ? "Acceso autorizado" : "Acceso desactivado") : "Rol actualizado");
+        toast(valor ? "Acceso autorizado" : "Acceso desactivado");
+        // Si recién se autoriza a alguien sin áreas, se le eligen de inmediato.
+        const p = perfiles.find((x) => x.id === li.dataset.id);
+        if (valor && p && p.rol !== "admin" && !permisosDe(p).length) {
+          p.activo = true;
+          formPerfilUsuario(p, navegar, "Ya tiene acceso. Ahora elige qué tipo de perfil tendrá y qué podrá modificar.");
+        }
       } catch (ex) {
         toast(errMsg(ex), true);
         if (k === "activo") e.target.checked = !valor;
       } finally { e.target.disabled = false; }
     };
     main.onclick = async (e) => {
+      const bp = e.target.closest("[data-acc=perfil]");
+      if (bp) { const p = perfiles.find((x) => x.id === bp.closest(".tl-usuario").dataset.id); if (p) formPerfilUsuario(p, navegar); return; }
       const b = e.target.closest("[data-acc=eliminar]");
       if (!b) return;
       const li = b.closest(".tl-usuario");

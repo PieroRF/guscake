@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
   const accion = datos.accion;
   const email = String(datos.email ?? "").trim().toLowerCase();
   const nombre = String(datos.nombre ?? "").trim().slice(0, 80);
-  const rol = datos.rol === "admin" ? "admin" : "pastelero";
+  const rol = datos.rol === "admin" ? "admin" : "usuario";
 
   // Activa el perfil recién creado con el rol elegido (el perfil lo crea un trigger).
   async function activarPerfil(id: string) {

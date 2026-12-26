@@ -7,9 +7,9 @@ Es la zona de gestión interna de la pastelería. Tiene:
 - **Página web:** todo lo que se ve en guscake.cl, en pestañas: **Productos** (la vitrina: precios, fotos, disponible/agotado, categorías), **Avisos**, **Cupones y ofertas**, **Arma tu torta**, **Banquetería**, **Galería**, **Preguntas frecuentes**, **Quiz** y **Ajustes** (valor hora, gastos fijos, ganancia, redondeo, avisos de entregas y partida de la ruta).
 - Las direcciones antiguas (#/cobro, #/gastos, #/ajustes) siguen funcionando: llevan a su nueva pestaña.
 - **Mi perfil:** nombre, teléfono, notificaciones y cambio de contraseña.
-- **Panel de control** (solo el administrador, en color morado): pestañas **Actividad** (quién está conectado y qué cambió el equipo) y **Usuarios** (autorizar personas, cambiar su rol o quitarles el acceso).
+- **Panel de control** (solo el administrador, en color morado): pestañas **Actividad** (quién está conectado y qué cambió el equipo) y **Usuarios** (agregar personas, elegir su tipo de perfil y qué pueden modificar, o quitarles el acceso).
 
-Cada persona tiene un ícono según su rol: **corona** 👑 = administrador, **gorro de chef** = pastelero. Se ve en la franja superior, junto a la palabra «Administración» (la franja es morada para el administrador y dorada para el pastelero), en Mi perfil y en la lista de usuarios.
+Cada persona tiene un ícono según su rol: **corona** 👑 = administrador, **gorro de chef** = usuario. Se ve en la franja superior, junto a la palabra «Administración» (la franja es morada para el administrador y dorada para los usuarios), en Mi perfil y en la lista de usuarios.
 
 **Cómo se entra:** en la página principal, pulsa el **candado tenue** arriba a la derecha, junto al carrito. También puedes ir directo a `https://www.guscake.cl/administracion/` y guardarlo en favoritos o en la pantalla de inicio del celular. Al cerrar sesión, la página vuelve sola a la portada de guscake.cl.
 
@@ -72,14 +72,14 @@ Sin usuario y contraseña no se ve ningún dato. La base de datos misma bloquea 
 ### 6. Publicar
 Sube los cambios a Vercel como siempre. Después entra a `https://www.guscake.cl/administracion/` e ingresa con tu correo y contraseña.
 
-### 7. Agregar al pastelero u otras personas (desde el panel)
+### 7. Agregar usuarios (desde el panel)
 1. Entra a Administración → **Panel de control → Usuarios**. En el celular: **Más → Usuarios**.
-2. En **Autorizar a una persona**, escribe su correo, su nombre y su rol, y elige cómo entrará:
+2. En **Agregar un usuario**, escribe su correo y su nombre, elige el **tipo de perfil** (Usuario o Administrador) y, si es Usuario, marca **qué podrá ver y modificar** (hay atajos: Todo, Ventas, Cocina, Página web). Luego elige cómo entrará:
    - **Enviarle un correo:** le llega un enlace para crear su contraseña. Necesita los pasos 8 y 9.
    - **Crear la cuenta yo:** escribes una contraseña temporal y se la entregas. Necesita el paso 8.
-3. Pulsa **Autorizar acceso**. La persona queda con acceso de inmediato.
+3. Pulsa **Agregar usuario**. La persona queda con acceso de inmediato.
 
-En la lista **Equipo** puedes cambiar el rol, quitar el acceso (desmarcando **Acceso**) o eliminar la cuenta (basurero).
+En la lista **Equipo** cada persona muestra lo que puede hacer. Con **Perfil y permisos** cambias su tipo de perfil y sus áreas (lo verá al volver a entrar). También puedes quitar el acceso (desmarcando **Acceso**) o eliminar la cuenta (basurero).
 
 ### 8. Instalar la función de usuarios (una sola vez)
 Autorizar y eliminar cuentas necesita la clave secreta de Supabase. Por eso esa parte corre **dentro de Supabase** y no en la página: la clave nunca llega al navegador.
@@ -107,7 +107,7 @@ Mientras no hagas este paso, usa **Crear la cuenta yo**.
 En **Panel de control** (en el celular: **Más → Panel de control**) hay tres pestañas:
 - **Resumen:** saludo con las entregas de hoy, pedidos abiertos y conectados; lo vendido en el mes, pedidos y saldo por cobrar (comparados con el mes anterior a la misma fecha); **Necesita tu atención** (pedidos web sin revisar, atrasados, entregas de hoy con saldo, personas esperando acceso, productos sin foto o sin precio, cupones que vencen en 7 días, galería y preguntas frecuentes por revisar); **Próximos 7 días** (gráfico de pedidos por día con escala fija desde 4, monto de cada día, domingos y días bloqueados marcados, el día con más trabajo y la lista de las próximas entregas; tocar un día lo abre en el calendario de Inicio); **Estado de guscake.cl** (decoración, promoción, vitrina, cupones, quiz, galería, preguntas frecuentes, Arma tu torta, Banquetería y próximo día bloqueado, cada uno con su enlace), la actividad reciente y accesos rápidos.
 - **Actividad:** **conectados ahora**, en vivo (quién tiene abierto el panel, en qué sección y desde qué dispositivo) y todo lo que el equipo agrega, cambia o elimina, agrupado por día. Se filtra por tipo (pedidos, página web, gastos y costos, equipo, conexiones), por persona y con un buscador; «Ver actividad más antigua» trae hasta 200 movimientos. Se guarda 60 días.
-- **Usuarios:** quién puede entrar y con qué rol.
+- **Usuarios:** quién puede entrar, con qué tipo de perfil y qué puede modificar.
 
 **Avisos flotantes:** mientras tienes Administración abierta, cada vez que alguien del equipo se conecta o cambia algo aparece arriba una ventana del tipo «Gustavo Riquelme se ha conectado» o «Gustavo Riquelme agregó un pedido». Desaparece sola a los 3 segundos. Solo los ve el administrador, y no aparecen por tus propios cambios.
 
@@ -124,7 +124,7 @@ En **Página web** (en el celular está en la barra de abajo) están las pestañ
 2. Desde ese momento esa parte de la página se maneja desde el panel, y la planilla deja de usarse para ella. Si Supabase no respondiera, la página vuelve a leer la planilla como respaldo.
 3. Si alguna vez editas la planilla y quieres traer esos cambios, abajo de cada sección está **Volver a copiar desde la planilla**. Esto reemplaza lo que haya en el panel.
 
-Con los pasos 11 y 12, todo lo que antes se cambiaba en la planilla lo puede hacer el pastelero con su usuario.
+Con los pasos 11 y 12, todo lo que antes se cambiaba en la planilla lo puede hacer cualquier usuario con el área «Contenido de la página» o «Productos y ofertas».
 
 ### 13. Avisos de entregas: instalar la función (una sola vez)
 Los avisos los manda una función de Supabase que un reloj automático despierta cada 10 minutos. El reloj ya queda creado al ejecutar `supabase.sql`.
@@ -144,7 +144,7 @@ Los avisos los manda una función de Supabase que un reloj automático despierta
 En **Página web → Ajustes → Avisos de entregas → Enviar los correos de aviso a**, escribe un correo y pulsa **Agregar** (puedes poner varios). Luego pulsa **Guardar avisos**.
 - Si la lista tiene correos, **todos** los avisos por correo (entregas y pedidos nuevos de la página) llegan solo a esos correos.
 - Si la lista está vacía, cada persona del equipo los recibe en su propio correo (salvo quien los apagó en Mi perfil).
-- Solo el administrador puede cambiar la lista. El pastelero la ve, pero no la puede modificar.
+- Solo el administrador puede cambiar la lista. Los usuarios la ven, pero no la pueden modificar.
 - Las notificaciones en el celular no cambian: llegan a cada celular donde se activaron.
 - **Mi perfil → Enviar un aviso de prueba** manda la prueba a los correos de la lista.
 
@@ -194,7 +194,7 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 - Si un cliente no termina de enviar el WhatsApp, el pedido igual queda anotado. Si no se concreta, márcalo como **Cancelado**.
 - Protección contra abusos: como máximo 40 pedidos web por hora y 3 por teléfono cada 10 minutos. Si alguien pulsa dos veces, no se duplica.
 
-## Las cuatro funciones del pastelero
+## Las cuatro funciones principales
 1. **Costos:** registra los insumos con su precio. En cada receta indica qué insumos usa, las horas de trabajo, el % de gastos operativos (gas, luz) y el % de ganancia. El sistema calcula el precio de venta sugerido. Si no pones un % en la receta, se usa el de **Ajustes**.
    - **Cálculo por peso:** la receta es la preparación completa y cada producto se lleva la parte que le toca según su peso (ver «Cómo se calcula el precio sugerido»).
    - **Recetas de los productos que ya vendes:** en Costos → Recetas aparece cada producto de la vitrina (y cada tamaño), agrupado por categoría. Los que no tienen receta dicen **Completar receta**: al tocarlo se abre la receta con el nombre y el precio de la vitrina ya puestos, y solo agregas los insumos. Arriba se ve cuántos productos tienen receta y se puede filtrar por «Sin receta».
@@ -217,17 +217,24 @@ En **Inicio → Ruta del día** (o desde el aviso en Inicio) se ordenan los desp
 - Al marcar una parada como **Entregado**, sale de la ruta.
 - Las distancias y horas son aproximadas (calculadas sin servicios pagados). Los pedidos sin ubicación en el mapa aparecen aparte: edítalos y pulsa **Ubicar**.
 
-## Roles
-| | Pastelero | Administrador |
-|---|:---:|:---:|
-| Pedidos, calendario, mapa y gastos | ✅ | ✅ |
-| Insumos, recetas y costos | ✅ | ✅ |
-| Ajustes del cálculo (valor hora, % gastos y ganancia) | ✅ | ✅ |
-| Productos de la vitrina (Página web) | ✅ | ✅ |
-| Página web: avisos, Arma tu torta, banquetería | ✅ | ✅ |
-| Ruta del día y avisos de entregas | ✅ | ✅ |
-| Panel de control (quién está conectado) | — | ✅ |
-| Autorizar, cambiar rol y eliminar usuarios | — | ✅ |
+## Perfiles y permisos
+Hay dos tipos de perfil:
+- **Administrador** 👑: puede todo, más el **Panel de control** y la gestión de usuarios.
+- **Usuario** (gorro de chef): solo ve y modifica las áreas que el administrador le marque.
+
+| Área | Qué incluye |
+|---|---|
+| Pedidos y calendario | Inicio: anotar y editar pedidos, bloquear días, ruta del día |
+| Costos | Insumos, recetas y cálculo de cobro |
+| Gastos | Anotar y editar gastos |
+| Reportes | Reporte del mes y ranking (solo ver) |
+| Productos y ofertas | Página web → Productos, categorías, Cupones y ofertas |
+| Contenido de la página | Página web → Avisos, Arma tu torta, Banquetería, Galería, Preguntas frecuentes, Quiz y Ajustes |
+
+- **Mi perfil** está siempre disponible. Un usuario sin áreas solo ve Mi perfil.
+- Las secciones que no tiene permitidas no aparecen en su menú.
+- La base de datos también hace cumplir los permisos: aunque alguien intente saltarse el panel, no puede modificar nada fuera de sus áreas. Sí puede **ver** los datos del equipo (por ejemplo, los gastos del mes en Inicio).
+- Los usuarios que ya existían antes de este cambio conservan **todas** las áreas, hasta que el administrador las cambie.
 
 ## Cómo se calcula el precio sugerido
 La **receta es la preparación completa** (toda la masa, todo el relleno). En la ventana de cada receta el pastelero define todo, en tres pasos:

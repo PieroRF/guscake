@@ -6,7 +6,7 @@
 --
 -- Perfiles:
 --   admin      → todo, más el panel de control y la gestión de usuarios.
---   pastelero  → pedidos, mapa, gastos, costos, ajustes e inventario de la vitrina.
+--   usuario    → solo las áreas que el administrador le permita (ver «PERMISOS POR ÁREA», al final).
 -- Una persona sin perfil activo no puede leer ni escribir nada.
 -- =====================================================================
 
@@ -16,7 +16,7 @@ create table if not exists public.perfiles (
   email      text,
   nombre     text not null default '',
   telefono   text not null default '',
-  rol        text not null default 'pastelero' check (rol in ('admin', 'pastelero')),
+  rol        text not null default 'usuario' check (rol in ('admin', 'usuario')),
   activo     boolean not null default false,
   creado     timestamptz not null default now()
 );
@@ -277,7 +277,7 @@ create policy perfiles_editar on public.perfiles for update to authenticated
   using (id = auth.uid() or public.es_admin())
   with check (id = auth.uid() or public.es_admin());
 
--- Ajustes del cálculo: los define el propio pastelero (cualquier usuario activo).
+-- Ajustes del cálculo (más abajo se limita por área).
 drop policy if exists ajustes_ver on public.ajustes;
 create policy ajustes_ver on public.ajustes for select to authenticated using (public.es_activo());
 drop policy if exists ajustes_editar on public.ajustes;
@@ -342,7 +342,7 @@ drop policy if exists fotos_borrar on storage.objects;
 create policy fotos_borrar on storage.objects for delete to authenticated
   using (bucket_id = 'productos' and public.es_activo());
 
--- Tablas de trabajo: cualquier usuario ACTIVO (admin o pastelero).
+-- Tablas de trabajo: cualquier usuario ACTIVO (más abajo se limita por área).
 do $$
 declare t text;
 begin
@@ -711,6 +711,126 @@ select cron.schedule(
     );
   $cron$
 );
+
+-- =====================================================================
+-- PERFILES «USUARIO» Y PERMISOS POR ÁREA
+-- El perfil «pastelero» pasa a llamarse «usuario». El administrador elige
+-- qué áreas puede usar y modificar cada usuario:
+--   pedidos   → Inicio: pedidos, calendario, días bloqueados y ruta del día
+--   costos    → Costos: insumos, recetas y cálculo de cobro
+--   gastos    → Gastos
+--   reportes  → Reportes (solo lectura)
+--   productos → Página web: productos, categorías, cupones y ofertas
+--   web       → Página web: avisos, Arma tu torta, Banquetería, galería,
+--               preguntas frecuentes, quiz y ajustes
+-- permisos vacío (null) = todas las áreas (así siguen los usuarios que ya
+-- existían). El administrador siempre puede todo.
+-- La base de datos hace cumplir los permisos al MODIFICAR: aunque alguien
+-- intente saltarse el panel, no puede escribir fuera de sus áreas.
+-- =====================================================================
+alter table public.perfiles add column if not exists permisos text[];
+alter table public.perfiles alter column permisos set default '{}'::text[];
+alter table public.perfiles drop constraint if exists perfiles_rol_check;
+update public.perfiles set rol = 'usuario' where rol = 'pastelero';
+alter table public.perfiles alter column rol set default 'usuario';
+alter table public.perfiles add constraint perfiles_rol_check check (rol in ('admin', 'usuario'));
+
+-- Quien no es administrador no puede cambiar su rol, su acceso ni sus permisos.
+create or replace function public.proteger_perfil()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  -- Compatibilidad: si algo antiguo envía «pastelero», se guarda como «usuario».
+  if new.rol = 'pastelero' then new.rol := 'usuario'; end if;
+  -- Desde el editor SQL o las funciones de Supabase (sin usuario conectado) se permite todo.
+  if auth.uid() is null then
+    return new;
+  end if;
+  if (new.rol is distinct from old.rol or new.activo is distinct from old.activo
+      or new.permisos is distinct from old.permisos) and not public.es_admin() then
+    raise exception 'Solo un administrador puede cambiar el perfil, el acceso o los permisos.';
+  end if;
+  if old.id = auth.uid() and (new.rol <> 'admin' or not new.activo) and old.rol = 'admin' then
+    raise exception 'No puedes quitarte a ti mismo el rol de administrador.';
+  end if;
+  new.email := old.email;
+  return new;
+end $$;
+
+-- ¿El usuario conectado puede modificar esta área?
+create or replace function public.puede(area text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from perfiles where id = auth.uid() and activo
+                 and (rol = 'admin' or permisos is null or area = any(permisos)));
+$$;
+-- Contenido de la página: cada clave pertenece a un área.
+create or replace function public.puede_contenido(c text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select case
+    when c = 'bloqueos' then public.puede('pedidos')
+    when c in ('vitrina', 'ofertas') then public.puede('productos')
+    when c = 'secciones' then public.puede('productos') or public.puede('web')
+    else public.puede('web') end;
+$$;
+revoke execute on function public.puede(text), public.puede_contenido(text) from anon, public;
+grant execute on function public.puede(text), public.puede_contenido(text) to authenticated;
+
+-- Tablas de trabajo: todo el equipo activo las VE; solo modifica quien tiene el área.
+do $$
+declare t text; a text;
+begin
+  foreach t in array array['pedidos', 'gastos', 'insumos', 'recetas', 'receta_insumos'] loop
+    a := case t when 'pedidos' then 'pedidos' when 'gastos' then 'gastos' else 'costos' end;
+    execute format('drop policy if exists %1$s_ver on public.%1$s', t);
+    execute format('create policy %1$s_ver on public.%1$s for select to authenticated using (public.es_activo())', t);
+    execute format('drop policy if exists %1$s_todo on public.%1$s', t);
+    execute format('create policy %1$s_todo on public.%1$s for all to authenticated
+                    using (public.puede(%2$L)) with check (public.puede(%2$L))', t, a);
+  end loop;
+end $$;
+
+-- Ajustes (precios, avisos y punto de partida): Costos o Página web.
+drop policy if exists ajustes_editar on public.ajustes;
+create policy ajustes_editar on public.ajustes for update to authenticated
+  using (public.puede('costos') or public.puede('web')) with check (public.puede('costos') or public.puede('web'));
+
+-- Productos: «productos» todo; «costos» actualiza precios desde las recetas;
+-- «pedidos» puede guardar un producto nuevo OCULTO al anotar un pedido.
+drop policy if exists productos_editar on public.productos;
+drop policy if exists productos_crear on public.productos;
+create policy productos_crear on public.productos for insert to authenticated
+  with check (public.puede('productos') or (public.puede('pedidos') and not visible));
+drop policy if exists productos_cambiar on public.productos;
+create policy productos_cambiar on public.productos for update to authenticated
+  using (public.puede('productos') or public.puede('costos')) with check (public.puede('productos') or public.puede('costos'));
+drop policy if exists productos_borrar on public.productos;
+create policy productos_borrar on public.productos for delete to authenticated using (public.puede('productos'));
+
+drop policy if exists categorias_editar on public.categorias_ocultas;
+create policy categorias_editar on public.categorias_ocultas for all to authenticated
+  using (public.puede('productos')) with check (public.puede('productos'));
+drop policy if exists categorias_nuevas_editar on public.categorias;
+create policy categorias_nuevas_editar on public.categorias for all to authenticated
+  using (public.puede('productos')) with check (public.puede('productos'));
+
+drop policy if exists cupones_ver on public.cupones;
+create policy cupones_ver on public.cupones for select to authenticated using (public.es_activo());
+drop policy if exists cupones_equipo on public.cupones;
+create policy cupones_equipo on public.cupones for all to authenticated
+  using (public.puede('productos')) with check (public.puede('productos'));
+
+drop policy if exists contenido_editar on public.contenido;
+create policy contenido_editar on public.contenido for all to authenticated
+  using (public.puede_contenido(clave)) with check (public.puede_contenido(clave));
+
+drop policy if exists fotos_subir on storage.objects;
+create policy fotos_subir on storage.objects for insert to authenticated
+  with check (bucket_id = 'productos' and (public.puede('productos') or public.puede('web')));
+drop policy if exists fotos_cambiar on storage.objects;
+create policy fotos_cambiar on storage.objects for update to authenticated
+  using (bucket_id = 'productos' and (public.puede('productos') or public.puede('web')));
+drop policy if exists fotos_borrar on storage.objects;
+create policy fotos_borrar on storage.objects for delete to authenticated
+  using (bucket_id = 'productos' and (public.puede('productos') or public.puede('web')));
 
 -- =====================================================================
 -- PRIMER ADMINISTRADOR
