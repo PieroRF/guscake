@@ -12,7 +12,7 @@ const PRODUCTS = [
       { label: "Torta 10 porciones", price: 25500 },
       { label: "Torta 20 porciones", price: 35500 },
     ],
-    emoji: "🎂", img: "img/productos/alfajordeamor.jpg", category: "tortas", tag: "Destacado"
+    emoji: "🎂", img: "img/productos/alfajordeamor.jpg", category: "tortas", tag: "Destacado", tagVariant: "destacado"
   },
   {
     id: "p2", name: "Choco Ganache",
@@ -58,7 +58,7 @@ const PRODUCTS = [
     id: "p6", name: "Pie de limón",
     desc: "Masa sableé rellena de crema de limón, cubierta de merengue suizo.",
     prices: [{ label: "Precio único", price: 22500 }],
-    emoji: "🍰", img: "img/productos/piedelimon.jpg", category: "tartas", tag: "Destacado"
+    emoji: "🍰", img: "img/productos/piedelimon.jpg", category: "tartas", tag: "Destacado", tagVariant: "destacado"
   },
   {
     id: "p7", name: "Kuchen sureño",
@@ -118,7 +118,7 @@ const PRODUCTS = [
     id: "p18", name: "Pastelitos premium",
     desc: "La combinación ideal para compartir: intensos brownies con manjar artesanal, suaves cheesecakes de vainilla y frambuesa, clásicos pies de limón natural y tradicionales suspiros limeños. Pastelería artesanal lista para regalar y disfrutar.",
     prices: [{ label: "Precio único", price: 28500 }],
-    emoji: "⭐", img: "img/productos/pastelitospremium.jpg", category: "premium", tag: "Destacado"
+    emoji: "⭐", img: "img/productos/pastelitospremium.jpg", category: "premium", tag: "Destacado", tagVariant: "destacado"
   },
 ];
 
@@ -378,6 +378,7 @@ function productsFromRecords(records) {
       ...(get(r, "orden") !== "" && { orden: Number(get(r, "orden")) }),
       ...(tag && { tag }),
       ...(/^agotado$/i.test(tag) && { tagVariant: "agotado" }),
+      ...(/^destacad[oa]$/i.test(tag) && { tagVariant: "destacado" }),
       ...(/^nuevo$/i.test(tag) && { tagVariant: "nuevo" }),
       ...(/^edici[oó]n limitada$/i.test(tag) && { tagVariant: "limitada" }),
       // "Por encargo" o "Solo por encargo": foto en gris y botón "Encargar" en vez de "Agregar".
