@@ -3046,7 +3046,7 @@
         '<div class="tl-card"><h2>Foto</h2><div class="tl-foto-prev" id="pr-prev"></div>' +
         '<label class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:10px">' + IC.camara + 'Subir o tomar foto<input type="file" accept="image/*" id="pr-file" hidden></label>' + AYUDA_PEGAR +
         '<button type="button" class="tl-btn tl-btn--sec tl-btn--full tl-btn--sm" style="margin-top:8px" data-acc="quitar-foto">Quitar foto</button>' +
-        "<small style=\"display:block;margin-top:8px;color:var(--suave)\">Se achica sola antes de subirla. Si no hay foto, la vitrina usa la de respaldo de la carpeta del sitio o el emoji de la categoría.</small></div>" +
+        "<small style=\"display:block;margin-top:8px;color:var(--suave)\">Se achica sola antes de subirla. Si no hay foto, la vitrina muestra el emoji de la categoría.</small></div>" +
         "</div></div>" +
         '<div class="tl-error" hidden></div>' +
         '<div class="tl-modal-acciones">' + (prod ? '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" : '<button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button>') +
@@ -3069,9 +3069,9 @@
       if (urlPrev) { URL.revokeObjectURL(urlPrev); urlPrev = null; }
       let src = "";
       if (fotoNueva) src = urlPrev = URL.createObjectURL(fotoNueva);
-      else if (!quitarFoto) src = fotoProducto(Object.assign({}, v, { foto: v.foto }));
-      else src = v.imagen ? "../" + v.imagen : "";
+      else if (!quitarFoto) src = fotoProducto(v);
       $prev.innerHTML = src ? '<img src="' + esc(src) + '" alt="Foto del producto" referrerpolicy="no-referrer">' : '<span>Sin foto</span>';
+      m.el.querySelector("[data-acc=quitar-foto]").hidden = !src;
     }
     pintarOpciones(); pintarFoto();
 
@@ -3096,7 +3096,7 @@
       const a = b.dataset.acc;
       if (a === "add-op") { if (opciones.length >= 6) return toast("Máximo 6 tamaños por producto", true); opciones.push({ label: "", price: "", peso: "" }); pintarOpciones(); $op.querySelectorAll("[data-k=label]")[opciones.length - 1].focus(); }
       if (a === "quitar-op") { opciones.splice(+b.closest(".tl-op").dataset.i, 1); if (!opciones.length) opciones.push({ label: "", price: "", peso: "" }); pintarOpciones(); }
-      if (a === "quitar-foto") { fotoNueva = null; quitarFoto = true; pintarFoto(); }
+      if (a === "quitar-foto") { fotoNueva = null; quitarFoto = true; pintarFoto(); toast("Foto quitada: guarda para confirmar"); }
       if (a === "borrar") {
         if (!(await confirmar("Eliminar producto", "Se borrará «" + prod.nombre + "» del inventario y desaparecerá de la vitrina. Si solo quieres ocultarlo por un tiempo, desmarca «Publicado en la vitrina»."))) return;
         try { await api.borrar("productos", prod.id); if (prod.foto && api.borrarFoto && !fotoCompartida()) api.borrarFoto(prod.foto).catch(() => {}); toast("Producto eliminado"); m.cerrar(); alGuardar(); }
@@ -3126,7 +3126,7 @@
       try {
         await conBoton(f.querySelector("[type=submit]"), async () => {
           if (fotoNueva) fila.foto = await api.subirFoto(fotoNueva, slug + "-" + Date.now() + ".jpg");
-          else if (quitarFoto) fila.foto = "";
+          else if (quitarFoto) { fila.foto = ""; fila.imagen = ""; }   // también la de respaldo: si no, volvería a aparecer
           if (prod) await api.actualizar("productos", prod.id, fila);
           else await api.crear("productos", Object.assign({ slug, imagen: "" }, fila));
           if (prod && prod.foto && (fotoNueva || quitarFoto) && api.borrarFoto && !fotoCompartida()) api.borrarFoto(prod.foto).catch(() => {});
