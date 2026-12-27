@@ -2607,13 +2607,34 @@
         const k = Math.min(1, max / Math.max(img.width, img.height));
         const c = document.createElement("canvas");
         c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        const cx = c.getContext("2d");
+        cx.fillStyle = "#fff"; cx.fillRect(0, 0, c.width, c.height);   // sin esto, lo transparente queda negro en JPG
+        cx.drawImage(img, 0, 0, c.width, c.height);
         URL.revokeObjectURL(url);
         c.toBlob((b) => (b ? res(b) : rej({ message: "No se pudo procesar la foto." })), "image/jpeg", 0.85);
       };
       img.onerror = () => { URL.revokeObjectURL(url); rej({ message: "Ese archivo no parece una foto válida." }); };
       img.src = url;
     });
+  }
+
+  // En el computador: con la ventana abierta, Ctrl+V pega la foto copiada
+  // (desde una web, WhatsApp, un recorte de pantalla o el explorador de archivos).
+  const AYUDA_PEGAR = '<span class="tl-pegar">o pégala con <kbd>Ctrl</kbd> + <kbd>V</kbd></span>';
+  function pegarFoto(m, usar) {
+    const alPegar = (e) => {
+      if (!m.el.isConnected) { document.removeEventListener("paste", alPegar); return; }
+      const fondo = m.el.parentElement;
+      if (fondo !== $modalRoot.lastElementChild || fondo.classList.contains("is-cerrando")) return;
+      const datos = e.clipboardData;
+      const foto = datos && [...datos.files].find((x) => /^image\//.test(x.type));
+      if (!foto) return;   // texto o enlaces: se pegan como siempre
+      // Word y Excel copian texto e imagen a la vez: dentro de un campo gana el texto.
+      if (e.target.closest && e.target.closest("input, textarea") && datos.getData("text/plain").trim()) return;
+      e.preventDefault();
+      usar(foto);
+    };
+    document.addEventListener("paste", alPegar);
   }
 
   async function vistaInventario(main, vigente) {
@@ -3023,7 +3044,7 @@
         '<label class="tl-opcion"><input type="checkbox" name="visible"' + (v.visible ? " checked" : "") + '><span><strong>Publicado en la vitrina</strong><small>Desmárcalo para ocultarlo sin borrarlo.</small></span></label>' +
         "</div><div>" +
         '<div class="tl-card"><h2>Foto</h2><div class="tl-foto-prev" id="pr-prev"></div>' +
-        '<label class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:10px">' + IC.camara + 'Subir o tomar foto<input type="file" accept="image/*" id="pr-file" hidden></label>' +
+        '<label class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:10px">' + IC.camara + 'Subir o tomar foto<input type="file" accept="image/*" id="pr-file" hidden></label>' + AYUDA_PEGAR +
         '<button type="button" class="tl-btn tl-btn--sec tl-btn--full tl-btn--sm" style="margin-top:8px" data-acc="quitar-foto">Quitar foto</button>' +
         "<small style=\"display:block;margin-top:8px;color:var(--suave)\">Se achica sola antes de subirla. Si no hay foto, la vitrina usa la de respaldo de la carpeta del sitio o el emoji de la categoría.</small></div>" +
         "</div></div>" +
@@ -3058,13 +3079,17 @@
       const fila = e.target.closest(".tl-op");
       if (fila) opciones[+fila.dataset.i][e.target.dataset.k] = e.target.value;
     });
+    async function usarFoto(file) {
+      try { fotoNueva = await achicarFoto(file, 1400); quitarFoto = false; pintarFoto(); return true; }
+      catch (ex) { toast(errMsg(ex), true); }
+    }
     m.el.querySelector("#pr-file").addEventListener("change", async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
-      try { fotoNueva = await achicarFoto(file, 1400); quitarFoto = false; pintarFoto(); }
-      catch (ex) { toast(errMsg(ex), true); }
+      await usarFoto(file);
       e.target.value = "";
     });
+    pegarFoto(m, async (file) => { if (await usarFoto(file)) toast("Foto pegada: guarda para subirla"); });
     m.el.addEventListener("click", async (e) => {
       const b = e.target.closest("[data-acc]");
       if (!b) return;
@@ -3617,7 +3642,7 @@
           '<input type="color" name="' + c.k + '" value="' + esc(hex || "#e8c98e") + '"' + (hex ? "" : " disabled") + "></div>";
       } else if (c.t === "foto") {
         control = '<div class="tl-foto-prev" id="fw-prev"></div>' +
-          '<label class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:10px">' + IC.camara + 'Subir o tomar foto<input type="file" accept="image/*" id="fw-file" hidden></label>' +
+          '<label class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:10px">' + IC.camara + 'Subir o tomar foto<input type="file" accept="image/*" id="fw-file" hidden></label>' + AYUDA_PEGAR +
           '<input name="' + c.k + '" value="' + esc(/supabase\.co\//.test(v) ? "" : v) + '" placeholder="…o pega un enlace de Google Drive" style="margin-top:8px">';
       } else control = '<input name="' + c.k + '" value="' + esc(v) + '" placeholder="' + esc(c.ph || "") + '">';
       return '<label class="tl-campo"' + cond + "><span>" + esc(c.l) + "</span>" + control + ayuda + "</label>";
@@ -3668,13 +3693,17 @@
     if ($prev) {
       pintarFoto();
       f.elements.foto_drive.addEventListener("input", () => { fotoNueva = null; quitarFoto = true; pintarFoto(); });
+      const usarFoto = async (file) => {
+        try { fotoNueva = await achicarFoto(file, 1600); f.elements.foto_drive.value = ""; pintarFoto(); return true; }
+        catch (ex) { toast(errMsg(ex), true); }
+      };
       m.el.querySelector("#fw-file").addEventListener("change", async (e) => {
         const file = e.target.files && e.target.files[0];
         if (!file) return;
-        try { fotoNueva = await achicarFoto(file, 1600); f.elements.foto_drive.value = ""; pintarFoto(); }
-        catch (ex) { toast(errMsg(ex), true); }
+        await usarFoto(file);
         e.target.value = "";
       });
+      pegarFoto(m, async (file) => { if (await usarFoto(file)) toast("Foto pegada: guarda para subirla"); });
     }
 
     m.el.addEventListener("click", async (e) => {
@@ -3705,7 +3734,7 @@
       fila[sw.k] = f.elements.__sw.checked ? "si" : "no";
       const falta = campos.find((c) => c.req && !fila[c.k]);
       if (falta) { err.textContent = "Completa «" + falta.l.replace(" *", "") + "»."; err.hidden = false; return; }
-      if (esFoto && !fotoNueva && !fila.foto_drive) { err.textContent = "Sube una foto o pega un enlace de Drive."; err.hidden = false; return; }
+      if (esFoto && !fotoNueva && !fila.foto_drive) { err.textContent = "Sube o pega una foto, o usa un enlace de Drive."; err.hidden = false; return; }
       if (fila.desde && fila.hasta && fila.hasta < fila.desde) { err.textContent = "La fecha «hasta» es anterior a «desde»."; err.hidden = false; return; }
       if (campos.some((c) => c.t === "pct") && !(num(fila.porcentaje) >= 1 && num(fila.porcentaje) <= 90)) { err.textContent = "El descuento debe ser entre 1% y 90%."; err.hidden = false; return; }
       // Decoraciones: una a la vez.

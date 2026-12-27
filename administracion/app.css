@@ -380,6 +380,10 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-op input{min-height:42px !important; padding:8px 10px !important;}
 .tl-foto-prev{width:100%; max-width:320px; margin:0 auto; aspect-ratio:1/1; border-radius:14px; overflow:hidden; background:var(--crema-2); border:1px dashed var(--linea); display:grid; place-items:center; color:var(--suave); font-size:0.9rem;}
 .tl-foto-prev img{width:100%; height:100%; object-fit:cover;}
+/* «o pégala con Ctrl + V»: solo en computadores (con mouse) */
+.tl-pegar{display:none; margin-top:8px; text-align:center; color:var(--suave); font-size:0.85rem; font-weight:400;}
+.tl-pegar kbd{font-family:var(--f-num); font-size:0.78rem; padding:1px 6px; border:1px solid var(--linea); border-bottom-width:2px; border-radius:6px; background:var(--crema-2);}
+@media (hover:hover) and (pointer:fine){ .tl-pegar{display:block;} }
 
 /* ---------- Página web (avisos, arma tu torta, banquetería) ---------- */
 .tl-ayuda-hoja{color:var(--suave); font-size:0.88rem; margin:2px 0 12px; max-width:760px;}
