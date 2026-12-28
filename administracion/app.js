@@ -317,12 +317,13 @@
       refrescar() { map.invalidateSize(); },
     };
   }
+  const DESP = window.GC_DESPACHO;   // tarifas por comuna (../despacho.js)
   const enlaceGoogleMaps = (p) => p.lat != null
     ? "https://www.google.com/maps/search/?api=1&query=" + p.lat + "," + p.lng
-    : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(p.direccion);
+    : "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(DESP.base(p.direccion));
   const enlaceWaze = (p) => p.lat != null
     ? "https://waze.com/ul?ll=" + p.lat + "," + p.lng + "&navigate=yes"
-    : "https://waze.com/ul?q=" + encodeURIComponent(p.direccion) + "&navigate=yes";
+    : "https://waze.com/ul?q=" + encodeURIComponent(DESP.base(p.direccion)) + "&navigate=yes";
 
   /* ------------------------------------------------------------------
      Ventanas
@@ -1210,6 +1211,206 @@
       "</span></button></li>";
   }
 
+  // Costo del despacho de un pedido. Si el pedido web entró con el despacho sumado
+  // en el total pero sin su casilla (supabase.sql sin actualizar), se reconoce por la diferencia.
+  function costoDespachoDe(p) {
+    if (p.entrega !== "delivery") return 0;
+    if (p.costo_despacho) return p.costo_despacho;
+    if (p.origen !== "web" || !Array.isArray(p.items) || !p.items.length) return 0;
+    const tarifa = DESP.tarifa(DESP.comunaDe(p.direccion));
+    const sub = p.items.reduce((s, it) => s + (it.precio || 0) * (it.cantidad || 1), 0);
+    return tarifa && (p.total || 0) - (sub - (p.descuento || 0)) === tarifa ? tarifa : 0;
+  }
+
+  /* ------------------------------------------------------------------
+     COMPROBANTE para el cliente: se dibuja en este equipo (no se sube a
+     ninguna parte) y se descarga o comparte como imagen o PDF.
+     ------------------------------------------------------------------ */
+  function datosComprobante(p) {
+    const items = Array.isArray(p.items) && p.items.length ? p.items : [{ nombre: p.producto, cantidad: 1, precio: 0 }];
+    const sub = items.reduce((s, it) => s + (it.precio || 0) * (it.cantidad || 1), 0);
+    const envio = costoDespachoDe(p), desc = p.descuento || 0, total = p.total || 0;
+    const porEvaluar = p.entrega === "delivery" && !envio && !pagado(p);
+    const lineas = [];
+    if (sub) {
+      if (desc || envio || porEvaluar || sub !== total) lineas.push(["Productos", plata(sub)]);
+      if (desc) lineas.push(["Descuento" + (p.cupon ? " (cupón " + p.cupon + ")" : ""), "−" + plata(desc)]);
+    }
+    if (envio) lineas.push(["Despacho" + (DESP.comunaDe(p.direccion) ? " a " + DESP.comunaDe(p.direccion) : ""), plata(envio)]);
+    if (porEvaluar) lineas.push(["Despacho", "Por confirmar"]);
+    const ajuste = sub ? total - (sub - desc + envio) : 0;
+    if (ajuste) lineas.push([ajuste < 0 ? "Descuento especial" : "Ajuste de precio", (ajuste < 0 ? "−" : "") + plata(Math.abs(ajuste))]);
+    const abono = pagado(p) ? 0 : p.abono || 0;
+    if (abono) { lineas.push(["Total del pedido", plata(total)]); lineas.push(["Abono recibido", "−" + plata(abono)]); }
+    const final = pagado(p) ? ["Pagado", plata(total)] : [(abono ? "Saldo por pagar" : "Total a pagar") + (porEvaluar ? " (sin despacho)" : ""), total ? plata(saldo(p)) : "Por confirmar"];
+    return { items, lineas, final, porEvaluar };
+  }
+  async function dibujarComprobante(p) {
+    const W = 1080, X = 72, D = W - X, T = '"Fraunces", Georgia, serif', S = '"Work Sans", system-ui, sans-serif';
+    const d = datosComprobante(p);
+    try { await Promise.all(["600 40px " + T, "italic 600 40px " + T, "400 30px " + S, "600 30px " + S, "700 30px " + S].map((x) => document.fonts.load(x, "Ñá$1"))); } catch (e) { /* letra del equipo */ }
+    const logo = await new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = "../img/logo-icon.png"; });
+    const c = document.createElement("canvas");
+    c.width = W; c.height = 10;
+    const cx = c.getContext("2d");
+    const partir = (texto, max) => {
+      const out = [];
+      String(texto || "").split(/\n/).forEach((parrafo) => {
+        let l = "";
+        parrafo.split(/[ \t]+/).filter(Boolean).forEach((pal) => {
+          while (cx.measureText(pal).width > max) {   // palabra más larga que la línea
+            let n = pal.length;
+            while (n > 1 && cx.measureText(pal.slice(0, n)).width > max) n--;
+            if (l) { out.push(l); l = ""; }
+            out.push(pal.slice(0, n)); pal = pal.slice(n);
+          }
+          if (l && cx.measureText(l + " " + pal).width > max) { out.push(l); l = pal; } else l = l ? l + " " + pal : pal;
+        });
+        if (l) out.push(l);
+      });
+      return out;
+    };
+    const texto = (t, x, y, font, color, lado) => { cx.font = font; cx.fillStyle = color; cx.textAlign = lado || "left"; cx.fillText(t, x, y); };
+    const bloque = (t, x, y, max, font, color, alto) => { cx.font = font; partir(t, max).forEach((l) => { texto(l, x, y, font, color); y += alto; }); return y; };
+    const raya = (y, color) => { cx.strokeStyle = color; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(X, y); cx.lineTo(D, y); cx.stroke(); };
+    const CAFE = "#28110A", SUAVE = "#7A6650", ORO = "#D9A94F";
+    function pintar() {
+      cx.textBaseline = "alphabetic";
+      cx.fillStyle = "#FFFDF7"; cx.fillRect(0, 0, W, c.height);
+      cx.fillStyle = CAFE; cx.fillRect(0, 0, W, 232);
+      cx.fillStyle = ORO; cx.fillRect(0, 232, W, 6);
+      if (logo) {
+        cx.save(); cx.beginPath(); cx.arc(X + 72, 116, 72, 0, Math.PI * 2); cx.clip(); cx.drawImage(logo, X, 44, 144, 144); cx.restore();
+        cx.strokeStyle = ORO; cx.lineWidth = 4; cx.beginPath(); cx.arc(X + 72, 116, 72, 0, Math.PI * 2); cx.stroke();
+      }
+      texto("Gus Cake", X + 176, 112, "italic 600 60px " + T, "#FBF1D3");
+      texto("Comprobante de pedido", X + 176, 160, "400 31px " + S, "#F0D9A0");
+      if (p.id != null) texto("N° " + p.id, D, 112, "700 38px " + S, "#FBF1D3", "right");
+      const hoy = new Date();
+      texto(pad(hoy.getDate()) + "-" + pad(hoy.getMonth() + 1) + "-" + hoy.getFullYear(), D, 160, "400 27px " + S, "#F0D9A0", "right");
+      let y = 306;
+      const col = (W - X * 2 - 40) / 2, x2 = X + col + 40;
+      const dato = (t, v, x, y0, max) => { texto(t.toUpperCase(), x, y0, "600 22px " + S, SUAVE); return bloque(v, x, y0 + 40, max, "600 32px " + S, CAFE, 42); };
+      const a = dato("Cliente", p.cliente, X, y, col);
+      const f = fechaLarga(p.fecha_entrega);
+      const b = dato("Entrega", f.charAt(0).toUpperCase() + f.slice(1) + (p.hora_entrega ? ", " + hora(p.hora_entrega) + "\u00a0h" : ""), x2, y, col);
+      y = Math.max(a, b) + 22;
+      y = (p.entrega === "delivery" ? dato("Despacho a domicilio", p.direccion || "Dirección por confirmar", X, y, D - X) : dato("Modalidad", "Retiro en tienda", X, y, D - X)) + 6;
+      raya(y, "#E6D9BF"); y += 58;
+      texto("Tu pedido", X, y, "600 40px " + T, CAFE); y += 56;
+      d.items.forEach((it) => {
+        const cant = it.cantidad || 1;
+        texto(cant + "×", X, y, "700 31px " + S, "#B8862F");
+        if (it.precio) texto(plata(it.precio * cant), D, y, "600 31px " + S, CAFE, "right");
+        let yy = bloque(it.nombre, X + 76, y, 620, "600 31px " + S, CAFE, 40);
+        const sub = [it.opcion && !/^precio único$/i.test(it.opcion) ? it.opcion : "", cant > 1 && it.precio ? plata(it.precio) + " c/u" : ""].filter(Boolean).join(" · ");
+        if (sub) yy = bloque(sub, X + 76, yy, 620, "400 26px " + S, SUAVE, 35);
+        if (it.nota) yy = bloque(it.nota, X + 76, yy, 620, "400 26px " + S, SUAVE, 35);
+        y = yy + 20;
+      });
+      if (p.detalle && p.origen !== "web") { texto("DETALLE", X, y + 6, "600 22px " + S, SUAVE); y = bloque(p.detalle, X, y + 44, D - X, "400 28px " + S, CAFE, 38) + 14; }
+      if (d.lineas.length) {
+        raya(y - 8, "#E6D9BF"); y += 44;
+        d.lineas.forEach((l) => { texto(l[0], X, y, "400 30px " + S, SUAVE); texto(l[1], D, y, "600 30px " + S, CAFE, "right"); y += 48; });
+      }
+      y += 2;
+      cx.fillStyle = pagado(p) ? "#2F7D4F" : CAFE;
+      cx.beginPath(); if (cx.roundRect) cx.roundRect(X, y, D - X, 124, 24); else cx.rect(X, y, D - X, 124); cx.fill();
+      texto(d.final[0], X + 36, y + 75, "600 34px " + S, "#FBF1D3");
+      texto(d.final[1], D - 36, y + 80, "700 " + (d.final[1].length > 11 ? 38 : 54) + "px " + S, pagado(p) ? "#fff" : "#FFE38A", "right");
+      y += 172;
+      if (d.porEvaluar) y = bloque("El valor del despacho aún no está incluido: te lo confirmaremos por WhatsApp.", X, y, D - X, "600 27px " + S, "#C26A1B", 37) + 12;
+      raya(y - 8, "#E6D9BF"); y += 40;
+      texto("¡Gracias por preferir Gus Cake!", X, y, "italic 600 31px " + T, CAFE);
+      y += 42;
+      texto("guscake.cl · WhatsApp +56 9 2067 9622", X, y, "400 26px " + S, SUAVE); y += 38;
+      texto("Resumen de tu pedido. No reemplaza la boleta.", X, y, "400 23px " + S, SUAVE);
+      return y + 44;
+    }
+    c.height = Math.ceil(pintar());   // la primera pasada mide el alto; la segunda dibuja
+    pintar();
+    return c;
+  }
+  // PDF de una página con el comprobante (sin librerías externas).
+  function pdfDeImagen(jpg, w, h) {
+    const PW = 595, PH = Math.round(595 * h / w), enc = new TextEncoder(), partes = [], pos = [];
+    let largo = 0;
+    const poner = (x) => { const b = typeof x === "string" ? enc.encode(x) : x; partes.push(b); largo += b.length; };
+    const obj = (n, x) => { pos[n] = largo; poner(n + " 0 obj\n" + x); };
+    const dibujo = "q " + PW + " 0 0 " + PH + " 0 0 cm /F Do Q";
+    poner("%PDF-1.4\n");
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+    obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    obj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + PW + " " + PH + "] /Resources << /XObject << /F 5 0 R >> >> /Contents 4 0 R >>\nendobj\n");
+    obj(4, "<< /Length " + dibujo.length + " >>\nstream\n" + dibujo + "\nendstream\nendobj\n");
+    obj(5, "<< /Type /XObject /Subtype /Image /Width " + w + " /Height " + h + " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + jpg.length + " >>\nstream\n");
+    poner(jpg); poner("\nendstream\nendobj\n");
+    const xref = largo;
+    poner("xref\n0 6\n0000000000 65535 f \n" + [1, 2, 3, 4, 5].map((n) => String(pos[n]).padStart(10, "0") + " 00000 n \n").join("") +
+      "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+    return new Blob(partes, { type: "application/pdf" });
+  }
+  async function verComprobante(p) {
+    const m = abrirModal({ titulo: "Comprobante para el cliente", html: '<div data-cuerpo><p class="tl-comp-ayuda"><span class="tl-spinner" aria-hidden="true"></span> Preparando el comprobante…</p></div>' });
+    const caja = m.el.querySelector("[data-cuerpo]");
+    let archivos;
+    try {
+      const c = await dibujarComprobante(p);
+      const blob = (tipo, q) => new Promise((r, no) => c.toBlob((b) => (b ? r(b) : no({ message: "No se pudo crear el comprobante." })), tipo, q));
+      const png = await blob("image/png");
+      const pdf = pdfDeImagen(new Uint8Array(await (await blob("image/jpeg", 0.93)).arrayBuffer()), c.width, c.height);
+      const base = "comprobante-guscake-" + ([p.id, normNombre(p.cliente).replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase()].filter(Boolean).join("-") || "pedido").slice(0, 60);
+      archivos = { imagen: new File([png], base + ".png", { type: "image/png" }), pdf: new File([pdf], base + ".pdf", { type: "application/pdf" }) };
+    } catch (ex) { caja.innerHTML = '<div class="tl-error">' + esc(errMsg(ex)) + "</div>"; return; }
+    if (!m.el.isConnected) return;
+    const vista = URL.createObjectURL(archivos.imagen);
+    const puede = (a) => { try { return !!(navigator.canShare && navigator.canShare({ files: [a] })); } catch (e) { return false; } };
+    const puedeCopiar = !!(window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) && window.matchMedia("(hover:hover) and (pointer:fine)").matches;
+    const wa = numeroWhatsApp(p.telefono), fin = datosComprobante(p).final;
+    const msg = "Hola " + p.cliente + ", te enviamos el comprobante de tu pedido en Gus Cake para el " + fechaLarga(p.fecha_entrega) + ". " + fin[0] + ": " + fin[1] + ".";
+    let formato = "imagen";
+    caja.innerHTML =
+      '<div class="tl-comp-vista"><img src="' + vista + '" alt="Vista previa del comprobante"></div>' +
+      '<div class="tl-tabs tl-comp-formato" role="group" aria-label="Formato"><button type="button" class="is-activo" data-formato="imagen" aria-pressed="true">Imagen</button><button type="button" data-formato="pdf" aria-pressed="false">PDF</button></div>' +
+      '<div class="tl-comp-acc">' +
+      '<button type="button" class="tl-btn tl-btn--oro" data-acc="compartir">Compartir</button>' +
+      '<button type="button" class="tl-btn tl-btn--pri" data-acc="descargar"></button>' +
+      '<button type="button" class="tl-btn tl-btn--sec" data-acc="copiar">Copiar imagen</button>' +
+      (wa ? '<a class="tl-btn tl-btn--sec" target="_blank" rel="noopener" href="https://wa.me/' + wa + "?text=" + encodeURIComponent(msg) + '">' + IC.whatsapp + "Abrir WhatsApp</a>" : "") + "</div>" +
+      (puedeCopiar ? '<p class="tl-comp-ayuda">En WhatsApp Web: pulsa «Copiar imagen», abre el chat y pégala con Ctrl + V.</p>' : "");
+    const boton = (a) => caja.querySelector("[data-acc=" + a + "]");
+    const ajustar = () => {
+      caja.querySelectorAll("[data-formato]").forEach((b) => { const si = b.dataset.formato === formato; b.classList.toggle("is-activo", si); b.setAttribute("aria-pressed", String(si)); });
+      boton("descargar").textContent = formato === "pdf" ? "Descargar PDF" : "Descargar imagen";
+      boton("compartir").hidden = !puede(archivos[formato]);
+      boton("copiar").hidden = !puedeCopiar || formato !== "imagen";
+    };
+    ajustar();
+    caja.addEventListener("click", async (e) => {
+      const t = e.target.closest("[data-formato]");
+      if (t) { formato = t.dataset.formato; return ajustar(); }
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      const archivo = archivos[formato];
+      if (b.dataset.acc === "descargar") {
+        const url = URL.createObjectURL(archivo), a = document.createElement("a");
+        a.href = url; a.download = archivo.name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        toast(formato === "pdf" ? "PDF descargado" : "Imagen descargada");
+      }
+      if (b.dataset.acc === "compartir") {
+        try { await navigator.share({ files: [archivo] }); }
+        catch (ex) { if (!ex || ex.name !== "AbortError") toast("No se pudo compartir. Descárgalo y envíalo desde WhatsApp.", true); }
+      }
+      if (b.dataset.acc === "copiar") {
+        try { await navigator.clipboard.write([new ClipboardItem({ "image/png": archivos.imagen })]); toast("Imagen copiada: pégala con Ctrl + V"); }
+        catch (ex) { toast("No se pudo copiar. Usa «Descargar imagen».", true); }
+      }
+    });
+    const obs = new MutationObserver(() => { if (!m.el.isConnected) { obs.disconnect(); URL.revokeObjectURL(vista); } });
+    obs.observe($modalRoot, { childList: true });
+  }
+
   function numeroWhatsApp(tel) {
     let d = String(tel || "").replace(/\D/g, "");
     if (!d) return "";
@@ -1243,12 +1444,17 @@
         fila("Modalidad", esDespacho ? "Despacho a domicilio" : "Retiro en tienda") +
         fila("Dirección", esc(p.direccion)) +
         fila("Teléfono", esc(p.telefono)) +
-        (p.costo_despacho ? "<div><dt>Despacho</dt><dd>" + plata(p.costo_despacho) + "</dd></div>" : "") +
+        (esDespacho ? "<div><dt>Despacho</dt><dd>" + (costoDespachoDe(p) ? plata(costoDespachoDe(p)) : "Por evaluar") + "</dd></div>" : "") +
         "<div><dt>Total</dt><dd>" + plata(p.total) + "</dd></div>" +
         (p.motivo_total ? '<div class="tl-ver-motivo"><dt>Total cambiado a mano</dt><dd>' + esc(p.motivo_total) + "</dd></div>" : "") +
         (p.abono && !pagado(p) ? "<div><dt>Abono</dt><dd>" + plata(p.abono) + "</dd></div>" : "") +
         "<div><dt>Por cobrar</dt><dd class=\"" + (saldo(p) ? "tl-neg" : "tl-pos") + "\">" + (pagado(p) ? "Pagado" : plata(saldo(p))) + "</dd></div>" +
         "</dl>" +
+        (esDespacho && !costoDespachoDe(p) && !pagado(p) && abierto(p)
+          ? '<div class="tl-aviso tl-aviso-envio"><strong>🚚 Despacho por evaluar.</strong> ' + (DESP.comunaDe(p.direccion)
+            ? "La tarifa a " + esc(DESP.comunaDe(p.direccion)) + " es " + plata(DESP.tarifa(DESP.comunaDe(p.direccion))) + "."
+            : "Esta comuna no tiene tarifa: acuerda el valor con el cliente.") + ' Pulsa <strong>Editar</strong> y agrégalo para que se sume al total.</div>' : "") +
+        '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" style="margin-top:10px" data-acc="comprobante">🧾 Comprobante para el cliente (PDF o imagen)</button>' +
         '<button type="button" class="tl-btn tl-btn--full tl-btn--sm ' + (pagado(p) ? "tl-btn--sec" : "tl-btn--oro") + '" style="margin-top:10px" data-acc="pago">' +
         (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>" +
         (esDespacho && (p.direccion || p.lat != null)
@@ -1304,6 +1510,7 @@
           m.cerrar(); alCambiar();
         } catch (ex) { toast(errMsg(ex), true); }
       }
+      if (b.dataset.acc === "comprobante") return verComprobante(p);
       if (b.dataset.acc === "editar") { m.cerrar(); formPedido(p, null, alCambiar); }
       if (b.dataset.acc === "borrar") {
         if (!(await confirmar("Eliminar pedido", "Se borrará el pedido de " + p.cliente + ". Esta acción no se puede deshacer."))) return;
@@ -1342,6 +1549,7 @@
   const resumenItems = (items) => items.map((it) => (it.cantidad > 1 ? it.cantidad + "× " : "") + it.nombre + (it.opcion && !/^precio único$/i.test(it.opcion) ? " (" + it.opcion + ")" : "")).join(", ");
 
   async function formPedido(p, fechaPorDefecto, alGuardar) {
+    if (p) p = Object.assign({}, p, { costo_despacho: costoDespachoDe(p) });
     let cat;
     try { cat = await cargarCatalogo(); } catch (e) { cat = { productos: [], cupones: null, bloqueos: [] }; }
     const v = p || { fecha_entrega: fechaPorDefecto || hoyIso(), entrega: "retiro", estado: "pendiente", pago: "pendiente" };
@@ -1411,13 +1619,16 @@
         '<p class="tl-fecha-bloqueada" data-bloqueo hidden></p>' +
         '<div class="tl-fila"><label class="tl-campo"><span>Retiro o despacho</span>' + sel("entrega", { retiro: "Retiro en tienda", delivery: "Despacho" }, v.entrega) + "</label>" +
         '<label class="tl-campo"><span>Estado del pedido</span>' + sel("estado", ESTADOS, v.estado) + "</label></div>" +
-        '<div class="tl-campo" data-dir><span>Dirección de despacho</span>' +
-        '<div class="tl-dir-fila"><input name="direccion" placeholder="Calle 123, San Pedro de la Paz" autocomplete="off" value="' + esc(v.direccion) + '">' +
+        '<div class="tl-campo" data-dir><div class="tl-fila tl-envio-fila"><label class="tl-campo"><span>Comuna de despacho</span><select name="comuna"><option value="">Elige la comuna…</option>' +
+        DESP.COMUNAS.map((c) => '<option value="' + esc(c.nombre) + '">' + esc(c.nombre) + "</option>").join("") +
+        '<option value="otra">Otra comuna (evaluar valor)</option></select></label>' +
+        '<label class="tl-campo"><span>Costo del despacho ($)</span><input name="costo_despacho" type="number" inputmode="numeric" min="0" step="1" placeholder="Por evaluar" value="' + (v.costo_despacho || "") + '"></label></div>' +
+        '<span>Dirección de despacho</span>' +
+        '<div class="tl-dir-fila"><input name="direccion" placeholder="Calle 123, San Pedro de la Paz · Depto. 45" autocomplete="off" value="' + esc(v.direccion) + '">' +
         '<button type="button" class="tl-btn tl-btn--sec" data-acc="ubicar">Ubicar</button></div>' +
         '<div class="tl-mapa" id="pd-mapa"></div>' +
-        '<small id="pd-geo">' + (v.lat != null ? "📍 Ubicación guardada. Arrastra el pin si necesitas corregirla." : "Escribe la dirección con su comuna: el pin aparece solo. También puedes tocar el mapa.") + "</small>" +
-        '<input type="hidden" name="lat" value="' + (v.lat != null ? v.lat : "") + '"><input type="hidden" name="lng" value="' + (v.lng != null ? v.lng : "") + '">' +
-        '<label class="tl-campo tl-despacho-costo"><span>Costo del despacho ($)</span><input name="costo_despacho" type="number" inputmode="numeric" min="0" step="1" placeholder="0" value="' + (v.costo_despacho || "") + '"></label></div>' +
+        '<small id="pd-geo">' + (v.lat != null ? "📍 Ubicación guardada. Arrastra el pin si necesitas corregirla." : "El pin aparece solo al escribir la dirección. También puedes tocar el mapa. Para agregar un depto. o referencia, escríbelo después de « · ».") + "</small>" +
+        '<input type="hidden" name="lat" value="' + (v.lat != null ? v.lat : "") + '"><input type="hidden" name="lng" value="' + (v.lng != null ? v.lng : "") + '"></div>' +
         '<div class="tl-items-total" data-items-total aria-live="polite"></div>' +
         '<div class="tl-total-manual" data-manual hidden>' +
         '<label class="tl-campo"><span>Total que vas a cobrar ($)</span><input name="total" type="number" inputmode="numeric" min="0" step="1" value="' + (v.total || "") + '"></label>' +
@@ -1459,7 +1670,29 @@
       else $saldo.innerHTML = (a ? "Abonado " + plata(a) + " · " : "") + "Saldo por cobrar: <strong>" + plata(t - a) + "</strong>";
     };
     const verAbono = () => { abono.hidden = f.pago.value === "pagado"; verSaldo(); };
-    f.entrega.addEventListener("change", () => { verDir(); pintarTotal(); });
+    // Comuna → costo automático. Un valor escrito a mano no se pisa, salvo que se elija otra comuna de la lista.
+    f.comuna.value = v.entrega === "delivery" && v.direccion ? DESP.comunaDe(v.direccion) || "otra" : "";
+    let comunaAntes = f.comuna.value;
+    const cobrarComuna = (forzar) => {
+      const actual = Math.round(num(f.costo_despacho.value)), tarifa = DESP.tarifa(f.comuna.value);
+      if (forzar || !actual || actual === DESP.tarifa(comunaAntes)) f.costo_despacho.value = tarifa || "";
+      comunaAntes = f.comuna.value;
+      pintarTotal();
+    };
+    const detectarComuna = () => {
+      const c = DESP.comunaDe(f.direccion.value);
+      if (c && c !== f.comuna.value) { f.comuna.value = c; cobrarComuna(false); }
+    };
+    f.comuna.addEventListener("change", () => {
+      cobrarComuna(true);
+      if (f.comuna.value === "otra") f.costo_despacho.focus();
+      else if (f.direccion.value.trim()) { f.direccion.value = DESP.conComuna(f.direccion.value, f.comuna.value); ubicar(false); }
+    });
+    f.direccion.addEventListener("change", () => {
+      detectarComuna();
+      if (DESP.tarifa(f.comuna.value)) f.direccion.value = DESP.conComuna(f.direccion.value, f.comuna.value);
+    });
+    f.entrega.addEventListener("change", () => { verDir(); if (esDespacho()) detectarComuna(); pintarTotal(); });
     f.pago.addEventListener("change", verAbono);
     f.abono.addEventListener("input", verSaldo);
 
@@ -1488,7 +1721,7 @@
       $tot.innerHTML =
         linea(unidades ? unidades + (unidades === 1 ? " producto" : " productos") : "Sin productos", plata(sub)) +
         (c ? (desc ? linea("Cupón " + esc(c.codigo), "−" + plata(desc), "tl-pos") : "<div class='tl-tot-linea tl-neg'><span>El cupón " + esc(c.codigo) + " aplica desde " + plata(c.minimo) + "</span></div>") : "") +
-        (esDespacho() ? linea("Despacho", envio ? plata(envio) : "Por definir", envio ? "" : "tl-tot-tenue") : "") +
+        (esDespacho() ? linea("Despacho", envio ? plata(envio) : "Por evaluar", envio ? "" : "tl-tot-tenue") : "") +
         (distinto ? linea("Total calculado", plata(calc), "tl-tot-tenue tl-tot-tachado") : "") +
         "<div class='tl-tot-final'><span>Total" + (distinto ? " a cobrar" : "") + "</span><b class='tl-num'>" + plata(fin) + "</b></div>" +
         "<div class='tl-tot-acc'>" + (totalManual
@@ -1587,7 +1820,7 @@
       buscada = texto;
       geo.textContent = "Buscando la dirección…";
       try {
-        const r = await api.geocodificar(texto);
+        const r = await api.geocodificar(DESP.base(texto));
         if (f.direccion.value.trim() !== texto) return; // cambió mientras buscaba
         if (r) { if (mapa) mapa.mover(r.lat, r.lng); fijar({ lat: r.lat, lng: r.lng }); geo.textContent = "📍 " + r.nombre + " — si el pin no está exacto, arrástralo."; }
         else geo.textContent = "No encontramos esa dirección. Agrega la comuna (ej.: «Los Aromos 455, San Pedro de la Paz») o toca el mapa para marcar el lugar.";
@@ -1607,6 +1840,7 @@
       if (items.some((it) => it.nuevo && !String(it.nombre || "").trim() && (it.precio || it.nota))) { err.textContent = "Escribe el nombre del producto nuevo."; err.hidden = false; return; }
       const despacho = d.entrega === "delivery";
       if (despacho && !d.direccion) { err.textContent = "Escribe la dirección de despacho."; err.hidden = false; return; }
+      if (despacho && DESP.tarifa(d.comuna)) d.direccion = DESP.conComuna(d.direccion, d.comuna);
       const fila = {
         cliente: String(d.cliente || "").toUpperCase(), telefono: d.telefono, producto: resumenItems(lista).slice(0, 300), detalle: d.detalle,
         fecha_entrega: d.fecha_entrega, hora_entrega: d.hora_entrega || null,
@@ -1627,7 +1861,7 @@
       fila.cupon = c ? c.codigo : "";
       fila.descuento = descuentoDe(c, subtotal());
       try {
-        await conBoton(f.querySelector("[type=submit]"), async () => {
+        const guardado = await conBoton(f.querySelector("[type=submit]"), async () => {
           // Productos nuevos que se pidieron guardar en la vitrina (ocultos).
           const ordenMax = cat.productos.reduce((mx, x) => Math.max(mx, x.orden || 0), 0);
           for (let k = 0; k < lista.length; k++) {
@@ -1647,6 +1881,8 @@
         });
         toast(p ? "Pedido actualizado" : "Pedido agregado");
         m.cerrar(); alGuardar(fila.fecha_entrega);
+        // Pedido nuevo: se ofrece de inmediato el comprobante para el cliente.
+        if (!p) setTimeout(() => verComprobante(Object.assign({}, fila, guardado)), 200);
       } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
     });
   }
@@ -4389,7 +4625,10 @@
       inCli.value = c.nombre;
       if (c.telefono) inTel.value = c.telefono;
       const dir = f.elements.direccion;
-      if (dir && !dir.value && c.direccion) dir.value = c.direccion;
+      if (dir && !dir.value && c.direccion) {
+        dir.value = c.direccion;
+        if (f.elements.entrega.value === "delivery") dir.dispatchEvent(new Event("change"));   // comuna, costo y mapa
+      }
       [inCli, inTel].forEach((x) => x.dispatchEvent(new Event("input", { bubbles: true })));
       revisar();
     });

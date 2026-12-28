@@ -895,6 +895,15 @@ function mensajeCupon(texto, ok) {
   el.hidden = !texto;
   el.classList.toggle("is-ok", !!ok);
 }
+// Despacho elegido en la boleta: null si es retiro. Tarifas en despacho.js.
+// {comuna, costo} · {otra: true} = comuna sin tarifa, se evalúa por WhatsApp.
+function despachoCarrito() {
+  const f = document.getElementById("cartDatos");
+  if (!f || !f.querySelector("[name=entrega][value=delivery]").checked) return null;
+  const v = f.elements.comuna.value;
+  if (v === "otra") return { otra: true, comuna: f.elements.otra_comuna.value.trim(), costo: 0 };
+  return { comuna: v, costo: v ? GC_DESPACHO.tarifa(v) : 0 };
+}
 function renderCart() {
   const cartItems = document.getElementById("cartItems");
   const cartTotal = document.getElementById("cartTotal");
@@ -931,13 +940,22 @@ function renderCart() {
     lineaDesc.hidden = !desc;
     if (desc) lineaDesc.innerHTML = `<span>Cupón ${cuponCarrito.codigo}</span><span>−${clp(desc)}</span>`;
   }
+  const envio = despachoCarrito();
+  const lineaEnvio = document.getElementById("cartDespacho");
+  lineaEnvio.hidden = !envio;
+  if (envio) {
+    lineaEnvio.innerHTML = `<span>Despacho${envio.comuna ? " " + escapeHTML(envio.comuna) : ""}</span><span>${envio.costo ? clp(envio.costo) : envio.otra ? "Por evaluar" : "Elige comuna"}</span>`;
+  }
+  const totalFinal = total - desc + (envio ? envio.costo : 0);
+  document.getElementById("cartTotalTxt").textContent = envio && !envio.costo ? "Total sin despacho" : "Total";
+  document.getElementById("cartCheckout").textContent = envio && envio.otra ? "Consultar por WhatsApp" : "Confirmar por WhatsApp";
   if (cuponCarrito && !desc && total < (cuponCarrito.minimo || 0)) mensajeCupon(`El cupón ${cuponCarrito.codigo} aplica en compras desde ${clp(cuponCarrito.minimo)}.`);
   else if (cuponCarrito && desc) mensajeCupon(`Cupón ${cuponCarrito.codigo} aplicado: ${cuponCarrito.tipo === "monto" ? clp(cuponCarrito.valor) : cuponCarrito.valor + "%"} de descuento.`, true);
   // La nota aparece solo si la boleta tiene algún producto con descuento.
   const notas = notasDescuento(keys.map(k => cart[k]), false);
   cartTotal.innerHTML = notas.length
-    ? `${clp(total - desc)}<small class="promo-cart-nota">Incluye ${notas.join(" · ")}</small>`
-    : clp(total - desc);
+    ? `${clp(totalFinal)}<small class="promo-cart-nota">Incluye ${notas.join(" · ")}</small>`
+    : clp(totalFinal);
 }
 
 // Botón "Encargar" (productos por encargo): lleva al formulario de pedidos
@@ -1051,6 +1069,7 @@ cartOverlay.addEventListener("click", closeCart);
 const cartDatos = document.getElementById("cartDatos");
 const cartDatosError = document.getElementById("cartDatosError");
 const DATOS_CLIENTE = "gc_datos_cliente";
+const CAMPOS_BOLETA = ["nombres", "apellidos", "calle", "numero", "comuna", "otra_comuna", "info"];
 
 function fechaISO(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -1062,24 +1081,49 @@ function fechaTexto(iso) {
 }
 function campoCarrito(nombre) { return cartDatos.elements[nombre]; }
 function entregaCarrito() { return cartDatos.querySelector("[name=entrega]:checked").value; }
+function nombreCarrito() {
+  return `${campoCarrito("nombres").value.trim()} ${campoCarrito("apellidos").value.trim()}`.trim();
+}
+// «Calle 123, Comuna · más información» (así la entiende también el panel).
+function direccionCarrito() {
+  const v = (n) => campoCarrito(n).value.trim().replace(/\s*·\s*/g, " ");
+  const comuna = v("comuna") === "otra" ? v("otra_comuna") : v("comuna");
+  const calle = `${v("calle")} ${v("numero")}`.trim();
+  return calle ? [calle, comuna].filter(Boolean).join(", ") + (v("info") ? " · " + v("info") : "") : "";
+}
 function mostrarDireccion() {
-  cartDatos.querySelector(".cart-campo-dir").hidden = entregaCarrito() !== "delivery";
+  const envio = despachoCarrito();
+  document.getElementById("cartDir").hidden = !envio;
+  document.getElementById("cartOtraComuna").hidden = !(envio && envio.otra);
+  const nota = document.getElementById("cartDirNota");
+  nota.hidden = !(envio && envio.otra);
+  nota.textContent = "GusCake debe evaluar el despacho a tu comuna. Completa tus datos y envíanos la consulta por WhatsApp: te confirmaremos si llegamos y el valor.";
 }
 function guardarDatosCliente() {
   try {
     localStorage.setItem(DATOS_CLIENTE, JSON.stringify({
-      nombre: campoCarrito("nombre").value, telefono: campoCarrito("telefono").value,
-      entrega: entregaCarrito(), direccion: campoCarrito("direccion").value,
+      // «nombre» y «direccion» completos los usan Arma tu torta y Banquetería.
+      nombre: nombreCarrito(), telefono: campoCarrito("telefono").value,
+      entrega: entregaCarrito(), direccion: direccionCarrito(),
+      ...Object.fromEntries(CAMPOS_BOLETA.map((n) => [n, campoCarrito(n).value])),
     }));
   } catch (e) { /* modo privado: no pasa nada */ }
 }
 (function iniciarDatosCliente() {
   campoCarrito("fecha").min = fechaISO(new Date());
+  campoCarrito("comuna").insertAdjacentHTML("beforeend",
+    GC_DESPACHO.COMUNAS.map((c) => `<option value="${c.nombre}">${c.nombre} (+${clp(c.costo)})</option>`).join("") +
+    '<option value="otra">Otra comuna (consultar)</option>');
   try {
     const g = JSON.parse(localStorage.getItem(DATOS_CLIENTE) || "{}");
-    if (g.nombre) campoCarrito("nombre").value = g.nombre;
+    CAMPOS_BOLETA.forEach((n) => { if (g[n]) campoCarrito(n).value = g[n]; });
+    // Nombre guardado antes, o escrito en otra página del sitio: se separa en dos.
+    if (g.nombre && g.nombre.trim() !== nombreCarrito()) {
+      const partes = g.nombre.trim().split(/\s+/);
+      campoCarrito("nombres").value = partes.shift();
+      campoCarrito("apellidos").value = partes.join(" ");
+    }
     if (g.telefono) campoCarrito("telefono").value = g.telefono;
-    if (g.direccion) campoCarrito("direccion").value = g.direccion;
     if (g.entrega === "delivery") cartDatos.querySelector("[name=entrega][value=delivery]").checked = true;
   } catch (e) { /* datos viejos o dañados: se ignoran */ }
   mostrarDireccion();
@@ -1089,6 +1133,16 @@ function guardarDatosCliente() {
   const btn = document.getElementById("cartCuponBtn");
   if (!btn) return;
   const campo = campoCarrito("cupon");
+  // El cuadro del cupón está guardado: aparece al tocar «¿Tienes un cupón?».
+  const abrir = document.getElementById("cartCuponAbrir");
+  const fila = document.getElementById("cartCuponFila");
+  abrir.addEventListener("click", () => {
+    const ver = fila.hidden;
+    if (!ver && cuponCarrito) return;   // con un cupón aplicado queda a la vista
+    fila.hidden = !ver;
+    abrir.setAttribute("aria-expanded", String(ver));
+    if (ver) campo.focus(); else { campo.value = ""; mensajeCupon(""); }
+  });
   async function aplicar() {
     const codigo = campo.value.trim().toUpperCase();
     if (!codigo) { cuponCarrito = null; mensajeCupon(""); return renderCart(); }
@@ -1108,7 +1162,12 @@ function guardarDatosCliente() {
 })();
 cartDatos.addEventListener("change", (e) => {
   if (e.target.name === "cupon") return;
-  if (e.target.name === "entrega") mostrarDireccion();
+  // Si en «Otra comuna» escriben una que sí tiene tarifa, se elige de la lista.
+  if (e.target.name === "otra_comuna") {
+    const conocida = GC_DESPACHO.comunaDe("x, " + e.target.value);
+    if (conocida) { campoCarrito("comuna").value = conocida; e.target.value = ""; }
+  }
+  if (["entrega", "comuna", "otra_comuna"].includes(e.target.name)) { mostrarDireccion(); renderCart(); }
   if (e.target.name === "fecha" && e.target.value) {
     const [a, m, d] = e.target.value.split("-").map(Number);
     if (new Date(a, m - 1, d).getDay() === 0) {
@@ -1133,15 +1192,18 @@ function errorCarrito(texto, campo) {
   return false;
 }
 function validarDatosCarrito() {
-  const nombre = campoCarrito("nombre").value.trim();
   const fecha = campoCarrito("fecha").value;
-  if (nombre.length < 2) return errorCarrito("Escribe tu nombre para agendar el pedido.", campoCarrito("nombre"));
+  if (campoCarrito("nombres").value.trim().length < 2) return errorCarrito("Escribe tus nombres para agendar el pedido.", campoCarrito("nombres"));
+  if (campoCarrito("apellidos").value.trim().length < 2) return errorCarrito("Escribe tus apellidos para agendar el pedido.", campoCarrito("apellidos"));
   if (!fecha) return errorCarrito("Elige la fecha de entrega.", campoCarrito("fecha"));
   if (fecha < fechaISO(new Date())) return errorCarrito("La fecha de entrega ya pasó. Elige otra.", campoCarrito("fecha"));
   const bloqueo = window.GC_SITIO && GC_SITIO.avisoBloqueo ? GC_SITIO.avisoBloqueo(fecha) : "";
   if (bloqueo) return errorCarrito(bloqueo, campoCarrito("fecha"));
-  if (entregaCarrito() === "delivery" && campoCarrito("direccion").value.trim().length < 5) {
-    return errorCarrito("Escribe la dirección de despacho.", campoCarrito("direccion"));
+  const envio = despachoCarrito();
+  if (envio) {
+    if (campoCarrito("calle").value.trim().length < 2) return errorCarrito("Escribe la calle para el despacho.", campoCarrito("calle"));
+    if (!campoCarrito("numero").value.trim()) return errorCarrito("Escribe la numeración (si no tiene, pon S/N).", campoCarrito("numero"));
+    if (!envio.comuna) return errorCarrito(envio.otra ? "Escribe tu comuna." : "Elige la comuna de despacho.", campoCarrito(envio.otra ? "otra_comuna" : "comuna"));
   }
   errorCarrito("");
   return true;
@@ -1178,23 +1240,31 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
   });
   const subtotalPedido = items.reduce((sum, it) => sum + it.price * it.qty, 0);
   const descuento = descuentoCupon(subtotalPedido);
-  const totalPedido = subtotalPedido - descuento;
-  const cuponTxt = descuento ? ` — Cupón ${cuponCarrito.codigo}: −${clp(descuento)}. Total: ${clp(totalPedido)}` : "";
+  const envio = despachoCarrito();
+  const costoEnvio = envio ? envio.costo : 0;
+  const totalPedido = subtotalPedido - descuento + costoEnvio;
+  const cuponTxt = descuento ? ` — Cupón ${cuponCarrito.codigo}: −${clp(descuento)}` : "";
   const notasPromo = notasDescuento(items, true);
   const promoTxt = notasPromo.length
-    ? ` — Con ${notasPromo.join(" y ")}. Total: ${clp(totalPedido)}`
+    ? ` — Con ${notasPromo.join(" y ")}`
     : "";
-  const nombre = campoCarrito("nombre").value.trim();
+  const nombre = nombreCarrito();
   const telefono = campoCarrito("telefono").value.trim();
   const fecha = campoCarrito("fecha").value;
   const entrega = entregaCarrito();
-  const direccion = entrega === "delivery" ? campoCarrito("direccion").value.trim() : "";
+  const direccion = envio ? direccionCarrito() : "";
   const lineasDatos = [
     `Nombre: ${nombre}`,
     telefono ? `Teléfono: ${telefono}` : "",
     `Entrega: ${fechaTexto(fecha)}`,
-    entrega === "delivery" ? `Despacho a: ${direccion}` : "Retiro en tienda",
-  ].filter(Boolean).join("\n");
+    envio ? `Despacho a: ${direccion}` : "Retiro en tienda",
+    "",
+    envio || descuento ? `Productos: ${clp(subtotalPedido)}` : "",
+    descuento ? `Cupón ${cuponCarrito.codigo}: −${clp(descuento)}` : "",
+    costoEnvio ? `Despacho ${envio.comuna}: ${clp(costoEnvio)}` : "",
+    envio && envio.otra ? `Total sin despacho: ${clp(totalPedido)}` : `*Total a pagar: ${clp(totalPedido)}*`,
+    envio && envio.otra ? `¿Hacen despacho a ${envio.comuna}? ¿Qué valor tendría?` : "",
+  ].filter((l, i) => l || i === 4).join("\n");
   registrarPedidoWeb({
     cliente: nombre,
     telefono,
@@ -1204,12 +1274,13 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
     entrega,
     direccion,
     total: totalPedido,
-    notas: [promoTxt, cuponTxt].filter(Boolean).map(t => t.replace(/^ — /, "")).join("\n"),
+    costo_despacho: costoEnvio,
+    notas: [promoTxt, cuponTxt, envio && envio.otra ? `Despacho a ${envio.comuna} por evaluar: el total no lo incluye.` : ""].filter(Boolean).map(t => t.replace(/^ — /, "")).join("\n"),
     items: items.map(it => ({ slug: it.id, nombre: it.name, opcion: it.label, precio: it.price, cantidad: it.qty })),
     cupon: descuento ? cuponCarrito.codigo : "",
     descuento,
   });
-  const mensaje = encodeURIComponent(`Hola! Quiero encargar: ${resumen}${promoTxt}${cuponTxt}\n\n${lineasDatos}`);
+  const mensaje = encodeURIComponent(`Hola! Quiero encargar: ${resumen}${promoTxt}\n\n${lineasDatos}`);
   window.open(`https://wa.me/56920679622?text=${mensaje}`, "_blank");
 });
 

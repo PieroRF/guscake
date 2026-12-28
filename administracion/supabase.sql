@@ -605,6 +605,7 @@ declare
   v_items    jsonb := '[]'::jsonb;
   v_cupon    text := '';
   v_desc     int := 0;
+  v_envio    int := 0;   -- despacho según la comuna (despacho.js); ya viene sumado en el total
   v_bloqueo  text;
 begin
   begin v_fecha := (datos->>'fecha')::date; exception when others then v_fecha := null; end;
@@ -616,6 +617,9 @@ begin
     raise exception 'La fecha no es válida.' using errcode = '22023';
   end if;
   if v_entrega = 'delivery' and v_dir = '' then v_entrega := 'retiro'; end if;
+  if v_entrega = 'delivery' then
+    begin v_envio := greatest(0, least(round(coalesce((datos->>'costo_despacho')::numeric, 0)), 100000))::int; exception when others then v_envio := 0; end;
+  end if;
   v_bloqueo := public.dia_bloqueado(v_fecha);
   if v_bloqueo is not null then
     raise exception '%', v_bloqueo using errcode = '22023';
@@ -659,10 +663,10 @@ begin
 
   insert into public.pedidos (cliente, telefono, producto, detalle, fecha_entrega, entrega, direccion,
                               total, abono, estado, pago, notas, origen, web_revisado, web_notificado, creado_por,
-                              items, cupon, descuento)
+                              items, cupon, descuento, costo_despacho)
   values (v_cliente, v_tel, v_producto, v_detalle, v_fecha, v_entrega, case when v_entrega = 'delivery' then v_dir else '' end,
           v_total, 0, 'pendiente', 'pendiente', v_notas, 'web', false, false, null,
-          v_items, v_cupon, v_desc)
+          v_items, v_cupon, v_desc, v_envio)
   returning id into v_id;
   return v_id;
 end $$;

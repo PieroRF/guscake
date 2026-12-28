@@ -523,28 +523,38 @@
   <!-- Datos para agendar el pedido (también van en el mensaje de WhatsApp) -->
   <form class="cart-datos" id="cartDatos" novalidate>
     <p class="cart-datos-titulo">Tus datos para el pedido</p>
-    <label class="cart-campo"><span>Nombre *</span><input type="text" name="nombre" maxlength="80" autocomplete="name" required></label>
+    <label class="cart-campo"><span>Nombres *</span><input type="text" name="nombres" maxlength="39" autocomplete="given-name" required></label>
+    <label class="cart-campo"><span>Apellidos *</span><input type="text" name="apellidos" maxlength="39" autocomplete="family-name" required></label>
     <label class="cart-campo"><span>Teléfono</span><input type="tel" name="telefono" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="+56 9 …"></label>
     <label class="cart-campo"><span>Fecha de entrega *</span><input type="date" name="fecha" required></label>
     <div class="cart-entrega" role="radiogroup" aria-label="Forma de entrega">
       <label><input type="radio" name="entrega" value="retiro" checked> Retiro</label>
       <label><input type="radio" name="entrega" value="delivery"> Despacho</label>
     </div>
-    <label class="cart-campo cart-campo-dir" hidden><span>Dirección de despacho *</span><input type="text" name="direccion" maxlength="200" autocomplete="street-address" placeholder="Calle, número, comuna"></label>
+    <!-- Despacho: las comunas y sus valores están en despacho.js -->
+    <div class="cart-dir" id="cartDir" hidden>
+      <label class="cart-campo"><span>Calle *</span><input type="text" name="calle" maxlength="70" autocomplete="address-line1"></label>
+      <label class="cart-campo"><span>Numeración *</span><input type="text" name="numero" maxlength="12" autocomplete="off"></label>
+      <label class="cart-campo cart-campo--ancho"><span>Comuna *</span><select name="comuna"><option value="">Elige tu comuna…</option></select></label>
+      <label class="cart-campo cart-campo--ancho" id="cartOtraComuna" hidden><span>¿Cuál comuna? *</span><input type="text" name="otra_comuna" maxlength="30" autocomplete="off"></label>
+      <p class="cart-dir-nota" id="cartDirNota" role="status" hidden></p>
+      <label class="cart-campo cart-campo--ancho"><span>Más información (opcional)</span><input type="text" name="info" maxlength="70" autocomplete="off" placeholder="Depto., torre, block, referencia…"></label>
+    </div>
     <div class="cart-cupon">
-      <label class="cart-campo" for="cartCupon"><span>Cupón de descuento</span></label>
-      <div class="cart-cupon-fila"><input type="text" id="cartCupon" name="cupon" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ej.: VERANO10"><button type="button" id="cartCuponBtn">Aplicar</button></div>
+      <button type="button" class="cart-cupon-abrir" id="cartCuponAbrir" aria-expanded="false" aria-controls="cartCuponFila">¿Tienes un cupón?</button>
+      <div class="cart-cupon-fila" id="cartCuponFila" hidden><input type="text" id="cartCupon" aria-label="Cupón de descuento" name="cupon" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ej.: VERANO10"><button type="button" id="cartCuponBtn">Aplicar</button></div>
       <p class="cart-cupon-msg" id="cartCuponMsg" role="status" hidden></p>
     </div>
     <p class="cart-datos-error" id="cartDatosError" role="alert" hidden></p>
   </form>
   <div class="cart-descuento" id="cartDescuento" hidden></div>
+  <div class="cart-descuento cart-despacho" id="cartDespacho" hidden></div>
   <div class="cart-total">
-    <span>Total</span>
+    <span id="cartTotalTxt">Total</span>
     <span id="cartTotal">$0</span>
   </div>
   <!-- Información previa a la compra (Ley 19.496 art. 12 A y Reglamento de Comercio Electrónico) -->
-  <p class="cart-legal">Impuestos incluidos. Delivery aparte. Sin retracto por ser perecible. Si cancelas, devolvemos el 85%. <a href="terminos.html">Términos</a> · <a href="privacidad.html">Privacidad</a></p>
+  <p class="cart-legal">Impuestos incluidos. El despacho se suma según la comuna. Sin retracto por ser perecible. Si cancelas, devolvemos el 85%. <a href="terminos.html">Términos</a> · <a href="privacidad.html">Privacidad</a></p>
   <button class="btn btn-primary cart-checkout" id="cartCheckout">Confirmar por WhatsApp</button>
 </aside>
 <div class="cart-overlay" id="cartOverlay"></div>
@@ -565,6 +575,7 @@
 
 <!-- Reseñas de la comunidad: se editan en resenas.js -->
 <script src="resenas.js"></script>
+<script src="despacho.js"></script>
 <script src="script.js"></script>
 <!-- Quiz flotante: usa funciones de script.js, por eso va después -->
 <script src="quiz.js"></script>

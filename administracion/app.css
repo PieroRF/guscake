@@ -1436,7 +1436,6 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-desglose .tl-ver-motivo{display:block;}
 .tl-ver-motivo dd{font-family:var(--f-texto) !important; font-weight:500 !important; margin-top:4px !important; color:var(--texto);}
 
-.tl-despacho-costo{margin-top:12px; max-width:260px;}
 .tl-items-total{display:grid; gap:6px; padding:12px 16px;}
 .tl-tot-linea, .tl-tot-final{display:flex; justify-content:space-between; align-items:baseline; gap:12px;}
 .tl-tot-linea b{font-weight:600;}
@@ -2095,3 +2094,15 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
   }
   .tl-nav-nuevo:hover{transform:translateY(-1px); box-shadow:0 12px 24px -8px rgba(40,17,10,0.6);}
 }
+
+/* =====================================================================
+   Comprobante del pedido (imagen o PDF) y despacho por comuna
+   ===================================================================== */
+.tl-envio-fila{margin-bottom:10px;}
+.tl-aviso-envio{margin-top:10px;}
+.tl-comp-vista{max-height:46vh; overflow:auto; margin:0 0 14px; padding:12px; border-radius:14px; background:var(--crema-2); border:1px solid var(--linea); text-align:center;}
+.tl-comp-vista img{display:block; width:100%; max-width:380px; margin:0 auto; border-radius:8px; box-shadow:0 8px 24px rgba(43,29,18,0.18);}
+.tl-comp-formato{margin-bottom:12px;}
+.tl-comp-acc{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+.tl-comp-acc .tl-btn{padding:10px; font-size:0.9rem;}
+.tl-comp-ayuda{margin:12px 0 0; color:var(--suave); font-size:0.84rem;}
