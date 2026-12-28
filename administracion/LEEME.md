@@ -2,7 +2,7 @@
 
 Es la zona de gestión interna de la pastelería. Tiene:
 
-- **Inicio** (incluye los pedidos): resumen del día, el **calendario de pedidos** en grande, el detalle del día elegido, la pestaña **Pendientes** y, abajo, cuadros pequeños con las **próximas entregas** (hoy, mañana, resto de la semana y atrasados). Desde aquí se crean y editan los pedidos. El botón dorado **Nuevo pedido** está siempre a la vista en todas las secciones: al centro de la barra de abajo en el celular y la tablet, y arriba del menú en el computador. (Lo ven quienes pueden modificar pedidos.)
+- **Inicio** (incluye los pedidos): resumen del día, el **calendario de pedidos** en grande, el detalle del día elegido, la pestaña **Pendientes** y, abajo, cuadros pequeños con las **próximas entregas** (hoy, mañana, resto de la semana y atrasados). Desde aquí se crean y editan los pedidos. El botón café **Nuevo pedido** está siempre a la vista en todas las secciones: flotando abajo a la derecha en el celular y la tablet (al bajar por la página se encoge a un «+»), y arriba del menú en el computador. (Lo ven quienes pueden modificar pedidos.)
 - **Costos y gastos**, en dos pestañas: **Costos** (insumos con su precio de compra y recetas; calcula el precio sugerido de cada producto) y **Gastos** (gastos por mes y por categoría).
 - **Página web:** todo lo que se ve en guscake.cl, en pestañas: **Productos** (la vitrina: precios, fotos, disponible/agotado, categorías), **Avisos**, **Cupones y ofertas**, **Arma tu torta**, **Banquetería**, **Galería**, **Preguntas frecuentes**, **Quiz** y **Ajustes** (valor hora, gastos fijos, ganancia, redondeo, avisos de entregas y partida de la ruta).
 - Las direcciones antiguas (#/cobro, #/gastos, #/ajustes) siguen funcionando: llevan a su nueva pestaña.

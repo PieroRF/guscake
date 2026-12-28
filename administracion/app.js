@@ -743,7 +743,7 @@
     inicio: { titulo: "Inicio", icono: "inicio", vista: vistaInicio, permiso: ["pedidos"] },
     costos: { titulo: "Costos y gastos", corto: "Costos", icono: "cobro", vista: vistaGrupo("costos"), permiso: ["costos", "gastos"] },
     reportes: { titulo: "Reportes", icono: "reportes", vista: vistaGrupo("reportes"), permiso: ["reportes"] },
-    web: { titulo: "Página web", corto: "Web", icono: "web", vista: vistaGrupo("web"), permiso: ["productos", "web"] },
+    web: { titulo: "Página web", icono: "web", vista: vistaGrupo("web"), permiso: ["productos", "web"] },
     ruta: { titulo: "Ruta del día", icono: "pedidos", vista: vistaRuta, oculta: true, permiso: ["pedidos"] },
     perfil: { titulo: "Mi perfil", icono: "perfil", vista: vistaPerfil },
     control: { titulo: "Panel de control", icono: "control", vista: vistaGrupo("control"), pc: true, admin: true },
@@ -1075,7 +1075,7 @@
       '<span class="tl-top-avatar" title="' + esc(nombre) + '" aria-hidden="true">' + esc(inicialTop()) + "</span>" +
       '<button type="button" class="tl-icono-btn" id="btn-salir" aria-label="Cerrar sesión" title="Cerrar sesión">' + IC.salir + "</button></div></header>" +
       '<nav class="tl-nav" aria-label="Secciones">' +
-      (puedeEditar("pedidos") ? '<button type="button" class="tl-nav-nuevo" data-nuevo-pedido aria-label="Nuevo pedido"><i aria-hidden="true">' + IC.mas + '</i><span class="tl-nav-t-pc">Nuevo pedido</span><span class="tl-nav-t-movil">Pedido</span></button>' : "") +
+      (puedeEditar("pedidos") ? '<button type="button" class="tl-nav-nuevo" data-nuevo-pedido aria-label="Nuevo pedido"><i aria-hidden="true">' + IC.mas + '</i><span>Nuevo pedido</span></button>' : "") +
       enlaces + "</nav>" +
       '<main class="tl-main" id="main" tabindex="-1"></main></div>';
     document.getElementById("btn-salir").onclick = async () => {
@@ -1110,6 +1110,15 @@
       });
     } finally { abriendoPedido = false; }
   });
+
+  // En el celular, al bajar por la página el botón se encoge a un «+» para no tapar; al subir vuelve completo.
+  let scrollAntes = 0;
+  window.addEventListener("scroll", () => {
+    const yy = Math.max(0, window.scrollY), b = document.querySelector(".tl-nav-nuevo");
+    if (Math.abs(yy - scrollAntes) < 8) return;
+    if (b) b.classList.toggle("is-mini", yy > scrollAntes && yy > 60);
+    scrollAntes = yy;
+  }, { passive: true });
 
   let navToken = 0;
   let alSalirVista = null; // limpieza de la vista anterior (p. ej. escuchar la presencia)

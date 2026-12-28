@@ -93,7 +93,7 @@ a{color:var(--oro-2);}
   padding:3px 8px; border-radius:999px; background:rgba(217,169,79,0.18); color:#FFE3A3; border:1px solid rgba(217,169,79,0.4);
   white-space:nowrap;
 }
-.tl-main{padding:18px 16px calc(var(--barra) + 28px + env(safe-area-inset-bottom)); max-width:1100px; margin:0 auto;}
+.tl-main{padding:18px 16px calc(var(--barra) + 88px + env(safe-area-inset-bottom)); max-width:1100px; margin:0 auto;}
 
 /* menú inferior (celular) */
 .tl-nav{
@@ -317,7 +317,7 @@ button.tl-item:hover{border-color:var(--oro);}
 
 /* ---------- Aviso breve ---------- */
 .tl-toast{
-  position:fixed; left:50%; bottom:calc(var(--barra) + 32px + env(safe-area-inset-bottom)); z-index:80;
+  position:fixed; left:50%; bottom:calc(var(--barra) + 80px + env(safe-area-inset-bottom)); z-index:80;
   transform:translate(-50%, 20px); opacity:0; pointer-events:none;
   background:var(--cafe); color:#fff; padding:11px 18px; border-radius:12px; font-size:0.9rem; font-weight:600;
   box-shadow:0 10px 30px rgba(0,0,0,0.25);
@@ -2064,33 +2064,34 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-rinde-ctl input::-webkit-inner-spin-button, .tl-rinde-ctl input::-webkit-outer-spin-button{-webkit-appearance:none; margin:0;}
 
 /* =====================================================================
-   «Nuevo pedido» siempre a mano: al centro de la barra en celular y
-   tablet; arriba del menú lateral en el computador.
+   «Nuevo pedido» siempre a mano: botón flotante sobre la barra en celular
+   y tablet; primero del menú lateral en el computador. Café del logo.
    ===================================================================== */
 .tl-nav-nuevo{
-  order:2; flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; gap:3px;
-  padding:0 0 9px; border:0; background:transparent; color:var(--cafe); font-size:0.7rem; font-weight:700;
+  position:absolute; right:16px; bottom:calc(100% + 14px);
+  display:flex; align-items:center; height:52px; padding:0 20px 0 8px; border:0; border-radius:18px;
+  background:linear-gradient(135deg, #3A1A0C, #28110A); color:#FFF6E0;
+  font-size:0.95rem; font-weight:600; white-space:nowrap;
+  box-shadow:0 10px 26px -6px rgba(40,17,10,0.55), 0 2px 6px rgba(40,17,10,0.25);
+  transition:padding 0.25s ease, transform 0.15s ease, box-shadow 0.2s ease;
   -webkit-tap-highlight-color:transparent; touch-action:manipulation;
 }
 .tl-nav-nuevo i{
-  width:52px; height:52px; margin-top:-24px; display:grid; place-items:center; flex:none; border-radius:50%;
-  background:linear-gradient(135deg, #F3CF7F, var(--oro)); border:4px solid #fff;
-  box-shadow:0 6px 16px rgba(184,134,47,0.45); transition:transform 0.15s ease;
+  flex:none; width:36px; height:36px; display:grid; place-items:center; border-radius:12px;
+  background:linear-gradient(135deg, #F3CF7F, var(--oro)); color:#28110A;
 }
-.tl-nav-nuevo svg{width:24px; height:24px; stroke-width:2.6;}
-.tl-nav-nuevo:active i{transform:scale(0.93);}
-.tl-nav-nuevo:focus-visible{outline:3px solid var(--oro-2); outline-offset:-3px; border-radius:12px;}
-.tl-nav a{order:3;}
-.tl-nav a:nth-of-type(-n+2){order:1;}
+.tl-nav-nuevo svg{width:20px; height:20px; stroke-width:2.6;}
+.tl-nav-nuevo span{max-width:130px; margin-left:12px; overflow:hidden; transition:max-width 0.25s ease, margin 0.25s ease, opacity 0.2s ease;}
+.tl-nav-nuevo:active{transform:scale(0.96);}
+.tl-nav-nuevo:focus-visible{outline:3px solid var(--oro); outline-offset:3px;}
+@media (max-width:899px){
+  .tl-nav-nuevo.is-mini{padding-right:8px;}
+  .tl-nav-nuevo.is-mini span{max-width:0; margin-left:0; opacity:0;}
+}
 @media (min-width:900px){
-  .tl-nav a, .tl-nav a:nth-of-type(-n+2), .tl-nav-nuevo{order:0;}
   .tl-nav-nuevo{
-    flex:none; flex-direction:row; justify-content:center; gap:10px; min-height:50px; margin:0 0 12px; padding:10px 14px;
-    border-radius:14px; font-size:1rem; background:linear-gradient(135deg, #F3CF7F, var(--oro));
-    box-shadow:0 6px 16px rgba(184,134,47,0.3); transition:transform 0.15s ease, box-shadow 0.15s ease;
+    position:static; flex:none; width:100%; height:54px; margin:0 0 14px; padding:0 14px 0 9px; border-radius:16px;
+    box-shadow:0 8px 20px -8px rgba(40,17,10,0.5);
   }
-  .tl-nav-nuevo:hover{transform:translateY(-1px); box-shadow:0 9px 20px rgba(184,134,47,0.42);}
-  .tl-nav-nuevo:focus-visible{outline-offset:2px;}
-  .tl-nav-nuevo i{width:auto; height:auto; margin:0; border:0; background:none; box-shadow:none;}
-  .tl-nav-nuevo svg{width:20px; height:20px;}
+  .tl-nav-nuevo:hover{transform:translateY(-1px); box-shadow:0 12px 24px -8px rgba(40,17,10,0.6);}
 }
