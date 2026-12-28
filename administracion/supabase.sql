@@ -1164,6 +1164,110 @@ revoke execute on function public.registrar_ingreso(text, boolean, text, text) f
 grant execute on function public.registrar_ingreso(text, boolean, text, text) to anon, authenticated;
 
 -- =====================================================================
+-- PAGOS EN LÍNEA (Mercado Pago) · los maneja la Edge Function «pagos»
+-- =====================================================================
+-- Datos del pago en cada pedido.
+--   pago_id       = número de operación de Mercado Pago ('' = no pagó en línea)
+--   pago_estado   = '' | aprobado | devuelto | disputa | contracargo
+--   pago_devuelto = monto devuelto al cliente (devolución total o parcial)
+--   pago_prueba   = pedido hecho con una tarjeta de prueba (no es dinero real)
+alter table public.pedidos add column if not exists pago_id       text    not null default '';
+alter table public.pedidos add column if not exists pago_estado   text    not null default '';
+alter table public.pedidos add column if not exists pago_devuelto int     not null default 0;
+alter table public.pedidos add column if not exists pago_prueba   boolean not null default false;
+create unique index if not exists pedidos_pago_id on public.pedidos (pago_id) where pago_id <> '';
+
+-- Intentos de pago. Pasan a «pedidos» solo cuando Mercado Pago los aprueba.
+create table if not exists public.pagos_web (
+  ref          uuid primary key default gen_random_uuid(),
+  creado       timestamptz not null default now(),
+  modo         text not null check (modo in ('prueba', 'real')),
+  telefono     text not null default '',
+  datos        jsonb not null,
+  total        int  not null check (total > 0),
+  estado       text not null default 'creado'
+               check (estado in ('creado', 'pendiente', 'rechazado', 'aprobado', 'devuelto', 'disputa', 'contracargo', 'revisar')),
+  preferencia  text not null default '',
+  url          text not null default '',
+  vence        timestamptz not null,
+  consultado   timestamptz not null default 'epoch',
+  pago_id      text not null default '',
+  pedido_id    bigint references public.pedidos(id) on delete set null
+);
+create index if not exists pagos_web_creado on public.pagos_web (creado desc);
+-- Nadie la lee ni la cambia desde la página: solo la función del servidor.
+alter table public.pagos_web enable row level security;
+revoke all on public.pagos_web from anon, authenticated;
+grant all on public.pagos_web to service_role;
+
+-- Aplica lo que informa Mercado Pago. Se puede llamar muchas veces con el
+-- mismo pago (los avisos se repiten): el pedido se crea una sola vez.
+create or replace function public.aplicar_pago_web(p_ref uuid, p_pago_id text, p_estado text, p_monto int, p_devuelto int, p_medio text)
+returns bigint
+language plpgsql security definer set search_path = public as $$
+declare
+  v    public.pagos_web;
+  d    jsonb;
+  v_id bigint;
+  v_nota text;
+begin
+  select * into v from public.pagos_web where ref = p_ref for update;
+  if not found then return null; end if;
+  d := v.datos;
+
+  -- 1) Todavía no hay pago aprobado para este pedido.
+  if v.pago_id = '' then
+    if p_estado in ('pendiente', 'rechazado') then
+      update public.pagos_web set estado = p_estado where ref = p_ref;
+      return null;
+    end if;
+    if p_estado <> 'aprobado' then return null; end if;
+    if p_monto is distinct from v.total then
+      update public.pagos_web set estado = 'revisar' where ref = p_ref;
+      return null;
+    end if;
+    v_nota := 'Pagado en línea con Mercado Pago. Operación Nº ' || p_pago_id || coalesce(' (' || nullif(btrim(p_medio), '') || ')', '') || '.';
+    if v.modo = 'prueba' then v_nota := 'PEDIDO DE PRUEBA: no es una venta real, no lo prepares. ' || v_nota; end if;
+    if (d->>'fecha')::date <= (now() at time zone 'America/Santiago')::date + 1 then
+      v_nota := v_nota || E'\nOJO: el pago se aprobó muy cerca de la fecha de entrega. Confírmala con el cliente.';
+    end if;
+    insert into public.pedidos (cliente, telefono, producto, detalle, fecha_entrega, entrega, direccion,
+                                total, abono, estado, pago, notas, origen, web_revisado, web_notificado, creado_por,
+                                items, cupon, descuento, costo_despacho, pago_id, pago_estado, pago_devuelto, pago_prueba)
+    values (d->>'cliente', d->>'telefono', case when v.modo = 'prueba' then 'PRUEBA · ' else '' end || (d->>'producto'), d->>'detalle',
+            (d->>'fecha')::date, d->>'entrega', d->>'direccion', v.total, 0, 'pendiente', 'pagado', v_nota, 'web', false, false, null,
+            d->'items', d->>'cupon', (d->>'descuento')::int, (d->>'costo_despacho')::int, p_pago_id, 'aprobado', coalesce(p_devuelto, 0), v.modo = 'prueba')
+    returning id into v_id;
+    update public.pagos_web set estado = 'aprobado', pago_id = p_pago_id, pedido_id = v_id where ref = p_ref;
+    return v_id;
+  end if;
+
+  -- 2) El cliente pagó dos veces lo mismo: se avisa en el pedido para devolver uno.
+  if v.pago_id <> p_pago_id then
+    if p_estado = 'aprobado' then
+      update public.pedidos
+         set notas = notas || E'\nOJO, PAGO REPETIDO: también se recibió la operación Nº ' || p_pago_id || '. Devuélvela en Mercado Pago.',
+             web_revisado = false
+       where id = v.pedido_id and position('operación Nº ' || p_pago_id in notas) = 0;
+    end if;
+    return v.pedido_id;
+  end if;
+
+  -- 3) Novedades del mismo pago: devolución, disputa o contracargo.
+  if p_estado not in ('aprobado', 'devuelto', 'disputa', 'contracargo') then return v.pedido_id; end if;
+  update public.pagos_web set estado = p_estado where ref = p_ref and estado <> p_estado;
+  update public.pedidos
+     set pago_estado   = p_estado,
+         pago_devuelto = greatest(0, coalesce(p_devuelto, 0)),
+         pago          = case when p_estado in ('devuelto', 'contracargo') then 'pendiente' when p_estado = 'aprobado' and pago_estado <> 'aprobado' then 'pagado' else pago end,
+         web_revisado  = false
+   where id = v.pedido_id and (pago_estado <> p_estado or pago_devuelto <> greatest(0, coalesce(p_devuelto, 0)));
+  return v.pedido_id;
+end $$;
+revoke all on function public.aplicar_pago_web(uuid, text, text, int, int, text) from public, anon, authenticated;
+grant execute on function public.aplicar_pago_web(uuid, text, text, int, int, text) to service_role;
+
+-- =====================================================================
 -- PRIMER ADMINISTRADOR
 -- Después de crear tu usuario en Authentication → Users, ejecuta esta
 -- línea (con tu correo) en una consulta nueva:

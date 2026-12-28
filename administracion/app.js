@@ -1019,7 +1019,7 @@
     if (canalPedidos || !api.escucharPedidos) return;
     try {
       canalPedidos = api.escucharPedidos((p) => {
-        toast("🛒 Nuevo pedido web: " + (p.cliente || "") + " · " + (p.producto || ""));
+        toast((p.pago_id ? "💳 Pedido web PAGADO: " : "🛒 Nuevo pedido web: ") + (p.cliente || "") + " · " + (p.producto || ""));
         const r = rutaActual();
         if ((r === "inicio" || r === "pedidos") && !$modalRoot.children.length) navegar();
       });
@@ -1188,7 +1188,23 @@
   const pagado = (p) => p.pago === "pagado";
   const saldo = (p) => (pagado(p) ? 0 : Math.max(0, (p.total || 0) - (p.abono || 0)));
   const chipEstado = (e) => '<span class="tl-estado tl-estado--' + esc(e) + '">' + esc(ESTADOS[e] || e) + "</span>";
-  const chipPago = (p) => '<span class="tl-pago tl-pago--' + (pagado(p) ? "si" : "no") + '">' + (pagado(p) ? "Pagado" : "Pago pendiente") + "</span>";
+  // Pagos en línea (Mercado Pago): los registra la función «pagos».
+  const PAGO_WEB = { devuelto: "Pago devuelto", disputa: "Pago en disputa", contracargo: "Contracargo" };
+  const chipPago = (p) => {
+    const raro = PAGO_WEB[p.pago_estado];
+    return '<span class="tl-pago tl-pago--' + (pagado(p) && !raro ? "si" : "no") + '">' + (raro || (pagado(p) ? (p.pago_id ? "Pagado en línea" : "Pagado") : "Pago pendiente")) + "</span>" +
+      (p.pago_prueba ? '<span class="tl-pago tl-pago--no">PRUEBA</span>' : "");
+  };
+  // Cuadro con el detalle del pago en línea, en la ficha del pedido.
+  function avisoPagoWeb(p) {
+    if (!p.pago_id) return "";
+    const dev = p.pago_devuelto || 0;
+    return '<div class="tl-aviso tl-aviso-envio">' + (p.pago_prueba ? "<strong>🧪 Pedido de prueba.</strong> No es dinero real: puedes eliminarlo.<br>" : "") +
+      "<strong>💳 " + (PAGO_WEB[p.pago_estado] || "Pagado en línea con Mercado Pago") + ".</strong> Operación Nº " + esc(p.pago_id) + "." +
+      (dev ? " Devuelto al cliente: <strong>" + plata(dev) + "</strong>." : "") +
+      (p.pago_estado === "disputa" || p.pago_estado === "contracargo" ? " El cliente desconoció el pago: responde en Mercado Pago lo antes posible." : "") +
+      (p.estado === "cancelado" && !dev && !p.pago_prueba ? " El pedido está cancelado: haz la devolución desde Mercado Pago." : "") + "</div>";
+  }
   const modalidad = (p) => (p.entrega === "delivery" ? "Despacho" : "Retiro");
   // Estado del pago para el ícono: pagado, abonado (pagó una parte) o no pagado.
   const estadoPago = (p) => (pagado(p) ? "pagado" : (p.abono || 0) > 0 ? "abonado" : "nopagado");
@@ -1207,7 +1223,7 @@
       (p.origen === "web" ? ' <span class="tl-web' + (p.web_revisado === false ? " tl-web--nuevo" : "") + '">' + (p.web_revisado === false ? "Nuevo · web" : "Web") + "</span>" : "") +
       '</span><span class="tl-item-sub">' + esc(sub) + "</span></span>" +
       '<span class="tl-item-der">' + chipEstado(p.estado) +
-      (p.estado !== "cancelado" ? '<small class="tl-item-sub tl-item-pago">' + iconoPago(p) + (pagado(p) ? '<span class="tl-pos">Pagado</span>' : saldo(p) ? "Debe " + plata(saldo(p)) : "Pago pendiente") + "</small>" : "") +
+      (p.estado !== "cancelado" ? '<small class="tl-item-sub tl-item-pago">' + iconoPago(p) + (PAGO_WEB[p.pago_estado] ? esc(PAGO_WEB[p.pago_estado]) : pagado(p) ? '<span class="tl-pos">Pagado</span>' : saldo(p) ? "Debe " + plata(saldo(p)) : "Pago pendiente") + "</small>" : "") +
       "</span></button></li>";
   }
 
@@ -1430,7 +1446,7 @@
         '<div style="margin:-6px 0 14px;display:flex;gap:6px;flex-wrap:wrap">' + chipEstado(p.estado) + chipPago(p) + (p.origen === "web" ? '<span class="tl-web">Pedido web</span>' : "") + "</div>" +
         '<div class="tl-cli-conocido" data-cli-hist hidden></div>' +
         (p.origen === "web" && p.web_revisado === false
-          ? '<div class="tl-web-aviso"><strong>🛒 Pedido recibido desde la página web.</strong> Confírmalo con el cliente por WhatsApp, completa lo que falte (hora, abono) y márcalo como revisado.' +
+          ? '<div class="tl-web-aviso"><strong>🛒 Pedido recibido desde la página web.</strong> ' + (p.pago_id ? "Revisa el pago, acuerda la hora con el cliente por WhatsApp y márcalo como revisado." : "Confírmalo con el cliente por WhatsApp, completa lo que falte (hora, abono) y márcalo como revisado.") +
             '<button type="button" class="tl-btn tl-btn--oro tl-btn--sm tl-btn--full" data-acc="revisado" style="margin-top:10px">✓ Marcar como revisado</button></div>'
           : "") +
         '<dl class="tl-desglose">' +
@@ -1450,6 +1466,7 @@
         (p.abono && !pagado(p) ? "<div><dt>Abono</dt><dd>" + plata(p.abono) + "</dd></div>" : "") +
         "<div><dt>Por cobrar</dt><dd class=\"" + (saldo(p) ? "tl-neg" : "tl-pos") + "\">" + (pagado(p) ? "Pagado" : plata(saldo(p))) + "</dd></div>" +
         "</dl>" +
+        avisoPagoWeb(p) +
         (esDespacho && !costoDespachoDe(p) && !pagado(p) && abierto(p)
           ? '<div class="tl-aviso tl-aviso-envio"><strong>🚚 Despacho por evaluar.</strong> ' + (DESP.comunaDe(p.direccion)
             ? "La tarifa a " + esc(DESP.comunaDe(p.direccion)) + " es " + plata(DESP.tarifa(DESP.comunaDe(p.direccion))) + "."

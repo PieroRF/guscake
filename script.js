@@ -853,6 +853,7 @@ vitrinaEl.addEventListener("click", (e) => {
 });
 
 // ---------- Carrito ----------
+let cartNuevo = null;   // último producto agregado (entra con una animación)
 let cart = {}; // { "id::label": { name, label, price, qty, emoji } }
 
 function addToCart(key, item, btn) {
@@ -861,6 +862,7 @@ function addToCart(key, item, btn) {
     cart[key].qty += 1;
   } else {
     cart[key] = { ...item, qty: 1 };
+    cartNuevo = key;
   }
   renderCart();
   if (btn) {
@@ -910,11 +912,13 @@ function renderCart() {
   const cartCount = document.getElementById("cartCount");
 
   const keys = Object.keys(cart);
-  cartCount.textContent = keys.reduce((sum, k) => sum + cart[k].qty, 0);
+  const unidades = keys.reduce((sum, k) => sum + cart[k].qty, 0);
+  cartCount.textContent = unidades;
+  document.getElementById("cartSub").textContent = !unidades ? "Aún no agregas productos" : unidades === 1 ? "1 producto" : `${unidades} productos`;
   document.getElementById("cartPanel").classList.toggle("is-vacio", keys.length === 0);
 
   if (keys.length === 0) {
-    cartItems.innerHTML = `<p class="cart-empty">Tu boleta está vacía. Agrega algo de la vitrina.</p>`;
+    cartItems.innerHTML = `<div class="cart-empty"><div class="cart-empty-ico" aria-hidden="true">🧁</div><b>Tu boleta está vacía</b>Elige algo rico de la vitrina y aparecerá aquí.<br><button type="button" class="cart-empty-btn" data-cart-cerrar>Ver la vitrina</button></div>`;
     cartTotal.textContent = clp(0);
     return;
   }
@@ -924,16 +928,20 @@ function renderCart() {
     const item = cart[key];
     const subtotal = item.price * item.qty;
     total += subtotal;
+    const foto = (PRODUCTS.find(x => x.id === item.id) || {}).img;
     return `
-      <div class="cart-item">
-        <div>
-          <div class="cart-item-name">${item.emoji} ${item.name} <span class="cart-item-label">— ${item.label}</span></div>
-          <div class="cart-item-qty">${item.qty} × ${clp(item.price)}</div>
+      <div class="cart-item${key === cartNuevo ? " cart-item--nuevo" : ""}">
+        <div class="cart-item-foto" aria-hidden="true">${item.emoji}${foto ? `<img src="${foto}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</div>
+        <div class="cart-item-name">${item.name} <span class="cart-item-label">${/^precio único$/i.test(item.label) ? "" : item.label}</span></div>
+        <button type="button" class="cart-item-remove" data-remove="${key}" aria-label="Quitar ${item.name}" title="Quitar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>
+        <div class="cart-cant" role="group" aria-label="Cantidad de ${item.name}">
+          <button type="button" data-cant="-1" data-key="${key}" aria-label="Uno menos"${item.qty <= 1 ? " disabled" : ""}>−</button><span>${item.qty}</span><button type="button" data-cant="1" data-key="${key}" aria-label="Uno más">+</button>
         </div>
-        <button class="cart-item-remove" data-remove="${key}">Quitar</button>
+        <div class="cart-item-precio">${clp(subtotal)}</div>
       </div>
     `;
   }).join("");
+  cartNuevo = null;
   const desc = descuentoCupon(total);
   const lineaDesc = document.getElementById("cartDescuento");
   if (lineaDesc) {
@@ -946,9 +954,13 @@ function renderCart() {
   if (envio) {
     lineaEnvio.innerHTML = `<span>Despacho${envio.comuna ? " " + escapeHTML(envio.comuna) : ""}</span><span>${envio.costo ? clp(envio.costo) : envio.otra ? "Por evaluar" : "Elige comuna"}</span>`;
   }
+  const lineaSub = document.getElementById("cartSubtotal");
+  lineaSub.hidden = !envio && !desc;
+  lineaSub.innerHTML = `<span>Productos</span><span>${clp(total)}</span>`;
   const totalFinal = total - desc + (envio ? envio.costo : 0);
   document.getElementById("cartTotalTxt").textContent = envio && !envio.costo ? "Total sin despacho" : "Total";
-  document.getElementById("cartCheckout").textContent = envio && envio.otra ? "Consultar por WhatsApp" : "Confirmar por WhatsApp";
+  document.getElementById("cartCheckoutTxt").textContent = envio && envio.otra ? "Consultar por WhatsApp" : "Confirmar por WhatsApp";
+  mostrarPagoEnLinea(totalFinal);
   if (cuponCarrito && !desc && total < (cuponCarrito.minimo || 0)) mensajeCupon(`El cupón ${cuponCarrito.codigo} aplica en compras desde ${clp(cuponCarrito.minimo)}.`);
   else if (cuponCarrito && desc) mensajeCupon(`Cupón ${cuponCarrito.codigo} aplicado: ${cuponCarrito.tipo === "monto" ? clp(cuponCarrito.valor) : cuponCarrito.valor + "%"} de descuento.`, true);
   // La nota aparece solo si la boleta tiene algún producto con descuento.
@@ -1042,6 +1054,25 @@ document.addEventListener("keydown", (e) => {
 });
 
 document.getElementById("cartItems").addEventListener("click", (e) => {
+  if (e.target.closest("[data-cart-cerrar]")) {
+    closeCart();
+    document.getElementById("vitrina").scrollIntoView();
+    return;
+  }
+  // Botones − y + de la cantidad.
+  const cant = e.target.closest("[data-cant]");
+  if (cant) {
+    const { key, cant: paso } = cant.dataset;
+    const item = cart[key];
+    if (!item) return;
+    item.qty = Math.max(1, Math.min(99, item.qty + Number(paso)));
+    trackEvent(paso === "1" ? "add_to_cart" : "remove_from_cart", { currency: "CLP", value: item.price, items: [{ ...analyticsItem(item), quantity: 1 }] });
+    renderCart();
+    // El cuadro se vuelve a dibujar: se devuelve el foco al mismo botón.
+    const mismo = [...document.querySelectorAll("#cartItems [data-cant]")].find((b) => b.dataset.key === key && b.dataset.cant === paso);
+    if (mismo) (mismo.disabled ? mismo.parentElement.querySelector('[data-cant="1"]') : mismo).focus();
+    return;
+  }
   const btn = e.target.closest("[data-remove]");
   if (!btn) return;
   removeFromCart(btn.dataset.remove);
@@ -1054,6 +1085,7 @@ const cartOverlay = document.getElementById("cartOverlay");
 function openCart() {
   cartPanel.classList.add("open");
   cartOverlay.classList.add("open");
+  revisarPagoEnLinea();
 }
 function closeCart() {
   cartPanel.classList.remove("open");
@@ -1188,7 +1220,11 @@ cartDatos.addEventListener("submit", (e) => e.preventDefault());
 function errorCarrito(texto, campo) {
   cartDatosError.textContent = texto;
   cartDatosError.hidden = !texto;
-  if (campo) campo.focus();
+  cartDatos.querySelectorAll(".is-error").forEach((x) => x.classList.remove("is-error"));
+  if (campo) {
+    campo.closest(".cart-campo")?.classList.add("is-error");
+    campo.focus();
+  }
   return false;
 }
 function validarDatosCarrito() {
@@ -1283,6 +1319,105 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
   const mensaje = encodeURIComponent(`Hola! Quiero encargar: ${resumen}${promoTxt}\n\n${lineasDatos}`);
   window.open(`https://wa.me/56920679622?text=${mensaje}`, "_blank");
 });
+
+// ---------- Pago en línea (Mercado Pago) ----------
+// Todo lo decide la función «pagos» de Supabase: si el botón se muestra, la
+// primera fecha posible y el monto a cobrar (lo recalcula con los precios del
+// panel). En modo prueba solo lo ve quien abre la página con ?pago=CODIGO.
+let pagoEnLinea = null;   // {activo, prueba, desde, horas}
+const CARRITO_GUARDADO = "gc_carrito_pago";
+const codigoPrueba = (() => {
+  try {
+    const url = new URL(location.href);
+    const c = url.searchParams.get("pago");
+    if (c) {
+      sessionStorage.setItem("gc_pago_prueba", c);
+      url.searchParams.delete("pago");
+      history.replaceState(null, "", url);   // el código no queda a la vista
+    }
+    return sessionStorage.getItem("gc_pago_prueba") || "";
+  } catch (e) { return ""; }
+})();
+async function llamarPagos(datos) {
+  const r = await fetch(`${INVENTARIO.url}/functions/v1/pagos`, {
+    method: "POST",
+    headers: { apikey: INVENTARIO.key, "Content-Type": "application/json" },
+    body: JSON.stringify({ ...datos, codigo: codigoPrueba }),
+  });
+  return r.json();
+}
+// Se consulta una vez, al abrir la boleta. Si falla, queda solo WhatsApp.
+async function revisarPagoEnLinea() {
+  if (pagoEnLinea || !INVENTARIO.url) return;
+  pagoEnLinea = { activo: false };
+  try { pagoEnLinea = await llamarPagos({ accion: "config" }); } catch (e) { pagoEnLinea = null; return; }
+  if (pagoEnLinea.activo) renderCart();
+}
+function mostrarPagoEnLinea(total) {
+  const envio = despachoCarrito();
+  const ver = !!(pagoEnLinea && pagoEnLinea.activo && pagoEnLinea.desde && !(envio && envio.otra));
+  document.getElementById("cartPago").hidden = !ver;
+  document.getElementById("cartCheckout").classList.toggle("is-segundo", ver);
+  if (!ver) return;
+  document.getElementById("cartPagarTxt").textContent = `Pagar ${clp(total)} ahora`;
+  document.getElementById("cartPagoNota").innerHTML = (pagoEnLinea.prueba ? "<b>MODO PRUEBA: no se cobra dinero.</b> " : "") +
+    `Mercado Pago · entregas desde el ${escapeHTML(fechaTexto(pagoEnLinea.desde).toLowerCase())}. Al pagar aceptas los <a href="terminos.html">términos</a>.`;
+}
+document.getElementById("cartPagar").addEventListener("click", async () => {
+  const items = Object.values(cart);
+  if (!items.length || !validarDatosCarrito()) return;
+  if (campoCarrito("telefono").value.replace(/\D/g, "").length < 8) return errorCarrito("Para pagar en línea escribe tu teléfono: lo usamos para coordinar la entrega.", campoCarrito("telefono"));
+  if (campoCarrito("fecha").value < pagoEnLinea.desde) {
+    return errorCarrito(`Para pagar en línea necesitamos ${pagoEnLinea.horas} horas de anticipación: elige desde el ${fechaTexto(pagoEnLinea.desde).toLowerCase()}. Si lo necesitas antes, escríbenos por WhatsApp.`, campoCarrito("fecha"));
+  }
+  guardarDatosCliente();
+  const subtotal = items.reduce((s, it) => s + it.price * it.qty, 0);
+  const descuento = descuentoCupon(subtotal);
+  const envio = despachoCarrito();
+  const btn = document.getElementById("cartPagar");
+  const txt = document.getElementById("cartPagarTxt");
+  const antes = txt.textContent;
+  btn.disabled = true;
+  txt.textContent = "Preparando el pago…";
+  try {
+    const r = await llamarPagos({
+      accion: "crear",
+      cliente: nombreCarrito(),
+      telefono: campoCarrito("telefono").value.trim(),
+      fecha: campoCarrito("fecha").value,
+      entrega: entregaCarrito(),
+      ...(envio && { comuna: envio.comuna, calle: campoCarrito("calle").value, numero: campoCarrito("numero").value, info: campoCarrito("info").value }),
+      items: items.map((it) => ({ slug: it.id, nombre: it.name, opcion: it.label, cantidad: it.qty })),
+      cupon: descuento ? cuponCarrito.codigo : "",
+      esperado: subtotal - descuento + (envio ? envio.costo : 0),
+    });
+    if (!r.url) return errorCarrito(r.error || "No pudimos preparar el pago. Intenta de nuevo o escríbenos por WhatsApp.", r.campo && campoCarrito(r.campo));
+    if (!pagoEnLinea.prueba) trackEvent("begin_checkout", { currency: "CLP", value: r.total, items: items.map(analyticsItem) });
+    // La boleta se recupera si la persona vuelve sin pagar.
+    try { sessionStorage.setItem(CARRITO_GUARDADO, JSON.stringify(items.map((it) => [it.id, it.label, it.qty]))); } catch (e) { /* modo privado */ }
+    location.href = r.url;
+  } catch (e) {
+    errorCarrito("No pudimos conectar con el pago. Revisa tu conexión o escríbenos por WhatsApp.");
+  } finally {
+    btn.disabled = false;
+    txt.textContent = antes;
+  }
+});
+// Vuelve a armar la boleta (con los precios de hoy) si quedó un pago a medias.
+// La página /pago/ la borra cuando el pago fue aprobado.
+function recuperarCarrito() {
+  try {
+    const guardado = JSON.parse(sessionStorage.getItem(CARRITO_GUARDADO) || "[]");
+    sessionStorage.removeItem(CARRITO_GUARDADO);
+    if (Object.keys(cart).length) return;
+    guardado.forEach(([id, label, qty]) => {
+      const p = PRODUCTS.find((x) => x.id === id);
+      const o = p && !p.tagVariant?.match(/agotado|encargo/) && p.prices.find((x) => x.label === label);
+      if (o) cart[`${id}::${label}`] = { id, name: p.name, label, price: o.price, emoji: p.emoji, category: p.category, qty };
+    });
+    if (Object.keys(cart).length) renderCart();
+  } catch (e) { /* sin boleta guardada */ }
+}
 
 // ---------- Mensaje animado de "formulario enviado" ----------
 // Se comparte con mayoristas.html (allí hay una copia de esta función).
@@ -1878,6 +2013,7 @@ Promise.all([loadProducts().catch(() => {}), promoLista.catch(() => {})]).then((
   window.__gcProductsReady = true;
   window.dispatchEvent(new Event("gc:products"));
   datosGoogleProductos();
+  recuperarCarrito();
 });
 
 // ---------- Datos estructurados de los productos (para Google) ----------

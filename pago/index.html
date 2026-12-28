@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Guarda los datos de la vuelta de Mercado Pago y limpia la dirección, para
+     que el código del pedido no llegue a las estadísticas. Va primero. -->
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), v = { ref: q.get("ref") || q.get("external_reference") || "", pago: q.get("payment_id") || q.get("collection_id") || "" };
+  try {
+    if (v.ref) { sessionStorage.setItem("gc_pago_ref", JSON.stringify(v)); history.replaceState(null, "", location.pathname); }
+    else v = JSON.parse(sessionStorage.getItem("gc_pago_ref")) || v;
+  } catch (e) { /* modo privado */ }
+  window.GC_PAGO = v;
+})();
+</script>
+<script src="../consent.js" defer></script>
+<script src="../legal-modal.js" defer></script>
+<script src="../secciones.js"></script>
+<title>Resultado de tu pago | GusCake</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1F1108">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml" sizes="any">
+<link rel="icon" href="../img/favicon.png" type="image/png" sizes="512x512">
+<link rel="apple-touch-icon" sizes="180x180" href="../img/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,600&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="pago.css">
+</head>
+<body class="pagina-pago">
+<main class="pago">
+  <a class="pago-logo" href="../" aria-label="GusCake, volver al inicio"><img src="../img/logo-icon.png" alt="GusCake" width="96" height="96"></a>
+  <section class="pago-caja" id="pago" aria-live="polite">
+    <div class="pago-ico pago-ico--espera" aria-hidden="true"></div>
+    <h1>Revisando tu pago…</h1>
+    <p>Tarda solo unos segundos. No cierres esta página.</p>
+  </section>
+  <p class="pago-legal"><a href="../terminos.html">Términos</a> · <a href="../privacidad.html">Privacidad</a></p>
+</main>
+<script src="pago.js"></script>
+</body>
+</html>

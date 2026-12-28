@@ -1,0 +1,24 @@
+/* Resultado del pago en línea (vuelta de Mercado Pago) */
+.pagina-pago{background:linear-gradient(170deg, #3A1A0C, #1F1108) fixed; min-height:100vh;}
+.pago{max-width:520px; margin:0 auto; padding:28px 16px 40px; display:flex; flex-direction:column; align-items:center; gap:18px;}
+.pago-logo img{width:96px; height:96px; object-fit:cover; display:block; border-radius:50%; border:2px solid #D9A94F;}
+.pago-caja{width:100%; padding:30px 24px; border-radius:26px; background:#FFFCF2; color:var(--espresso); text-align:center; box-shadow:0 30px 60px -24px rgba(0,0,0,0.6);}
+.pago-caja h1{margin:0 0 8px; font:600 1.75rem/1.2 var(--font-display); color:#28110A;}
+.pago-caja p{margin:0 0 12px; line-height:1.5; color:var(--espresso-soft);}
+.pago-ico{width:74px; height:74px; margin:0 auto 16px; display:grid; place-items:center; border-radius:50%; font:700 2.1rem var(--font-body); color:#fff;}
+.pago-ico--si{background:#1F7A45;}
+.pago-ico--no{background:#B3263A;}
+.pago-ico--duda{background:#D9A94F; color:#28110A;}
+.pago-ico--espera{border:6px solid #F0D9A0; border-top-color:#28110A; animation:pagoGira 0.9s linear infinite;}
+@keyframes pagoGira{to{transform:rotate(360deg);}}
+.pago-prueba{display:inline-block; margin-bottom:14px; padding:6px 14px; border-radius:999px; background:#FCECEE; color:#A3263A; font-weight:700; font-size:0.82rem;}
+.pago-num{display:inline-block; margin:4px 0 14px; padding:8px 18px; border-radius:14px; background:#28110A; color:#FFE38A; font-weight:700;}
+.pago-detalle{margin:6px 0 18px; padding:14px 16px; border-radius:18px; background:#F4E9CF; text-align:left; font-size:0.94rem;}
+.pago-detalle div{display:flex; justify-content:space-between; gap:14px; padding:5px 0;}
+.pago-detalle div span:last-child{white-space:nowrap; font-weight:600;}
+.pago-detalle .pago-total{margin-top:6px; padding-top:11px; border-top:1px solid rgba(46,29,20,0.2); font-size:1.1rem; font-weight:700;}
+.pago-btn{display:flex; align-items:center; justify-content:center; min-height:52px; margin-top:10px; padding:10px 18px; border-radius:16px; border:1.5px solid #28110A; color:#28110A; font-weight:600; text-decoration:none;}
+.pago-btn--pri{background:linear-gradient(135deg, #3A1A0C, #28110A); color:#FFF6E0;}
+.pago-btn:focus-visible{outline:3px solid var(--gold); outline-offset:3px;}
+.pago-legal, .pago-legal a{color:#F0D9A0; font-size:0.86rem;}
+@media (prefers-reduced-motion:reduce){.pago-ico--espera{animation-duration:3s;}}

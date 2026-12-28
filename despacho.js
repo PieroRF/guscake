@@ -2,7 +2,8 @@
    GUS CAKE · Tarifas de despacho por comuna
    Las usan la boleta de guscake.cl (script.js) y el formulario de pedidos
    de Administración (administracion/app.js). Para cambiar un precio o
-   agregar una comuna, se edita SOLO esta lista.
+   agregar una comuna, se edita esta lista y la lista DESPACHO de
+   administracion/funcion-pagos.ts (el pago en línea recalcula el total).
    Cualquier otra comuna se evalúa por WhatsApp.
    ===================================================================== */
 window.GC_DESPACHO = (function () {

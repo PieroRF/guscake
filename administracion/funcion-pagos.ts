@@ -1,0 +1,442 @@
+// =====================================================================
+// ADMINISTRACIÓN GUSCAKE · Edge Function «pagos» (Mercado Pago)
+//
+// Se instala en Supabase → Edge Functions → Deploy a new function →
+// Via Editor → nombre: pagos → pega TODO este archivo → Deploy.
+// Desactiva «Verify JWT» (la función hace sus propias comprobaciones).
+//
+// Secretos que necesita (Edge Functions → Secrets):
+//   MP_ACCESS_TOKEN    → Access Token de tu aplicación de Mercado Pago
+//   MP_WEBHOOK_SECRET  → clave secreta de los Webhooks de esa aplicación
+//   MP_MODO            → prueba | real | apagado   (si falta: prueba)
+//   MP_CODIGO_PRUEBA   → código inventado por ti, de 12 letras o más. En modo
+//                        prueba solo quien lo conoce ve el botón de pago.
+//
+// Acciones (POST con JSON):
+//   config → ¿se muestra el botón «Pagar ahora»? y primera fecha posible.
+//   crear  → recalcula el pedido con los precios de la base de datos y
+//            prepara el pago. Lo que diga el navegador sobre precios no vale.
+//   estado → estado de un pago (lo usa la página /pago/).
+//   Aviso de Mercado Pago (webhook): se comprueba la firma y después se
+//   consulta el pago directamente a Mercado Pago.
+//
+// El pedido entra al panel SOLO cuando Mercado Pago confirma el pago.
+// =====================================================================
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const HORAS_ANTICIPACION = 48;   // solo para pagos en línea
+const HORA_APERTURA = 9;         // el plazo se cuenta hasta la apertura (09:00) del día de entrega
+const DIAS_MAXIMO = 120;
+const MINUTOS_PARA_PAGAR = 60;
+const ZONA = "America/Santiago";
+const MP = "https://api.mercadopago.com";
+// Las mismas tarifas de despacho.js: si cambias una, cámbiala en los dos archivos.
+const DESPACHO: Record<string, number> = {
+  "Concepción": 4000,
+  "Coronel": 5000,
+  "San Pedro de la Paz": 3000,
+  "Chiguayante": 5000,
+};
+// Igual que SEASON_DEADLINES de script.js: último día de venta de una categoría.
+const TEMPORADA: Record<string, string> = { navidad: "2026-12-24" };
+
+const ORIGENES = /^(https:\/\/(www\.)?guscake\.cl|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+const cors = (req: Request) => {
+  const o = req.headers.get("Origin") ?? "";
+  return {
+    "Access-Control-Allow-Origin": ORIGENES.test(o) ? o : "https://guscake.cl",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin",
+  };
+};
+
+// Error que se le puede mostrar tal cual al cliente.
+class Aviso extends Error {
+  campo: string;
+  constructor(texto: string, campo = "") { super(texto); this.campo = campo; }
+}
+
+function claveSecreta(): string {
+  const legado = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legado) return legado;
+  try {
+    const nuevas = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}");
+    return nuevas.default ?? Object.values(nuevas)[0] ?? "";
+  } catch { return ""; }
+}
+const secreto = (n: string) => (Deno.env.get(n) ?? "").trim();
+const modo = () => {
+  const m = secreto("MP_MODO").toLowerCase();
+  return m === "real" || m === "apagado" ? m : "prueba";
+};
+
+function iguales(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+// ¿Esta persona puede pagar en línea? En prueba, solo con el código.
+function habilitado(codigo: unknown) {
+  const m = modo();
+  if (m === "apagado" || !secreto("MP_ACCESS_TOKEN")) return false;
+  if (m === "real") return true;
+  const esperado = secreto("MP_CODIGO_PRUEBA");
+  return esperado.length >= 12 && iguales(String(codigo ?? "").trim(), esperado);
+}
+
+// ---------------------------------------------------------------------
+// Fechas (siempre en hora de Chile)
+// ---------------------------------------------------------------------
+const isoChile = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONA, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+// Momento exacto en que son las HORA_APERTURA en Chile ese día (considera el cambio de hora).
+function apertura(iso: string) {
+  const [a, m, d] = iso.split("-").map(Number);
+  const utc = Date.UTC(a, m - 1, d, HORA_APERTURA);
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: ZONA, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric",
+  }).formatToParts(new Date(utc)).map((x) => [x.type, Number(x.value)]));
+  return utc + (utc - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute));
+}
+const masDias = (iso: string, n: number) => {
+  const [a, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(a, m - 1, d + n)).toISOString().slice(0, 10);
+};
+const esDomingo = (iso: string) => new Date(iso + "T12:00:00Z").getUTCDay() === 0;
+const alcanza = (iso: string) => apertura(iso) >= Date.now() + HORAS_ANTICIPACION * 3600e3;
+
+type Fila = Record<string, string>;
+const limpias = (filas: unknown): Fila[] => (Array.isArray(filas) ? filas : []).map((o) =>
+  Object.fromEntries(Object.entries(o ?? {}).map(([k, v]) => [k, String(v ?? "").trim()])));
+const ES_FECHA = /^\d{4}-\d{2}-\d{2}$/;
+const vigente = (r: Fila, hoy: string) =>
+  !(ES_FECHA.test(r.desde ?? "") && hoy < r.desde) && !(ES_FECHA.test(r.hasta ?? "") && hoy > r.hasta);
+
+function diaBloqueado(iso: string, bloqueos: Fila[]) {
+  return bloqueos.some((b) => ES_FECHA.test(b.desde ?? "") && !/^no$/i.test(b.activo ?? "") &&
+    iso >= b.desde && iso <= (ES_FECHA.test(b.hasta ?? "") ? b.hasta : b.desde));
+}
+function primeraFecha(bloqueos: Fila[]) {
+  let iso = isoChile(new Date());
+  for (let i = 0; i < DIAS_MAXIMO; i++, iso = masDias(iso, 1)) {
+    if (alcanza(iso) && !esDomingo(iso) && !diaBloqueado(iso, bloqueos)) return iso;
+  }
+  return "";
+}
+
+// deno-lint-ignore no-explicit-any
+type Db = any;
+async function leerContenido(db: Db): Promise<Record<string, Fila[]>> {
+  const { data, error } = await db.from("contenido").select("clave, filas").in("clave", ["avisos", "ofertas", "secciones", "bloqueos"]);
+  if (error) throw error;
+  const c: Record<string, Fila[]> = { avisos: [], ofertas: [], secciones: [], bloqueos: [] };
+  for (const f of data ?? []) c[f.clave] = limpias(f.filas);
+  return c;
+}
+
+// ---------------------------------------------------------------------
+// Precio real del pedido: mismas reglas que promo.js y script.js, pero con
+// los datos de la base. Del navegador solo se aceptan producto, tamaño y cantidad.
+// ---------------------------------------------------------------------
+function porcentajes(c: Record<string, Fila[]>, hoy: string) {
+  const ofertas: Record<string, number> = {};
+  for (const r of c.ofertas) {
+    if (/^no$/i.test(r.activo ?? "") || !r.producto || !vigente(r, hoy)) continue;
+    const pct = Math.round(Number(r.porcentaje));
+    if (pct > 0 && pct < 100 && !(ofertas[r.producto] >= pct)) ofertas[r.producto] = pct;
+  }
+  const avisosApagados = c.secciones.some((s) => s.clave === "avisos" && /^no$/i.test(s.activo ?? ""));
+  const promo = avisosApagados ? undefined : c.avisos.find((r) =>
+    r.tipo === "promo" && /^s[ií]$/i.test(r.activo ?? "") && Number(r.porcentaje) > 0 && Number(r.porcentaje) < 100 && r.categorias && vigente(r, hoy));
+  const categorias = (promo?.categorias ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const pctPromo = promo ? Math.round(Number(promo.porcentaje)) : 0;
+  return (slug: string, categoria: string) => ofertas[slug] ?? (categorias.includes(categoria) ? pctPromo : 0);
+}
+
+type Item = { slug: string; nombre: string; opcion: string; precio: number; cantidad: number };
+
+async function calcularItems(db: Db, pedidos: unknown, c: Record<string, Fila[]>): Promise<Item[]> {
+  if (!Array.isArray(pedidos) || !pedidos.length) throw new Aviso("Tu boleta está vacía.");
+  if (pedidos.length > 40) throw new Aviso("Son muchos productos distintos: escríbenos por WhatsApp.");
+  const slugs = [...new Set(pedidos.map((p) => String(p?.slug ?? "")))];
+  const [prods, ocultas] = await Promise.all([
+    db.from("productos").select("slug, nombre, categoria, opciones, etiqueta, visible, agotado, hasta").in("slug", slugs),
+    db.from("categorias_ocultas").select("categoria"),
+  ]);
+  if (prods.error) throw prods.error;
+  if (ocultas.error) throw ocultas.error;
+  const hoy = isoChile(new Date());
+  const pctDe = porcentajes(c, hoy);
+  const apagadas = new Set((ocultas.data ?? []).map((x: { categoria: string }) => x.categoria));
+
+  return pedidos.map((pedido) => {
+    const p = (prods.data ?? []).find((x: { slug: string }) => x.slug === String(pedido?.slug ?? ""));
+    const nombre = p?.nombre || String(pedido?.nombre ?? "Un producto").slice(0, 80);
+    const etiqueta = String(p?.etiqueta ?? "").trim();
+    const limite = p?.hasta || TEMPORADA[p?.categoria] || "";
+    if (!p || !p.visible || p.agotado || /^agotado$/i.test(etiqueta) || apagadas.has(p.categoria) || (limite && hoy > limite)) {
+      throw new Aviso(`«${nombre}» ya no está disponible. Quítalo de la boleta para continuar.`);
+    }
+    if (/^(solo )?por encargo$/i.test(etiqueta)) throw new Aviso(`«${nombre}» se vende solo por encargo: coordínalo por WhatsApp.`);
+    const opcion = String(pedido?.opcion ?? "").trim();
+    // Mismos tamaños que muestra la vitrina: los 6 primeros, con precio, de menor a mayor.
+    const op = (Array.isArray(p.opciones) ? p.opciones : []).slice(0, 6)
+      .map((o: { label?: unknown; price?: unknown }) => ({ label: String(o?.label ?? "").trim() || "Precio único", price: Number(String(o?.price ?? "").replace(/[^\d]/g, "")) }))
+      .filter((o: { price: number }) => o.price > 0)
+      .sort((a: { price: number }, b: { price: number }) => a.price - b.price)
+      .find((o: { label: string }) => o.label === opcion);
+    if (!op) throw new Aviso(`El tamaño que elegiste de «${nombre}» ya no está disponible. Vuelve a agregarlo desde la vitrina.`);
+    const cantidad = Number(pedido?.cantidad);
+    if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 100) throw new Aviso(`Revisa la cantidad de «${nombre}».`);
+    const pct = pctDe(p.slug, p.categoria);
+    return { slug: p.slug, nombre: p.nombre, opcion: op.label, precio: pct ? Math.round(op.price * (1 - pct / 100)) : op.price, cantidad };
+  });
+}
+
+const texto = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+const plata = (n: number) => "$" + new Intl.NumberFormat("es-CL").format(n);
+
+// ---------------------------------------------------------------------
+async function crear(db: Db, d: Record<string, unknown>, origen: string) {
+  if (!habilitado(d.codigo)) throw new Aviso("El pago en línea no está disponible por ahora. Envíanos tu pedido por WhatsApp.");
+  const m = modo();
+
+  // Datos del cliente
+  const cliente = texto(d.cliente, 80);
+  const telefono = texto(String(d.telefono ?? "").replace(/[^\d+ ]/g, ""), 20);
+  if (cliente.length < 4) throw new Aviso("Escribe tus nombres y apellidos.", "nombres");
+  if (telefono.replace(/\D/g, "").length < 8) throw new Aviso("Escribe un teléfono válido: lo necesitamos para coordinar la entrega.", "telefono");
+  const c = await leerContenido(db);
+
+  // Fecha
+  const fecha = String(d.fecha ?? "");
+  if (!ES_FECHA.test(fecha) || Number.isNaN(Date.parse(fecha)) || masDias(fecha, 0) !== fecha) throw new Aviso("Elige la fecha de entrega.", "fecha");
+  if (!alcanza(fecha)) throw new Aviso(`Para pagar en línea necesitamos ${HORAS_ANTICIPACION} horas de anticipación. Elige otra fecha o escríbenos por WhatsApp.`, "fecha");
+  if (esDomingo(fecha)) throw new Aviso("Los domingos no hacemos entregas. Elige otro día.", "fecha");
+  if (diaBloqueado(fecha, c.bloqueos)) throw new Aviso("Ese día no recibimos pedidos. Elige otra fecha.", "fecha");
+  if (fecha > masDias(isoChile(new Date()), DIAS_MAXIMO)) throw new Aviso("Esa fecha está muy lejos para pagar en línea. Escríbenos por WhatsApp.", "fecha");
+
+  // Entrega
+  const entrega = d.entrega === "delivery" ? "delivery" : "retiro";
+  let direccion = "", comuna = "", envio = 0;
+  if (entrega === "delivery") {
+    comuna = String(d.comuna ?? "");
+    if (!Object.hasOwn(DESPACHO, comuna)) throw new Aviso("El despacho a esa comuna se coordina por WhatsApp.", "comuna");
+    envio = DESPACHO[comuna];
+    const sinPunto = (v: unknown, n: number) => texto(v, n).replace(/\s*·\s*/g, " ");
+    const calle = sinPunto(d.calle, 70), numero = sinPunto(d.numero, 12), info = sinPunto(d.info, 70);
+    if (calle.length < 2) throw new Aviso("Escribe la calle para el despacho.", "calle");
+    if (!numero) throw new Aviso("Escribe la numeración (si no tiene, pon S/N).", "numero");
+    direccion = `${calle} ${numero}, ${comuna}${info ? " · " + info : ""}`;
+  }
+
+  // Productos, cupón y total
+  const items = await calcularItems(db, d.items, c);
+  const subtotal = items.reduce((s, it) => s + it.precio * it.cantidad, 0);
+  let cupon = "", descuento = 0;
+  if (texto(d.cupon, 30)) {
+    const { data: v, error } = await db.rpc("validar_cupon", { codigo: texto(d.cupon, 30) });
+    if (error) throw new Aviso(error.code === "22023" ? error.message : "No pudimos revisar el cupón. Intenta de nuevo.", "cupon");
+    if (subtotal >= (v.minimo || 0)) {
+      cupon = v.codigo;
+      descuento = v.tipo === "monto" ? Math.min(v.valor, subtotal) : Math.round(subtotal * v.valor / 100);
+    }
+  }
+  const total = subtotal - descuento + envio;
+  if (total <= 0 || total > 10000000) throw new Aviso("Este pedido no se puede pagar en línea. Escríbenos por WhatsApp.");
+  // El cliente siempre paga lo que vio en pantalla: si cambió algo, se le avisa.
+  if (Number(d.esperado) !== total) {
+    throw new Aviso(`Los precios se actualizaron: el total ahora es ${plata(total)}. Recarga la página para ver la boleta al día.`);
+  }
+
+  // Límites contra el abuso
+  const desde = (min: number) => new Date(Date.now() - min * 60e3).toISOString();
+  const [porHora, porFono] = await Promise.all([
+    db.from("pagos_web").select("ref", { count: "exact", head: true }).gte("creado", desde(60)),
+    db.from("pagos_web").select("ref", { count: "exact", head: true }).gte("creado", desde(10)).eq("telefono", telefono),
+  ]);
+  if (porHora.error || porFono.error) throw porHora.error ?? porFono.error;
+  if (porHora.count >= 80 || porFono.count >= 8) throw new Aviso("Hay muchos intentos seguidos. Espera unos minutos o escríbenos por WhatsApp.");
+
+  // Se guarda el pedido calculado; los intentos sin pago se borran solos a los 30 días.
+  await db.from("pagos_web").delete().is("pedido_id", null).in("estado", ["creado", "rechazado"]).lt("creado", desde(30 * 24 * 60));
+  const vence = new Date(Date.now() + MINUTOS_PARA_PAGAR * 60e3);
+  const linea = (it: Item) => `${it.nombre}${/^precio único$/i.test(it.opcion) ? "" : ` (${it.opcion})`}`;
+  const datos = {
+    cliente, telefono, fecha, entrega, direccion, items, cupon, descuento, costo_despacho: envio, total,
+    producto: items.map((it) => `${it.cantidad}x ${it.nombre} (${it.opcion})`).join(", ").slice(0, 200),
+    detalle: items.map((it) => `${it.cantidad} × ${linea(it)} — ${plata(it.precio * it.cantidad)}`).join("\n").slice(0, 2000),
+  };
+  const { data: fila, error: errFila } = await db.from("pagos_web").insert({ modo: m, telefono, datos, total, vence: vence.toISOString() }).select("ref").single();
+  if (errFila) throw errFila;
+  const ref = fila.ref as string;
+
+  // Preferencia de pago en Mercado Pago
+  const volver = `${origen}/pago/?ref=${ref}`;
+  const lineas = descuento
+    ? [{ id: "pedido", title: `Pedido GusCake (con cupón ${cupon})`, quantity: 1, currency_id: "CLP", unit_price: total }]
+    : [
+      ...items.map((it) => ({ id: it.slug, title: linea(it).slice(0, 200), quantity: it.cantidad, currency_id: "CLP", unit_price: it.precio })),
+      ...(envio ? [{ id: "despacho", title: `Despacho a ${comuna}`, quantity: 1, currency_id: "CLP", unit_price: envio }] : []),
+    ];
+  const r = await fetch(`${MP}/checkout/preferences`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secreto("MP_ACCESS_TOKEN")}`, "Content-Type": "application/json", "X-Idempotency-Key": ref },
+    body: JSON.stringify({
+      items: lineas,
+      external_reference: ref,
+      back_urls: { success: volver, pending: volver, failure: volver },
+      auto_return: "approved",
+      statement_descriptor: "GUSCAKE",
+      payment_methods: { excluded_payment_types: [{ id: "ticket" }] },   // sin pago en efectivo: puede tardar días
+      expires: true,
+      expiration_date_from: new Date(Date.now() - 60e3).toISOString().replace("Z", "+00:00"),
+      expiration_date_to: vence.toISOString().replace("Z", "+00:00"),
+    }),
+  });
+  const pref = await r.json().catch(() => null);
+  const url = secreto("MP_ACCESS_TOKEN").startsWith("TEST-") ? pref?.sandbox_init_point : pref?.init_point;
+  if (!r.ok || !url) {
+    console.error("Mercado Pago rechazó la preferencia", r.status, pref?.message ?? pref?.error);
+    await db.from("pagos_web").delete().eq("ref", ref);
+    throw new Aviso("Mercado Pago no respondió. Intenta de nuevo en un momento o escríbenos por WhatsApp.");
+  }
+  const { error: errUrl } = await db.from("pagos_web").update({ preferencia: pref.id, url }).eq("ref", ref);
+  if (errUrl) throw errUrl;
+  return { ref, url, total };
+}
+
+// ---------------------------------------------------------------------
+// Pagos: siempre se leen de Mercado Pago, nunca del navegador ni del aviso.
+// ---------------------------------------------------------------------
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+async function leerMP(ruta: string) {
+  const r = await fetch(MP + ruta, { headers: { Authorization: `Bearer ${secreto("MP_ACCESS_TOKEN")}` } });
+  if (r.status === 404 || r.status === 400) return null;
+  if (!r.ok) throw new Error(`Mercado Pago respondió ${r.status} en ${ruta.split("?")[0]}`);
+  return await r.json();
+}
+
+// deno-lint-ignore no-explicit-any
+async function aplicarPago(db: Db, pago: any) {
+  const ref = String(pago?.external_reference ?? "");
+  if (!pago?.id || !UUID.test(ref)) return;   // cobro hecho por otra vía (link de pago, etc.)
+  const { data: fila, error: errFila } = await db.from("pagos_web").select("modo").eq("ref", ref).maybeSingle();
+  if (errFila) throw errFila;
+  if (!fila) return;
+  if (fila.modo === "real" && pago.live_mode === false) return;   // un pago de prueba nunca paga un pedido real
+  const estado = ({
+    approved: "aprobado",
+    pending: "pendiente", in_process: "pendiente", authorized: "pendiente", in_mediation: "disputa",
+    rejected: "rechazado", cancelled: "rechazado",
+    refunded: "devuelto", charged_back: "contracargo",
+  } as Record<string, string>)[pago.status];
+  if (!estado) return;
+  const { error } = await db.rpc("aplicar_pago_web", {
+    p_ref: ref,
+    p_pago_id: String(pago.id),
+    p_estado: estado,
+    p_monto: pago.currency_id === "CLP" ? Math.round(Number(pago.transaction_amount) || 0) : 0,
+    p_devuelto: Math.round(Number(pago.transaction_amount_refunded) || 0),
+    p_medio: texto(`${pago.payment_type_id ?? ""} ${pago.payment_method_id ?? ""}`, 60),
+  });
+  if (error) throw error;
+}
+
+async function estado(db: Db, d: Record<string, unknown>) {
+  const ref = String(d.ref ?? "").toLowerCase();
+  if (!UUID.test(ref)) throw new Aviso("No encontramos ese pago.");
+  const leer = async () => {
+    const { data, error } = await db.from("pagos_web").select("ref, modo, estado, total, datos, url, vence, pedido_id").eq("ref", ref).maybeSingle();
+    if (error) throw error;
+    if (!data) throw new Aviso("No encontramos ese pago.");
+    return data;
+  };
+  let f = await leer();
+  // Si el aviso automático todavía no llega, se pregunta a Mercado Pago
+  // (como máximo una vez cada 3 segundos por pago).
+  if (["creado", "pendiente", "rechazado"].includes(f.estado)) {
+    const { data: turno } = await db.from("pagos_web").update({ consultado: new Date().toISOString() })
+      .eq("ref", ref).lt("consultado", new Date(Date.now() - 3000).toISOString()).select("ref");
+    if (turno?.length) {
+      try {
+        const lista = (await leerMP(`/v1/payments/search?external_reference=${ref}&sort=date_created&criteria=asc&limit=30`))?.results ?? [];
+        const id = String(d.pago ?? "");
+        if (/^\d{5,20}$/.test(id) && !lista.some((p: { id: unknown }) => String(p.id) === id)) {
+          const uno = await leerMP(`/v1/payments/${id}`);
+          if (uno?.external_reference === ref) lista.push(uno);
+        }
+        for (const p of lista) await aplicarPago(db, p);
+      } catch (e) { console.error("Consulta de pago:", e); }
+      f = await leer();
+    }
+  }
+  const porPagar = ["creado", "rechazado"].includes(f.estado) && new Date(f.vence).getTime() > Date.now();
+  // Nada de nombre, teléfono ni dirección: el enlace podría compartirse.
+  return {
+    estado: f.estado, prueba: f.modo !== "real", total: f.total, pedido: f.pedido_id,
+    fecha: f.datos.fecha, entrega: f.datos.entrega, costo_despacho: f.datos.costo_despacho, descuento: f.datos.descuento,
+    items: f.datos.items.map((it: Item) => ({ nombre: it.nombre, opcion: it.opcion, cantidad: it.cantidad, precio: it.precio })),
+    url: porPagar ? f.url : "",
+  };
+}
+
+// Firma del aviso: HMAC-SHA256 de «id:…;request-id:…;ts:…;» con la clave secreta.
+async function firmaValida(req: Request, idPago: string) {
+  const clave = secreto("MP_WEBHOOK_SECRET");
+  const partes = Object.fromEntries((req.headers.get("x-signature") ?? "").split(",").map((x) => x.split("=", 2).map((y) => y.trim())));
+  if (!clave || !partes.ts || !partes.v1) return false;
+  const rid = req.headers.get("x-request-id") ?? "";
+  const texto = (idPago ? `id:${idPago.toLowerCase()};` : "") + (rid ? `request-id:${rid};` : "") + `ts:${partes.ts};`;
+  const te = new TextEncoder();
+  const k = await crypto.subtle.importKey("raw", te.encode(clave), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const h = [...new Uint8Array(await crypto.subtle.sign("HMAC", k, te.encode(texto)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return iguales(h, partes.v1.toLowerCase());
+}
+
+async function aviso(db: Db, req: Request, url: URL) {
+  const id = url.searchParams.get("data.id") ?? "";
+  if (!(await firmaValida(req, id))) return 401;
+  const tipo = url.searchParams.get("type") ?? url.searchParams.get("topic") ?? "";
+  if (tipo !== "payment" || !/^\d{1,20}$/.test(id)) return 200;
+  const pago = await leerMP(`/v1/payments/${id}`);   // si falla, responde 500 y Mercado Pago reintenta
+  if (pago) await aplicarPago(db, pago);
+  return 200;
+}
+
+// ---------------------------------------------------------------------
+Deno.serve(async (req: Request) => {
+  const responder = (cuerpo: unknown, estado = 200) =>
+    new Response(JSON.stringify(cuerpo), { status: estado, headers: { ...cors(req), "Content-Type": "application/json", "Cache-Control": "no-store" } });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
+  if (req.method !== "POST") return responder({ error: "Método no permitido." }, 405);
+  try {
+    if (!claveSecreta()) throw new Error("Falta la clave secreta de Supabase (SUPABASE_SERVICE_ROLE_KEY).");
+    const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", claveSecreta(), { auth: { persistSession: false, autoRefreshToken: false } });
+    const url = new URL(req.url);
+    if (req.headers.has("x-signature") || url.searchParams.has("data.id") || url.searchParams.has("topic")) {
+      const codigo = await aviso(db, req, url);
+      return responder({ ok: codigo === 200 }, codigo);
+    }
+    let d: Record<string, unknown> | null = null;
+    try { d = await req.json(); } catch { /* cuerpo inválido */ }
+    if (!d || typeof d !== "object") return responder({ error: "Solicitud inválida." }, 400);
+
+    if (d.accion === "config") {
+      if (!habilitado(d.codigo)) return responder({ activo: false });
+      return responder({ activo: true, prueba: modo() !== "real", desde: primeraFecha((await leerContenido(db)).bloqueos), horas: HORAS_ANTICIPACION });
+    }
+    if (d.accion === "crear") {
+      const o = req.headers.get("Origin") ?? "";
+      return responder(await crear(db, d, /^https:/.test(o) && ORIGENES.test(o) ? o : "https://guscake.cl"));
+    }
+    if (d.accion === "estado") return responder(await estado(db, d));
+    return responder({ error: "Acción desconocida." }, 400);
+  } catch (e) {
+    if (e instanceof Aviso) return responder({ error: e.message, campo: e.campo }, 422);
+    console.error(e);
+    return responder({ error: "No pudimos procesar el pago en línea. Intenta de nuevo o escríbenos por WhatsApp." }, 500);
+  }
+});
