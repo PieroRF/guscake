@@ -337,6 +337,7 @@
 .cz-hint{margin:2px 0 10px; min-height:1.2em; font-size:0.78rem; color:var(--espresso-soft); text-align:center;}
 .cz-hint:empty{display:none;}
 .cz-send{
+  text-align:center;
   width:100%;
   justify-content:center;
   gap:10px;

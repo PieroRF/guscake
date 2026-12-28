@@ -252,7 +252,7 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 - Protección contra abusos: como máximo 40 pedidos web por hora y 3 por teléfono cada 10 minutos. Si alguien pulsa dos veces, no se duplica.
 
 ## Estados de un pedido y pedidos eliminados
-- Los estados son **Pendiente**, **Listo** y **Entregado**. Cuando un pedido está **pagado y entregado**, su recuadro se pone verde.
+- Los estados son **Pendiente**, **Listo** y **Entregado**. Cuando un pedido está **pagado y entregado**, su recuadro se pone verde; mientras siga pendiente, es amarillo crema.
 - Al pulsar **Eliminar** se elige el motivo: **Error de ingreso** o **Pedido cancelado**. El pedido sale de la agenda, los totales y los clientes, pero no se borra.
 - Para verlos o restaurarlos: **Inicio → Ver pedidos eliminados** (al final de la página). El reporte del mes cuenta los cancelados, pero no los errores de ingreso.
 
@@ -265,7 +265,7 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 3. **Mapa:** al escribir la dirección de despacho (con la comuna) aparece sola en el mapa con un pin. Si el pin no está exacto, arrástralo o toca el punto correcto del mapa. En el detalle del pedido hay botones para abrir la ruta en Google Maps o Waze. Usa OpenStreetMap, que es gratis y no necesita clave.
    - **Comuna y costo del despacho:** al elegir la comuna, el costo se suma solo al total: Concepción $4.000, Coronel $5.000, San Pedro de la Paz $3.000 y Chiguayante $5.000. Con «Otra comuna» se escribe el valor acordado con el cliente. Los precios y las comunas se cambian en un solo archivo, `despacho.js`, y valen para la página y el panel.
    - **Pedidos web a otra comuna:** llegan con el aviso «Despacho por evaluar» y el total sin despacho. Al editar el pedido y poner el costo, se suma solo.
-   - **Comprobante para el cliente:** al guardar un pedido nuevo se abre el comprobante para descargarlo o compartirlo como imagen o PDF. También está en el detalle de cualquier pedido. No muestra las notas internas y no reemplaza la boleta.
+   - **Comprobante:** al guardar un pedido nuevo se abre el comprobante para descargarlo o compartirlo como imagen o PDF. También está en el detalle de cualquier pedido. No muestra las notas internas y no reemplaza la boleta.
    - **Necesita el `supabase.sql` actualizado** (paso 2) para que el costo de despacho de los pedidos web quede en su propia casilla.
 4. **Productos de la vitrina** (Página web → Productos): agrega, edita, oculta o elimina productos de la vitrina. El interruptor **En vitrina / Oculto** publica o retira un producto al instante, sin borrarlo. Las fotos se pueden subir o tomar con el celular: se achican solas y se guardan en Supabase. En el computador también puedes copiar una imagen y pegarla con **Ctrl+V** con la ventana del producto (o de la foto de la galería) abierta. Los cambios se ven en la página al recargarla.
    - **Disponible / Agotado:** al lado de cada producto. Solo uno de los dos queda marcado. Agotado se ve en la página con la etiqueta gris «Agotado» y sin botón para agregar.

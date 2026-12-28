@@ -1225,7 +1225,7 @@
   function itemPedido(p, conFecha) {
     const d = desdeIso(p.fecha_entrega);
     const sub = [hora(p.hora_entrega), p.producto, modalidad(p)].filter(Boolean).join(" · ");
-    return '<li><button type="button" class="tl-item' + (completo(p) ? " is-completo" : "") + '" data-acc="ver-pedido" data-id="' + p.id + '">' +
+    return '<li><button type="button" class="tl-item ' + (completo(p) ? "is-completo" : "is-pendiente") + '" data-acc="ver-pedido" data-id="' + p.id + '">' +
       (conFecha ? '<span class="tl-fecha-chip"><b>' + d.getDate() + "</b><small>" + esc(d.toLocaleDateString("es-CL", { month: "short" }).replace(".", "")) + "</small></span>" : "") +
       '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.cliente) +
       (p.origen === "web" ? ' <span class="tl-web' + (p.web_revisado === false ? " tl-web--nuevo" : "") + '">' + (p.web_revisado === false ? "Nuevo · web" : "Web") + "</span>" : "") +
@@ -1375,7 +1375,7 @@
     return new Blob(partes, { type: "application/pdf" });
   }
   async function verComprobante(p) {
-    const m = abrirModal({ titulo: "Comprobante para el cliente", html: '<div data-cuerpo><p class="tl-comp-ayuda"><span class="tl-spinner" aria-hidden="true"></span> Preparando el comprobante…</p></div>' });
+    const m = abrirModal({ titulo: "Comprobante", html: '<div data-cuerpo><p class="tl-comp-ayuda"><span class="tl-spinner" aria-hidden="true"></span> Preparando el comprobante…</p></div>' });
     const caja = m.el.querySelector("[data-cuerpo]");
     let archivos;
     try {
@@ -1484,7 +1484,7 @@
           ? '<div class="tl-aviso tl-aviso-envio"><strong>🚚 Despacho por evaluar.</strong> ' + (DESP.comunaDe(p.direccion)
             ? "La tarifa a " + esc(DESP.comunaDe(p.direccion)) + " es " + plata(DESP.tarifa(DESP.comunaDe(p.direccion))) + "."
             : "Esta comuna no tiene tarifa: acuerda el valor con el cliente.") + ' Pulsa <strong>Editar</strong> y agrégalo para que se sume al total.</div>' : "") +
-        '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" style="margin-top:10px" data-acc="comprobante">🧾 Comprobante para el cliente (PDF o imagen)</button>' +
+        '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" style="margin-top:10px" data-acc="comprobante">Comprobante</button>' +
         (eliminado(p) ? "" : '<button type="button" class="tl-btn tl-btn--full tl-btn--sm ' + (pagado(p) ? "tl-btn--sec" : "tl-btn--oro") + '" style="margin-top:10px" data-acc="pago">' +
         (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>") +
         (esDespacho && (p.direccion || p.lat != null)
@@ -1494,7 +1494,7 @@
           : "") +
         (p.detalle ? '<div class="tl-aviso" style="margin-top:12px"><strong>Detalle:</strong> ' + esc(p.detalle) + "</div>" : "") +
         (p.notas ? '<div class="tl-aviso" style="margin-top:8px"><strong>Notas internas:</strong> ' + esc(p.notas) + "</div>" : "") +
-        (eliminado(p) ? "" : '<div class="tl-campo" style="margin-top:16px"><span>Cambiar estado</span><div style="display:flex;flex-wrap:wrap;gap:6px">' +
+        (eliminado(p) ? "" : '<div class="tl-campo" style="margin-top:16px"><span>Cambiar estado</span><div class="tl-estados">' +
         Object.keys(ESTADOS).map((e) => '<button type="button" class="tl-btn tl-btn--sm ' + (ESTADOS[e] === estadoTxt(p) ? "tl-btn--pri" : "tl-btn--sec") + '" data-estado="' + e + '">' + ESTADOS[e] + "</button>").join("") +
         "</div></div>") +
         (wa ? '<div class="tl-modal-acciones" style="margin-top:16px">' +
@@ -1992,7 +1992,7 @@
     const cuando = conFecha
       ? d.toLocaleDateString("es-CL", { weekday: "short", day: "numeric" }).replace(".", "")
       : (hora(p.hora_entrega) || "Sin hora");
-    return '<li><button type="button" class="tl-mini' + (completo(p) ? " is-completo" : "") + '" data-acc="ver-pedido" data-id="' + p.id + '"' + (completo(p) ? ' title="Pagado y entregado"' : "") + ">" +
+    return '<li><button type="button" class="tl-mini ' + (completo(p) ? "is-completo" : "is-pendiente") + '" data-acc="ver-pedido" data-id="' + p.id + '"' + (completo(p) ? ' title="Pagado y entregado"' : "") + ">" +
       '<span class="tl-mini-cuando">' + esc(cuando) + "</span>" +
       '<span class="tl-mini-txt"><strong>' + esc(p.cliente) + "</strong><small>" + esc([completo(p) ? "Completado" : "", p.producto, modalidad(p)].filter(Boolean).join(" · ")) + "</small></span>" +
       iconoPago(p) + "</button></li>";
@@ -2145,7 +2145,7 @@
       '<div><dt>Resultado</dt><dd class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</dd></div></dl>" +
       (tienePermiso("reportes") || tienePermiso("gastos") ? '<div class="tl-botones-2">' + (tienePermiso("reportes") ? '<a class="tl-btn tl-btn--oro tl-rep-link" href="#/reportes/mes">' + IC.reportes + "Reporte del mes</a>" : "") + (tienePermiso("gastos") ? '<a class="tl-btn tl-btn--sec" href="#/costos/gastos">Ver gastos</a>' : "") + "</div>" : "") +
       "</section></div></div>" +
-      '<div class="tl-proximas-cab"><h2 class="tl-seccion">Próximas entregas</h2><span class="tl-completo-ley"><i></i>Pagado y entregado</span></div>' +
+      '<div class="tl-proximas-cab"><h2 class="tl-seccion">Próximas entregas</h2><span class="tl-completo-ley"><span><i class="es-pendiente"></i>Pendiente</span><span><i></i>Pagado y entregado</span></span></div>' +
       '<div class="tl-proximas">' +
       mini("Hoy", deHoy, "No hay entregas hoy.") +
       mini("Mañana", deManana, "No hay entregas mañana.") +
