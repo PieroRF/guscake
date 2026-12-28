@@ -1850,30 +1850,5 @@ function datosGoogleProductos() {
   } catch (_) { /* los datos para Google nunca deben romper la página */ }
 }
 
-// ---------- «Tortas que hicimos» en la portada ----------
-// Las 6 fotos más nuevas de Administración → Página web → Galería.
-(function galeriaPortada() {
-  const sec = document.getElementById("tortas-que-hicimos");
-  const grid = document.getElementById("galeriaPortada");
-  if (!sec || !grid || !window.GC_SITIO || !GC_SITIO.galeria) return;
-  const slug = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  GC_SITIO.galeria().then((filas) => {
-    const fotos = (filas || []).map((f, i) => Object.assign({ i }, f))
-      .sort((a, b) => String(b.creado || "").localeCompare(String(a.creado || "")) || a.i - b.i)
-      .slice(0, 5);   // 5 fotos: la grande + 4 chicas llenan la grilla en PC y celular
-    if (fotos.length < 3) return;   // con menos de 3 fotos no luce: queda solo la página de la galería
-    grid.innerHTML = fotos.map((f, k) => {
-      const raw = String(f.ocasion || "").trim();
-      const oca = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : "Otras ocasiones";
-      const tit = String(f.titulo || "").trim();
-      return `<a class="galeria-portada-item" href="galeria/#${slug(oca)}" style="--i:${k}">
-        <img src="${escapeHTML(GC_SITIO.foto(f.foto_drive, k === 0 ? 1200 : 700))}" alt="${escapeHTML((tit || "Torta") + " — " + oca)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.remove()">
-        <span class="galeria-portada-info"><span>${escapeHTML(oca)}</span>${tit ? `<strong>${escapeHTML(tit)}</strong>` : ""}</span>
-      </a>`;
-    }).join("");
-    grid.dataset.n = fotos.length;
-    sec.hidden = false;
-  }).catch(() => {});
-})();
 // Las «ventanas al entrar» ya no existen: solo se muestran las decoraciones de
 // temporada y la ventana de la promoción con descuento (promo.js).

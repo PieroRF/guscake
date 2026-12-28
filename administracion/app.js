@@ -2574,6 +2574,9 @@
   }
   const slugCategoria = (t) => sinTilde(t).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   const ETIQUETAS = ["", "Destacado", "Nuevo", "Agotado", "Edición limitada", "Por encargo"];
+  // Color de cada etiqueta en la lista (igual que en la vitrina).
+  const claseEtiqueta = (t) => /^destacad[oa]$/i.test(t) ? " tl-etq--p-destacado" : /^nuevo$/i.test(t) ? " tl-etq--p-nuevo"
+    : /^edici[oó]n limitada$/i.test(t) ? " tl-etq--p-limitada" : /^(solo )?por encargo$/i.test(t) ? " tl-etq--p-encargo" : "";
   const EI = { cat: "todas", buscar: "", estado: "todos" };
   // Productos guardados para usarlos más adelante: quedan en la base de datos,
   // ocultos y sin categoría de la vitrina (p. ej. al eliminar una categoría).
@@ -2768,7 +2771,7 @@
                   '<span class="tl-prod-foto">' + (foto ? '<img src="' + esc(foto) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + "</span>" +
                   '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.nombre) + "</span>" +
                   '<span class="tl-item-linea"><span class="tl-item-sub">' + esc(precioDesde(p)) + ((p.opciones || []).length > 1 ? " · " + p.opciones.length + " tamaños" : "") + "</span>" +
-                  (p.etiqueta && !/^agotado$/i.test(p.etiqueta) ? '<span class="tl-etq">' + esc(p.etiqueta) + "</span>" : "") +
+                  (p.etiqueta && !/^agotado$/i.test(p.etiqueta) ? '<span class="tl-etq' + claseEtiqueta(p.etiqueta) + '">' + esc(p.etiqueta) + "</span>" : "") +
                   (pctOf ? '<span class="tl-etq tl-etq--oferta" title="Oferta activa (Cupones y ofertas)">Oferta −' + pctOf + "%</span>" : "") +
                   "</span></span></button>" +
                   (guardado ? '<div class="tl-prod-ctrl"><button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="editar">Elegir categoría</button></div></li>' : "") +
@@ -3394,7 +3397,7 @@
     },
     galeria: {
       pestana: "Galería «Tortas que hicimos»", nuevo: "Agregar foto", agregarTxt: "Agregar foto", sinPlanilla: true, ver: "../galeria/",
-      ayuda: "Fotos reales de encargos personalizados para guscake.cl/galeria, filtrables por ocasión. En «Todas» aparecen primero las más nuevas, y las 5 últimas también se ven en la portada (desde 3 fotos).",
+      ayuda: "Fotos reales de encargos personalizados para guscake.cl/galeria, filtrables por ocasión. En «Todas» aparecen primero las más nuevas.",
       vacio: "Todavía no hay fotos. Sube la primera con «Agregar foto»: mientras la galería esté vacía, su página muestra un aviso para pedir por WhatsApp y la portada no muestra el bloque.",
       columnas: ["ocasion", "titulo", "descripcion", "foto_drive", "activo", "creado"],
       sw: { k: "activo", si: "Visible", no: "Oculta", etiqueta: "Visible en la página", ayuda: "Desmárcala para ocultarla sin borrarla." },
@@ -6095,7 +6098,6 @@
     if (porVencer.length) add("baja", "🎟️", plural(porVencer.length, "cupón vence", "cupones vencen") + " en los próximos 7 días (" + porVencer.slice(0, 3).map((c) => c.codigo).join(", ") + ")", "#/web/cupones", "Ver");
     const fotosGal = (galeria || []).filter((f) => !/^no$/i.test(f.activo || "") && f.foto_drive).length;
     if (!fotosGal) add("baja", "🖼️", "La galería «Tortas que hicimos» todavía no tiene fotos", "#/web/galeria", "Subir fotos");
-    else if (fotosGal < 3) add("baja", "🖼️", "La galería tiene " + plural(fotosGal, "foto", "fotos") + ": con 3 o más también se muestra en la portada", "#/web/galeria", "Agregar");
     if (faq === null) add("baja", "❓", "Revisa las preguntas frecuentes: hoy se muestran las escritas a partir de los Términos", "#/web/faq", "Revisar");
 
     // ---- Próximos 7 días ----
@@ -6135,7 +6137,7 @@
       ["🎟️", "Cupones", cupones === null ? "Falta ejecutar supabase.sql" : cupActivos ? plural(cupActivos, "cupón activo", "cupones activos") : "Ninguno activo", cupActivos ? "ok" : "off", "#/web/cupones"],
       ["🏷️", "Ofertas por producto", ofActivas.length ? ofActivas.slice(0, 2).map((o) => (o.nombre || "Producto") + " −" + o.porcentaje + "%").join(", ") + (ofActivas.length > 2 ? " y " + (ofActivas.length - 2) + " más" : "") : "Ninguna activa", ofActivas.length ? "ok" : "off", "#/web/cupones"],
       ["🍰", "Quiz", off("quiz") ? "Apagado" : quiz && quiz.length ? "Encendido · editado en el panel" : "Encendido · quiz original", off("quiz") ? "off" : "ok", "#/web/quiz"],
-      ["🖼️", "Galería", fotosGal ? plural(fotosGal, "foto visible", "fotos visibles") + (fotosGal >= 3 ? " · también en la portada" : "") : "Sin fotos todavía", fotosGal >= 3 ? "ok" : "alerta", "#/web/galeria"],
+      ["🖼️", "Galería", fotosGal ? plural(fotosGal, "foto visible", "fotos visibles") : "Sin fotos todavía", fotosGal ? "ok" : "alerta", "#/web/galeria"],
       ["❓", "Preguntas frecuentes", faq ? plural(faqVis, "pregunta visible", "preguntas visibles") : "Las de la página, sin revisar", faq ? "ok" : "alerta", "#/web/faq"],
       ["🎂", "Arma tu torta", off("arma_torta") ? "Apagado" : "Encendido", off("arma_torta") ? "off" : "ok", "#/web/arma_torta"],
       ["🥂", "Banquetería", off("banqueteria") ? "En pausa" : "Encendida", off("banqueteria") ? "off" : "ok", "#/web/banqueteria"],

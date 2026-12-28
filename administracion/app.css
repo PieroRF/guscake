@@ -376,6 +376,11 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-prod-vis{flex:none; font-size:0.78rem; font-weight:600; flex-direction:column; gap:2px;}
 .tl-etq{display:inline-block; margin-top:3px; font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:999px; background:#FFF1DC; color:var(--naranjo);}
 .tl-etq--agotado{background:#FCECEE; color:var(--rojo);}
+/* etiquetas de los productos: los mismos colores que en la vitrina (style.css) */
+.tl-etq--p-destacado{background:#28110A; color:#FFE38A;}
+.tl-etq--p-nuevo{background:#1F8A43; color:#fff;}
+.tl-etq--p-limitada{background:#5B1A9A; color:#fff;}
+.tl-etq--p-encargo{background:#1D5FB4; color:#fff;}
 .tl-op{display:grid; grid-template-columns:1fr 110px 40px; gap:6px; align-items:center;}
 .tl-op input{min-height:42px !important; padding:8px 10px !important;}
 .tl-foto-prev{width:100%; max-width:320px; margin:0 auto; aspect-ratio:1/1; border-radius:14px; overflow:hidden; background:var(--crema-2); border:1px dashed var(--linea); display:grid; place-items:center; color:var(--suave); font-size:0.9rem;}

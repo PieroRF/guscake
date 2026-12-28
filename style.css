@@ -1522,17 +1522,16 @@ html:not(.no-splash) .hero-in{
   font-size:2.4rem;
   letter-spacing:4px;
 }
-/* Insignia "Próximamente": rojo vivo con un latido suave para captar la mirada */
-.product-tag--soon{
-  background:#e0281b;
-  color:#ffffff;
-  font-weight:700;
-  box-shadow:0 4px 14px rgba(224,40,27,0.55);
+/* Insignia "Próximamente": turquesa con un latido suave para captar la mirada */
+.product-tag.product-tag--soon{
+  background:#5FD6D3;
+  color:#06393B;
   animation:soonBadge 1.8s ease-in-out infinite;
 }
+.product-tag--soon::before{content:"🔔";}
 @keyframes soonBadge{
-  0%,100%{transform:scale(1); box-shadow:0 4px 14px rgba(224,40,27,0.5);}
-  50%{transform:scale(1.06); box-shadow:0 6px 20px rgba(224,40,27,0.78);}
+  0%,100%{transform:scale(1); box-shadow:0 4px 14px rgba(20,140,140,0.4);}
+  50%{transform:scale(1.06); box-shadow:0 6px 20px rgba(20,140,140,0.65);}
 }
 /* Botón "Disponible muy pronto": pastilla dorada rellena, alto contraste */
 .product-soon-cta{
@@ -1678,18 +1677,23 @@ html:not(.no-splash) .hero-in{
   white-space:nowrap;
   max-width:calc(100% - 20px);
 }
-/* Variante para productos salados: verde en vez del dorado (dulce) */
-.product-tag--salado{
-  background:#3d7a4f;
-  color:#ffffff;
-  box-shadow:0 4px 12px rgba(61,122,79,0.4);
-}
-/* Variante para productos agotados: rojo para que destaque de inmediato */
+/* Cada etiqueta tiene su propio color e ícono, para no confundirlas:
+     Destacado café y dorado ★ · Nuevo verde ✨ · Edición limitada morado ⏳
+     Por encargo azul 📅 · Agotado gris ✕ (esquinas rectas) · Próximamente turquesa 🔔
+     Oferta rojo (.product-oferta) · cualquier otro texto, dorado. */
+.product-tag--nuevo::before,
+.product-tag--encargo::before,
+.product-tag--agotado::before,
+.product-tag--soon::before{margin-right:5px;}
+/* con oferta a la derecha, la etiqueta baja a la otra esquina para que no se tapen */
+.product-tag:has(+ .product-oferta){top:auto; bottom:10px;}
 .product-tag--agotado{
-  background:#c62828;
+  background:#5F656C;
   color:#ffffff;
-  box-shadow:0 4px 12px rgba(198,40,40,0.4);
+  border-radius:5px;
+  box-shadow:0 4px 12px rgba(40,44,48,0.4);
 }
+.product-tag--agotado::before{content:"✕";}
 /* Variante "Destacado": café del logo (#28110A) con letras y borde dorados,
    una estrella que late y un destello dorado que la cruza. */
 .product-tag--destacado{
@@ -1705,8 +1709,6 @@ html:not(.no-splash) .hero-in{
   letter-spacing:0.06em;
   animation:destacadoGlow 2.2s ease-in-out infinite;
 }
-/* con oferta a la derecha, baja a la otra esquina para que no se tapen */
-.product-tag--destacado:has(+ .product-oferta){top:auto; bottom:10px;}
 .product-tag--destacado::before{
   content:"★";
   font-size:0.85rem;
@@ -1737,16 +1739,17 @@ html:not(.no-splash) .hero-in{
   .product-tag--destacado::before,
   .product-tag--destacado::after{animation:none;}
 }
-/* Variante "Nuevo": naranjo intenso que late, brilla y lleva un destello
+/* Variante "Nuevo": verde intenso que late, brilla y lleva un destello
    que la cruza, para que se note apenas aparece la tarjeta. */
 .product-tag--nuevo{
   overflow:hidden;
-  background:linear-gradient(135deg, #FF7A3D 0%, #E2452B 55%, #B8321C 100%);
+  background:linear-gradient(135deg, #1F8A43 0%, #14692F 100%);
   color:#ffffff;
   letter-spacing:0.08em;
   transform-origin:left center;
   animation:nuevoPulse 1.6s ease-in-out infinite;
 }
+.product-tag--nuevo::before{content:"✨";}
 .product-tag--nuevo::after{
   content:"";
   position:absolute;
@@ -1758,8 +1761,8 @@ html:not(.no-splash) .hero-in{
   animation:nuevoShine 2.4s ease-in-out infinite;
 }
 @keyframes nuevoPulse{
-  0%, 100%{transform:scale(1); box-shadow:0 0 0 0 rgba(226,69,43,0.55), 0 4px 12px rgba(226,69,43,0.35);}
-  50%{transform:scale(1.1); box-shadow:0 0 0 6px rgba(226,69,43,0), 0 6px 16px rgba(226,69,43,0.5);}
+  0%, 100%{transform:scale(1); box-shadow:0 0 0 0 rgba(31,138,67,0.55), 0 4px 12px rgba(20,105,47,0.4);}
+  50%{transform:scale(1.1); box-shadow:0 0 0 6px rgba(31,138,67,0), 0 6px 16px rgba(20,105,47,0.55);}
 }
 @keyframes nuevoShine{
   0%{left:-60%;}
@@ -1777,13 +1780,13 @@ html:not(.no-splash) .hero-in{
   align-items:center;
   gap:5px;
   padding:5px 11px 5px 9px;
-  background:linear-gradient(120deg, #7B1FA2 0%, #C2185B 50%, #7B1FA2 100%);
+  background:linear-gradient(120deg, #5B1A9A 0%, #8E3CCB 50%, #5B1A9A 100%);
   background-size:200% 100%;
   color:#ffffff;
   border:1.5px solid var(--gold-pale);
   letter-spacing:0.06em;
   transform-origin:left center;
-  box-shadow:0 0 0 0 rgba(194,24,91,0.6), 0 4px 14px rgba(123,31,162,0.45);
+  box-shadow:0 0 0 0 rgba(142,60,203,0.6), 0 4px 14px rgba(123,31,162,0.45);
   animation:limitadaBg 3s linear infinite, limitadaShake 4s ease-in-out infinite, limitadaGlow 1.8s ease-in-out infinite;
 }
 .product-tag--limitada::before{
@@ -1806,8 +1809,8 @@ html:not(.no-splash) .hero-in{
   to{background-position:-200% 0;}
 }
 @keyframes limitadaGlow{
-  0%, 100%{box-shadow:0 0 0 0 rgba(194,24,91,0.55), 0 4px 14px rgba(123,31,162,0.45);}
-  50%{box-shadow:0 0 0 7px rgba(194,24,91,0), 0 6px 18px rgba(123,31,162,0.6);}
+  0%, 100%{box-shadow:0 0 0 0 rgba(142,60,203,0.55), 0 4px 14px rgba(123,31,162,0.45);}
+  50%{box-shadow:0 0 0 7px rgba(142,60,203,0), 0 6px 18px rgba(123,31,162,0.6);}
 }
 @keyframes limitadaShake{
   0%, 82%, 100%{transform:rotate(0) scale(1);}
@@ -1929,11 +1932,11 @@ html:not(.no-splash) .hero-in{
 .product-card--encargo:hover .product-photo{filter:grayscale(0.55) contrast(1.05);}
 .product-tag--encargo{
   z-index:2; /* el filtro gris de la foto la dibujaría encima de la etiqueta */
-  background:var(--espresso);
-  color:var(--gold-pale);
-  border:1px solid var(--gold);
-  box-shadow:0 4px 12px rgba(46,29,20,0.35);
+  background:#1D5FB4;
+  color:#ffffff;
+  box-shadow:0 4px 12px rgba(29,95,180,0.4);
 }
+.product-tag--encargo::before{content:"📅";}
 .encargo-btn{
   display:inline-block;
   background:transparent;
@@ -3691,39 +3694,8 @@ main :is(.hero-text, .historia-texto, .nosotros-copy p, .pedidos-text, .chef-bio
 .product-section[id^="fila-"]{scroll-margin-top:100px;}
 
 /* ==========================================================
-   «Tortas que hicimos» en la portada (fotos de Administración →
-   Página web → Galería) y enlaces del pie a Galería y Preguntas.
+   Enlaces del pie a Galería y Preguntas.
    ========================================================== */
-.galeria-portada{padding:96px 0; position:relative; z-index:1; background:var(--cream);}
-.galeria-portada-head{display:flex; align-items:flex-end; justify-content:space-between; gap:24px; flex-wrap:wrap; margin:0 0 34px;}
-.galeria-portada-sub{margin:0; max-width:52ch; color:var(--espresso-soft);}
-.galeria-portada-grid{display:grid; gap:14px; grid-template-columns:repeat(4, minmax(0, 1fr)); grid-auto-rows:200px;}
-.galeria-portada-item{
-  position:relative; display:block; overflow:hidden; border-radius:18px; background:var(--cream-deep);
-  box-shadow:0 14px 30px -18px rgba(46,29,20,0.55);
-  animation:gpEntra 0.7s var(--ease) both; animation-delay:calc(var(--i, 0) * 70ms);
-}
-.galeria-portada-item:first-child{grid-column:span 2; grid-row:span 2;}
-.galeria-portada-grid[data-n="3"]{grid-template-columns:2fr 1fr; grid-auto-rows:220px;}
-.galeria-portada-grid[data-n="3"] .galeria-portada-item:first-child{grid-column:auto;}
-.galeria-portada-grid[data-n="4"] .galeria-portada-item:nth-child(2){grid-column:span 2;}
-.galeria-portada-item img{width:100%; height:100%; object-fit:cover; display:block; transition:transform 0.7s var(--ease);}
-.galeria-portada-item:hover img{transform:scale(1.06);}
-.galeria-portada-item:focus-visible{outline:3px solid var(--gold); outline-offset:3px;}
-.galeria-portada-info{
-  position:absolute; left:0; right:0; bottom:0; display:grid; gap:4px; padding:40px 14px 12px; color:#fff;
-  background:linear-gradient(to top, rgba(20,10,4,0.8), rgba(20,10,4,0));
-}
-.galeria-portada-info span{justify-self:start; padding:2px 10px; border-radius:999px; background:rgba(255,252,242,0.92); color:var(--espresso); font:600 0.72rem var(--font-body);}
-.galeria-portada-info strong{font:600 italic 1rem/1.2 var(--font-display);}
-@keyframes gpEntra{from{opacity:0; transform:translateY(18px);} to{opacity:1; transform:none;}}
-@media (max-width:820px){
-  .galeria-portada{padding:72px 0;}
-  .galeria-portada-grid, .galeria-portada-grid[data-n="3"]{grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-rows:160px;}
-  .galeria-portada-grid[data-n="3"] .galeria-portada-item:first-child{grid-column:span 2;}
-}
-@media (prefers-reduced-motion: reduce){ .galeria-portada-item{animation:none;} .galeria-portada-item img{transition:none;} }
-
 .footer-links{display:flex; flex-wrap:wrap; justify-content:center; gap:6px 22px; margin:4px 0 12px;}
 .footer-links a{color:var(--espresso); font-weight:600; font-size:0.92rem; text-decoration:none; border-bottom:1.5px solid transparent; transition:border-color 0.2s, color 0.2s;}
 .footer-links a:hover{border-color:var(--gold-deep); color:var(--accent);}
