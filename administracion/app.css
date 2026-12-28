@@ -211,7 +211,7 @@ button.tl-item:hover{border-color:var(--oro);}
 /* estados de pedido */
 .tl-estado{display:inline-block; font-size:0.7rem; font-weight:700; padding:3px 9px; border-radius:999px; white-space:nowrap;}
 .tl-estado--pendiente{background:#FFF1DC; color:var(--naranjo);}
-.tl-estado--preparacion{background:#E5EEF7; color:var(--azul);}
+.tl-estado--preparacion{background:#FFF1DC; color:var(--naranjo);}  /* pedidos antiguos: se muestran como pendientes */
 .tl-estado--listo{background:#EDE6F7; color:#6A3FA0;}
 .tl-estado--entregado{background:#E5F3EA; color:var(--verde);}
 .tl-estado--cancelado{background:#F1ECE6; color:var(--suave); text-decoration:line-through;}
@@ -2106,3 +2106,25 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-comp-acc{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
 .tl-comp-acc .tl-btn{padding:10px; font-size:0.9rem;}
 .tl-comp-ayuda{margin:12px 0 0; color:var(--suave); font-size:0.84rem;}
+
+/* ---------- Pedidos completados (pagados y entregados) y eliminados ---------- */
+.tl-item.is-completo{background:#DDF1E3; border-color:#9CD0AF;}
+.tl-mini.is-completo{background:#DDF1E3; box-shadow:inset 3px 0 0 var(--verde);}
+.tl-mini.is-completo:hover{background:#CFEAD8;}
+.tl-mini.is-completo .tl-mini-cuando, .tl-mini.is-completo small, .tl-item.is-completo .tl-item-sub{color:#2C6343;}
+.tl-item.is-completo .tl-estado--entregado{background:#fff;}
+.tl-proximas-cab{display:flex; align-items:center; justify-content:space-between; gap:6px 14px; flex-wrap:wrap;}
+.tl-completo-ley{display:inline-flex; align-items:center; gap:7px; font-size:0.8rem; color:var(--suave);}
+.tl-completo-ley i{width:15px; height:15px; border-radius:4px; background:#DDF1E3; border:1px solid #9CD0AF; border-left:3px solid var(--verde);}
+.tl-elim-link{margin:16px 0 0; text-align:center;}
+.tl-elim-txt{margin:0 0 14px; color:var(--suave); line-height:1.45;}
+.tl-elim-op{display:flex; align-items:center; gap:13px; width:100%; margin-bottom:10px; padding:14px; border:1.5px solid var(--linea); border-radius:14px; background:#fff; color:var(--texto); font:inherit; text-align:left; cursor:pointer;}
+.tl-elim-op > span:first-child{font-size:1.4rem;}
+.tl-elim-op strong{display:block;}
+.tl-elim-op small{color:var(--suave);}
+.tl-elim-op:hover{border-color:var(--rojo); background:#FFF7F7;}
+.tl-elim-op:focus-visible{outline:3px solid var(--oro); outline-offset:2px;}
+.tl-elim-op:disabled{opacity:0.55; cursor:progress;}
+.tl-elim-aviso{margin-bottom:12px;}
+.tl-elim-motivo{display:inline-block; padding:3px 9px; border-radius:999px; font-size:0.7rem; font-weight:700; white-space:nowrap; background:#FCECEE; color:var(--rojo);}
+.tl-elim-motivo--error{background:#F1ECE6; color:var(--suave);}

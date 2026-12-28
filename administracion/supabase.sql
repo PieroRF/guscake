@@ -158,6 +158,15 @@ alter table public.pedidos add column if not exists cupon text not null default 
 alter table public.pedidos add column if not exists descuento int not null default 0;
 alter table public.pedidos add column if not exists costo_despacho int not null default 0;
 alter table public.pedidos add column if not exists motivo_total text not null default '';
+-- Pedidos eliminados: no se borran, quedan de respaldo con estado «cancelado».
+--   eliminado_motivo = 'error' (error de ingreso) | 'cancelado' (pedido cancelado)
+--   eliminado_estado = estado que tenía, para poder restaurarlo
+alter table public.pedidos add column if not exists eliminado_motivo text not null default '';
+alter table public.pedidos add column if not exists eliminado_estado text not null default '';
+alter table public.pedidos add column if not exists eliminado_en     timestamptz;
+alter table public.pedidos add column if not exists eliminado_por    text not null default '';
+-- «En preparación» ya no se usa: esos pedidos pasan a pendientes.
+update public.pedidos set estado = 'pendiente' where estado = 'preparacion';
 
 -- Gastos operativos propios de una receta (vacío = el % general de Ajustes).
 alter table public.recetas add column if not exists gastos_pct numeric;
@@ -656,8 +665,8 @@ begin
   end if;
   -- Si la persona pulsa dos veces el botón, no se duplica.
   select id into v_id from public.pedidos
-   where origen = 'web' and cliente = v_cliente and producto = v_producto and fecha_entrega = v_fecha
-     and creado > now() - interval '15 minutes'
+   where origen = 'web' and cliente = upper(v_cliente) and producto = v_producto and fecha_entrega = v_fecha
+     and creado > now() - interval '15 minutes' and estado <> 'cancelado'
    limit 1;
   if v_id is not null then return v_id; end if;
 
@@ -1024,12 +1033,13 @@ begin
   end if;
   perform set_config('gc.deshaciendo', '1', true);
   select string_agg(quote_ident(column_name), ', ' order by ordinal_position) into cols
-    from information_schema.columns where table_schema = 'public' and table_name = h.tabla and column_name <> 'id';
+    from information_schema.columns where table_schema = 'public' and table_name = h.tabla and column_name <> 'id'
+     and h.antes ? column_name;   -- las columnas agregadas después del cambio conservan su valor
   if h.op = 'INSERT' then
     execute format('delete from public.%I where id = $1', h.tabla) using h.fila_id::bigint;
   elsif h.op = 'DELETE' then
     begin
-      execute format('insert into public.%I overriding system value select * from jsonb_populate_record(null::public.%I, $1)', h.tabla, h.tabla) using h.antes;
+      execute format('insert into public.%I (id, %s) overriding system value select id, %s from jsonb_populate_record(null::public.%I, $1)', h.tabla, cols, cols, h.tabla) using h.antes;
     exception
       when unique_violation then raise exception 'Ya existe otra vez: no hace falta restaurarlo.';
       when foreign_key_violation then raise exception 'No se puede restaurar: depende de algo que también se eliminó.';

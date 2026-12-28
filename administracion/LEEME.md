@@ -184,7 +184,7 @@ El cliente paga el 100% en la boleta de la página, para entregas con 48 horas d
 | `OTHE` | Rechazado por error general |
 | `CONT` | Pendiente |
 
-4. Elimina los pedidos de prueba del panel: mientras existan, se suman en los reportes.
+4. Elimina los pedidos de prueba del panel (**Eliminar → Error de ingreso**): mientras existan, se suman en los reportes.
 
 **C. Abrirlo a los clientes**
 1. En Mercado Pago activa las **credenciales de producción** y copia ese Access Token en `MP_ACCESS_TOKEN`.
@@ -248,8 +248,13 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 - A los pocos minutos (máximo 10) llega además un correo y una notificación al celular «🛒 Nuevo pedido web».
 - Ábrelo, confírmalo con el cliente por WhatsApp, completa lo que falte (hora, abono) y pulsa **Marcar como revisado**. Si lo editas y guardas, también queda como revisado.
 - El precio que llega es el estimado de la página. Las cotizaciones de banquetería llegan como «Banquetería: N unidades (cotización)», con el detalle de productos.
-- Si un cliente no termina de enviar el WhatsApp, el pedido igual queda anotado. Si no se concreta, márcalo como **Cancelado**.
+- Si un cliente no termina de enviar el WhatsApp, el pedido igual queda anotado. Si no se concreta, pulsa **Eliminar → Pedido cancelado**.
 - Protección contra abusos: como máximo 40 pedidos web por hora y 3 por teléfono cada 10 minutos. Si alguien pulsa dos veces, no se duplica.
+
+## Estados de un pedido y pedidos eliminados
+- Los estados son **Pendiente**, **Listo** y **Entregado**. Cuando un pedido está **pagado y entregado**, su recuadro se pone verde.
+- Al pulsar **Eliminar** se elige el motivo: **Error de ingreso** o **Pedido cancelado**. El pedido sale de la agenda, los totales y los clientes, pero no se borra.
+- Para verlos o restaurarlos: **Inicio → Ver pedidos eliminados** (al final de la página). El reporte del mes cuenta los cancelados, pero no los errores de ingreso.
 
 ## Las cuatro funciones principales
 1. **Costos:** registra los insumos con su precio. Al crear un insumo eliges **cómo lo compras**: por gramaje (g o kg), por mililitros (ml o litros) o por unidad. En las recetas, **cualquier insumo se puede agregar por unidad, gramos o mililitros** y el costo se convierte solo: 1 ml ≈ 1 g, y para pasar entre unidades y gramos se usa el **peso de 1 unidad** del insumo (por ejemplo, 1 huevo = 55 g, 1 barra de chocolate = 20 g). Si falta ese peso (por ejemplo, anotas los huevos en gramos y el insumo no dice cuánto pesa 1 huevo), la receta te lo pide ahí mismo: escribes «1 huevo = 55 g», pulsas Guardar y queda guardado en el insumo para todas las recetas. En cada receta indica qué insumos usa, las horas de trabajo, el % de gastos operativos (gas, luz) y el % de ganancia. El sistema calcula el precio de venta sugerido. Si no pones un % en la receta, se usa el de **Ajustes**.

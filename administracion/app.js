@@ -872,7 +872,9 @@
     }
     if (accion === "actualizar" && tabla === "pedidos") {
       if (solo("pago")) return d.pago === "pagado" ? "marcó un pedido como pagado" : "marcó un pedido como no pagado";
-      if (solo("estado")) return "marcó un pedido como «" + (ESTADOS[d.estado] || d.estado) + "»";
+      if (d.eliminado_motivo) return "eliminó un pedido (" + motivoEliminado(d).toLowerCase() + ")";
+      if (d.eliminado_motivo === "") return "restauró un pedido eliminado";
+      if (solo("estado")) return "marcó un pedido como «" + estadoTxt(d) + "»";
       if (solo("web_revisado")) return "revisó un pedido de la página web";
     }
     if (accion === "actualizar" && tabla === "productos") {
@@ -1178,16 +1180,22 @@
      ------------------------------------------------------------------ */
   const ESTADOS = {
     pendiente: "Pendiente",
-    preparacion: "En preparación",
     listo: "Listo",
     entregado: "Entregado",
-    cancelado: "Cancelado",
   };
+  // En la base, un pedido eliminado queda guardado con estado «cancelado» y su
+  // motivo: no aparece en listas ni totales, y se puede restaurar.
+  const MOTIVOS_ELIMINAR = { error: "Error de ingreso", cancelado: "Pedido cancelado" };
+  const eliminado = (p) => p.estado === "cancelado";
+  const motivoEliminado = (p) => MOTIVOS_ELIMINAR[p.eliminado_motivo] || MOTIVOS_ELIMINAR.cancelado;
+  const estadoTxt = (p) => (eliminado(p) ? motivoEliminado(p) : ESTADOS[p.estado] || ESTADOS.pendiente);
+  // Ciclo completo: pagado y entregado.
+  const completo = (p) => p.estado === "entregado" && pagado(p);
   const PAGOS = { pendiente: "Pago pendiente", pagado: "Pagado" };
   const abierto = (p) => p.estado !== "entregado" && p.estado !== "cancelado";
   const pagado = (p) => p.pago === "pagado";
   const saldo = (p) => (pagado(p) ? 0 : Math.max(0, (p.total || 0) - (p.abono || 0)));
-  const chipEstado = (e) => '<span class="tl-estado tl-estado--' + esc(e) + '">' + esc(ESTADOS[e] || e) + "</span>";
+  const chipEstado = (e) => '<span class="tl-estado tl-estado--' + esc(e) + '">' + esc(e === "cancelado" ? "Eliminado" : ESTADOS[e] || ESTADOS.pendiente) + "</span>";
   // Pagos en línea (Mercado Pago): los registra la función «pagos».
   const PAGO_WEB = { devuelto: "Pago devuelto", disputa: "Pago en disputa", contracargo: "Contracargo" };
   const chipPago = (p) => {
@@ -1203,7 +1211,7 @@
       "<strong>💳 " + (PAGO_WEB[p.pago_estado] || "Pagado en línea con Mercado Pago") + ".</strong> Operación Nº " + esc(p.pago_id) + "." +
       (dev ? " Devuelto al cliente: <strong>" + plata(dev) + "</strong>." : "") +
       (p.pago_estado === "disputa" || p.pago_estado === "contracargo" ? " El cliente desconoció el pago: responde en Mercado Pago lo antes posible." : "") +
-      (p.estado === "cancelado" && !dev && !p.pago_prueba ? " El pedido está cancelado: haz la devolución desde Mercado Pago." : "") + "</div>";
+      (eliminado(p) && !dev && !p.pago_prueba ? " El pedido está eliminado: si corresponde, haz la devolución desde Mercado Pago." : "") + "</div>";
   }
   const modalidad = (p) => (p.entrega === "delivery" ? "Despacho" : "Retiro");
   // Estado del pago para el ícono: pagado, abonado (pagó una parte) o no pagado.
@@ -1217,7 +1225,7 @@
   function itemPedido(p, conFecha) {
     const d = desdeIso(p.fecha_entrega);
     const sub = [hora(p.hora_entrega), p.producto, modalidad(p)].filter(Boolean).join(" · ");
-    return '<li><button type="button" class="tl-item" data-acc="ver-pedido" data-id="' + p.id + '">' +
+    return '<li><button type="button" class="tl-item' + (completo(p) ? " is-completo" : "") + '" data-acc="ver-pedido" data-id="' + p.id + '">' +
       (conFecha ? '<span class="tl-fecha-chip"><b>' + d.getDate() + "</b><small>" + esc(d.toLocaleDateString("es-CL", { month: "short" }).replace(".", "")) + "</small></span>" : "") +
       '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.cliente) +
       (p.origen === "web" ? ' <span class="tl-web' + (p.web_revisado === false ? " tl-web--nuevo" : "") + '">' + (p.web_revisado === false ? "Nuevo · web" : "Web") + "</span>" : "") +
@@ -1445,7 +1453,12 @@
       html:
         '<div style="margin:-6px 0 14px;display:flex;gap:6px;flex-wrap:wrap">' + chipEstado(p.estado) + chipPago(p) + (p.origen === "web" ? '<span class="tl-web">Pedido web</span>' : "") + "</div>" +
         '<div class="tl-cli-conocido" data-cli-hist hidden></div>' +
-        (p.origen === "web" && p.web_revisado === false
+        (eliminado(p)
+          ? '<div class="tl-aviso tl-elim-aviso"><strong>🗂️ Pedido eliminado: ' + esc(motivoEliminado(p)) + ".</strong> " +
+            (p.eliminado_en ? "Lo eliminó " + esc(p.eliminado_por || "el equipo") + " el " + esc(new Date(p.eliminado_en).toLocaleString("es-CL", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })) + ". " : "") +
+            "Queda como respaldo y no se suma en los totales.</div>"
+          : "") +
+        (p.origen === "web" && p.web_revisado === false && !eliminado(p)
           ? '<div class="tl-web-aviso"><strong>🛒 Pedido recibido desde la página web.</strong> ' + (p.pago_id ? "Revisa el pago, acuerda la hora con el cliente por WhatsApp y márcalo como revisado." : "Confírmalo con el cliente por WhatsApp, completa lo que falte (hora, abono) y márcalo como revisado.") +
             '<button type="button" class="tl-btn tl-btn--oro tl-btn--sm tl-btn--full" data-acc="revisado" style="margin-top:10px">✓ Marcar como revisado</button></div>'
           : "") +
@@ -1472,8 +1485,8 @@
             ? "La tarifa a " + esc(DESP.comunaDe(p.direccion)) + " es " + plata(DESP.tarifa(DESP.comunaDe(p.direccion))) + "."
             : "Esta comuna no tiene tarifa: acuerda el valor con el cliente.") + ' Pulsa <strong>Editar</strong> y agrégalo para que se sume al total.</div>' : "") +
         '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" style="margin-top:10px" data-acc="comprobante">🧾 Comprobante para el cliente (PDF o imagen)</button>' +
-        '<button type="button" class="tl-btn tl-btn--full tl-btn--sm ' + (pagado(p) ? "tl-btn--sec" : "tl-btn--oro") + '" style="margin-top:10px" data-acc="pago">' +
-        (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>" +
+        (eliminado(p) ? "" : '<button type="button" class="tl-btn tl-btn--full tl-btn--sm ' + (pagado(p) ? "tl-btn--sec" : "tl-btn--oro") + '" style="margin-top:10px" data-acc="pago">' +
+        (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>") +
         (esDespacho && (p.direccion || p.lat != null)
           ? (p.lat != null ? '<div class="tl-mapa" id="pd-ver-mapa"></div>' : '<div class="tl-aviso" style="margin-top:12px">Esta dirección no tiene pin en el mapa. Edita el pedido y pulsa «Ubicar».</div>') +
             '<div class="tl-modal-acciones" style="margin-top:10px"><a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceGoogleMaps(p)) + '">Google Maps</a>' +
@@ -1481,15 +1494,16 @@
           : "") +
         (p.detalle ? '<div class="tl-aviso" style="margin-top:12px"><strong>Detalle:</strong> ' + esc(p.detalle) + "</div>" : "") +
         (p.notas ? '<div class="tl-aviso" style="margin-top:8px"><strong>Notas internas:</strong> ' + esc(p.notas) + "</div>" : "") +
-        '<div class="tl-campo" style="margin-top:16px"><span>Cambiar estado</span><div style="display:flex;flex-wrap:wrap;gap:6px">' +
-        Object.keys(ESTADOS).map((e) => '<button type="button" class="tl-btn tl-btn--sm ' + (e === p.estado ? "tl-btn--pri" : "tl-btn--sec") + '" data-estado="' + e + '">' + ESTADOS[e] + "</button>").join("") +
-        "</div></div>" +
+        (eliminado(p) ? "" : '<div class="tl-campo" style="margin-top:16px"><span>Cambiar estado</span><div style="display:flex;flex-wrap:wrap;gap:6px">' +
+        Object.keys(ESTADOS).map((e) => '<button type="button" class="tl-btn tl-btn--sm ' + (ESTADOS[e] === estadoTxt(p) ? "tl-btn--pri" : "tl-btn--sec") + '" data-estado="' + e + '">' + ESTADOS[e] + "</button>").join("") +
+        "</div></div>") +
         (wa ? '<div class="tl-modal-acciones" style="margin-top:16px">' +
           '<a class="tl-btn tl-btn--sec" target="_blank" rel="noopener" href="https://wa.me/' + wa + "?text=" + encodeURIComponent(msg) + '">' + IC.whatsapp + "WhatsApp</a>" +
           '<a class="tl-btn tl-btn--sec" href="tel:+' + wa + '">' + IC.tel + "Llamar</a></div>" : "") +
         '<div class="tl-modal-acciones">' +
-        '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" +
-        '<button type="button" class="tl-btn tl-btn--pri" data-acc="editar">Editar</button></div>',
+        (eliminado(p) ? '<button type="button" class="tl-btn tl-btn--pri" data-acc="restaurar">↩ Restaurar pedido</button></div>'
+          : '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" +
+            '<button type="button" class="tl-btn tl-btn--pri" data-acc="editar">Editar</button></div>'),
     });
     const $mapa = m.el.querySelector("#pd-ver-mapa");
     if ($mapa) crearMapa($mapa, p.lat, p.lng, false);
@@ -1530,10 +1544,69 @@
       if (b.dataset.acc === "comprobante") return verComprobante(p);
       if (b.dataset.acc === "editar") { m.cerrar(); formPedido(p, null, alCambiar); }
       if (b.dataset.acc === "borrar") {
-        if (!(await confirmar("Eliminar pedido", "Se borrará el pedido de " + p.cliente + ". Esta acción no se puede deshacer."))) return;
-        try { await api.borrar("pedidos", p.id); toast("Pedido eliminado"); m.cerrar(); alCambiar(); }
-        catch (ex) { toast(errMsg(ex), true); }
+        eliminarPedido(p, () => { m.cerrar(); alCambiar(); });
       }
+      if (b.dataset.acc === "restaurar") {
+        try {
+          await conBoton(b, () => api.actualizar("pedidos", p.id, { estado: ESTADOS[p.eliminado_estado] ? p.eliminado_estado : "pendiente", eliminado_motivo: "", eliminado_estado: "", eliminado_en: null, eliminado_por: "" }));
+          toast("Pedido restaurado"); m.cerrar(); alCambiar();
+        } catch (ex) { toast(errorEliminar(ex), true); }
+      }
+    });
+  }
+
+  const errorEliminar = (ex) => (/eliminado_/.test((ex && ex.message) || "") ? "Falta ejecutar el supabase.sql actualizado en Supabase para eliminar o restaurar pedidos." : errMsg(ex));
+  // Pregunta el motivo y pasa el pedido al respaldo (no se borra de la base).
+  function eliminarPedido(p, alListo) {
+    const opcion = (k, ico, ayuda) => '<button type="button" class="tl-elim-op" data-motivo-elim="' + k + '"><span aria-hidden="true">' + ico + "</span><span><strong>" + MOTIVOS_ELIMINAR[k] + "</strong><small>" + ayuda + "</small></span></button>";
+    const m = abrirModal({
+      titulo: "¿Por qué se elimina?",
+      html: '<p class="tl-elim-txt">Pedido de <strong>' + esc(p.cliente) + "</strong>. Saldrá de la agenda y de los totales, pero queda guardado en «Pedidos eliminados».</p>" +
+        (p.pago_id && !p.pago_prueba && !(p.pago_devuelto >= p.total) ? '<div class="tl-error" style="margin-bottom:12px"><strong>Este pedido se pagó en línea.</strong> Eliminarlo no devuelve el dinero: la devolución se hace en Mercado Pago.</div>' : "") +
+        opcion("error", "✏️", "Se anotó mal, está repetido o era una prueba.") +
+        opcion("cancelado", "🚫", "El cliente o GusCake canceló el pedido.") +
+        '<button type="button" class="tl-btn tl-btn--sec tl-btn--full" data-cerrar style="margin-top:6px">Volver sin eliminar</button>',
+    });
+    m.el.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-motivo-elim]");
+      if (!b) return;
+      const ops = m.el.querySelectorAll("[data-motivo-elim]");
+      ops.forEach((x) => { x.disabled = true; });
+      try {
+        await api.actualizar("pedidos", p.id, {
+          estado: "cancelado", eliminado_motivo: b.dataset.motivoElim, eliminado_estado: p.estado, eliminado_en: new Date().toISOString(),
+          eliminado_por: String(S.perfil.nombre || S.perfil.email || (S.user && S.user.email) || "").slice(0, 80), ...(p.origen === "web" && { web_revisado: true }),
+        });
+        toast("Pedido eliminado: " + MOTIVOS_ELIMINAR[b.dataset.motivoElim].toLowerCase());
+        m.cerrar(); alListo();
+      } catch (ex) { ops.forEach((x) => { x.disabled = false; }); toast(errorEliminar(ex), true); }
+    });
+  }
+  // Respaldo de los pedidos eliminados, con su motivo.
+  async function verEliminados(alCambiar) {
+    let lista;
+    try { lista = await api.listar("pedidos", { filtros: [["estado", "eq", "cancelado"]], orden: ["-fecha_entrega"] }); } catch (ex) { return toast(errMsg(ex), true); }
+    lista = lista.filter(eliminado).sort((a, b) => String(b.eliminado_en || b.fecha_entrega).localeCompare(String(a.eliminado_en || a.fecha_entrega)));
+    let filtro = "";
+    const m = abrirModal({ titulo: "Pedidos eliminados", html: "<div data-elim></div>" });
+    const $e = m.el.querySelector("[data-elim]");
+    const clave = (p) => (p.eliminado_motivo === "error" ? "error" : "cancelado");
+    const pintar = () => {
+      const l = lista.filter((p) => !filtro || clave(p) === filtro);
+      $e.innerHTML = '<div class="tl-chips tl-chips--envolver" role="group" aria-label="Filtrar por motivo" style="margin-bottom:12px">' +
+        [["", "Todos"], ["cancelado", "Cancelados"], ["error", "Errores de ingreso"]].map(([k, t]) => '<button type="button" class="tl-chip' + (filtro === k ? " is-activo" : "") + '" data-filtro-elim="' + k + '" aria-pressed="' + (filtro === k) + '">' + t + " (" + lista.filter((p) => !k || clave(p) === k).length + ")</button>").join("") + "</div>" +
+        (l.length ? '<ul class="tl-lista">' + l.slice(0, 200).map((p) => '<li><button type="button" class="tl-item" data-elim-id="' + p.id + '"><span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.cliente) +
+          '</span><span class="tl-item-sub">' + esc(p.producto) + '</span><span class="tl-item-sub">' + esc("Entrega " + fechaCorta(p.fecha_entrega) + (p.eliminado_en ? " · eliminado el " + fechaCorta(iso(new Date(p.eliminado_en))) + (p.eliminado_por ? " por " + p.eliminado_por : "") : "")) + "</span></span>" +
+          '<span class="tl-item-der"><span class="tl-elim-motivo tl-elim-motivo--' + clave(p) + '">' + esc(motivoEliminado(p)) + '</span><small class="tl-item-sub">' + plata(p.total) + "</small></span></button></li>").join("") + "</ul>"
+          : '<div class="tl-vacio">No hay pedidos eliminados' + (filtro ? " por este motivo" : "") + ".</div>");
+    };
+    pintar();
+    m.el.addEventListener("click", (e) => {
+      const f = e.target.closest("[data-filtro-elim]");
+      if (f) { filtro = f.dataset.filtroElim; return pintar(); }
+      const b = e.target.closest("[data-elim-id]");
+      const p = b && lista.find((x) => String(x.id) === b.dataset.elimId);
+      if (p) { m.cerrar(); verPedido(p, alCambiar); }
     });
   }
 
@@ -1635,7 +1708,7 @@
         '<label class="tl-campo"><span>Hora</span><input name="hora_entrega" type="time" value="' + esc(hora(v.hora_entrega)) + '"></label></div>' +
         '<p class="tl-fecha-bloqueada" data-bloqueo hidden></p>' +
         '<div class="tl-fila"><label class="tl-campo"><span>Retiro o despacho</span>' + sel("entrega", { retiro: "Retiro en tienda", delivery: "Despacho" }, v.entrega) + "</label>" +
-        '<label class="tl-campo"><span>Estado del pedido</span>' + sel("estado", ESTADOS, v.estado) + "</label></div>" +
+        '<label class="tl-campo"><span>Estado del pedido</span>' + sel("estado", ESTADOS, ESTADOS[v.estado] ? v.estado : "pendiente") + "</label></div>" +
         '<div class="tl-campo" data-dir><div class="tl-fila tl-envio-fila"><label class="tl-campo"><span>Comuna de despacho</span><select name="comuna"><option value="">Elige la comuna…</option>' +
         DESP.COMUNAS.map((c) => '<option value="' + esc(c.nombre) + '">' + esc(c.nombre) + "</option>").join("") +
         '<option value="otra">Otra comuna (evaluar valor)</option></select></label>' +
@@ -1919,9 +1992,9 @@
     const cuando = conFecha
       ? d.toLocaleDateString("es-CL", { weekday: "short", day: "numeric" }).replace(".", "")
       : (hora(p.hora_entrega) || "Sin hora");
-    return '<li><button type="button" class="tl-mini" data-acc="ver-pedido" data-id="' + p.id + '">' +
+    return '<li><button type="button" class="tl-mini' + (completo(p) ? " is-completo" : "") + '" data-acc="ver-pedido" data-id="' + p.id + '"' + (completo(p) ? ' title="Pagado y entregado"' : "") + ">" +
       '<span class="tl-mini-cuando">' + esc(cuando) + "</span>" +
-      '<span class="tl-mini-txt"><strong>' + esc(p.cliente) + "</strong><small>" + esc([p.producto, modalidad(p)].filter(Boolean).join(" · ")) + "</small></span>" +
+      '<span class="tl-mini-txt"><strong>' + esc(p.cliente) + "</strong><small>" + esc([completo(p) ? "Completado" : "", p.producto, modalidad(p)].filter(Boolean).join(" · ")) + "</small></span>" +
       iconoPago(p) + "</button></li>";
   }
 
@@ -1937,7 +2010,7 @@
       api.listar("pedidos", { filtros: [["estado", "in", ABIERTOS]], orden: ["fecha_entrega", "hora_entrega"] }),
       api.listar("gastos", { filtros: [["fecha", "gte", primerDia(y, mm)], ["fecha", "lte", ultimoDia(y, mm)]] }),
       api.listar("pedidos", { filtros: [["origen", "eq", "web"], ["web_revisado", "eq", false]], orden: ["-creado"] })
-        .then((l) => l.filter((p) => p.origen === "web" && p.web_revisado === false)).catch(() => []),
+        .then((l) => l.filter((p) => p.origen === "web" && p.web_revisado === false && !eliminado(p))).catch(() => []),
       api.leerContenido ? api.leerContenido("bloqueos").catch(() => null) : null,
     ]);
     if (!vigente()) return;
@@ -1945,7 +2018,7 @@
     const activos = pedidos.filter((p) => p.estado !== "cancelado");
     const deHoy = activos.filter((p) => p.fecha_entrega === hIso);
     const deManana = activos.filter((p) => p.fecha_entrega === mIso);
-    const proximos = activos.filter((p) => p.fecha_entrega > mIso && p.fecha_entrega <= semana && abierto(p));
+    const proximos = activos.filter((p) => p.fecha_entrega > mIso && p.fecha_entrega <= semana);
     const atrasados = abiertos.filter((p) => p.fecha_entrega < hIso);
     const porCobrar = abiertos.reduce((s, p) => s + saldo(p), 0);
     const delMes = activos.filter((p) => p.fecha_entrega >= primerDia(y, mm) && p.fecha_entrega <= ultimoDia(y, mm));
@@ -2015,7 +2088,7 @@
     const filasBloq = (bloqueosIni || []).filter((b) => esIso(b.desde));
     const idxBloq = (f) => filasBloq.findIndex((b) => !/^no$/i.test(b.activo || "") && f >= b.desde && f <= finBloq(b));
     function htmlDia() {
-      const lista = pedidos.filter((p) => p.fecha_entrega === EP.sel);
+      const lista = activos.filter((p) => p.fecha_entrega === EP.sel);
       const ib = idxBloq(EP.sel);
       const bq = ib > -1 ? filasBloq[ib] : null;
       const domingo = desdeIso(EP.sel).getDay() === 0;
@@ -2034,13 +2107,16 @@
     }
     // ----- Cuadros pequeños de próximas entregas -----
     const MAX_MINI = 5;
-    const mini = (titulo, lista, vacio, conFecha, extra) =>
-      '<section class="tl-card tl-card--mini' + (extra || "") + '"><h3>' + titulo + ' <span class="tl-num">' + lista.length + "</span></h3>" +
+    const mini = (titulo, todas, vacio, conFecha, extra) => {
+      // Los completados (pagados y entregados) van al final, en verde.
+      const lista = todas.filter((p) => !completo(p)).concat(todas.filter(completo));
+      return '<section class="tl-card tl-card--mini' + (extra || "") + '"><h3>' + titulo + ' <span class="tl-num">' + lista.length + "</span></h3>" +
       (lista.length
         ? '<ul class="tl-mini-lista">' + lista.slice(0, MAX_MINI).map((p) => itemCompacto(p, conFecha)).join("") + "</ul>" +
           (lista.length > MAX_MINI ? '<p class="tl-mini-mas">y ' + (lista.length - MAX_MINI) + " más en el calendario</p>" : "")
         : '<p class="tl-mini-vacio">' + vacio + "</p>") +
       "</section>";
+    };
 
     main.innerHTML =
       '<div class="tl-head"><div><h1>Hola' + (nombre ? ", " + esc(nombre) : "") + '</h1><p class="tl-cap">' + esc(fechaLarga(hIso)) + "</p></div>" +
@@ -2069,13 +2145,14 @@
       '<div><dt>Resultado</dt><dd class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</dd></div></dl>" +
       (tienePermiso("reportes") || tienePermiso("gastos") ? '<div class="tl-botones-2">' + (tienePermiso("reportes") ? '<a class="tl-btn tl-btn--oro tl-rep-link" href="#/reportes/mes">' + IC.reportes + "Reporte del mes</a>" : "") + (tienePermiso("gastos") ? '<a class="tl-btn tl-btn--sec" href="#/costos/gastos">Ver gastos</a>' : "") + "</div>" : "") +
       "</section></div></div>" +
-      '<h2 class="tl-seccion">Próximas entregas</h2>' +
+      '<div class="tl-proximas-cab"><h2 class="tl-seccion">Próximas entregas</h2><span class="tl-completo-ley"><i></i>Pagado y entregado</span></div>' +
       '<div class="tl-proximas">' +
       mini("Hoy", deHoy, "No hay entregas hoy.") +
       mini("Mañana", deManana, "No hay entregas mañana.") +
       mini("Resto de la semana", proximos, "Nada más esta semana.", true) +
       (atrasados.length ? mini("Atrasados", atrasados, "", true, " tl-card--atrasado") : "") +
-      "</div>";
+      "</div>" +
+      '<p class="tl-elim-link"><button type="button" class="tl-link" data-acc="eliminados">🗂️ Ver pedidos eliminados</button></p>';
 
     if (esAdmin()) {
       const pintarChip = () => {
@@ -2113,6 +2190,7 @@
         return navegar();
       }
       if (a === "hoy") { EP.y = y; EP.m = mm; EP.sel = hIso; EP.tab = "cal"; return navegar(); }
+      if (a === "eliminados") return verEliminados(() => navegar());
       if (a === "nuevo") return formPedido(null, EP.sel >= hIso ? EP.sel : hIso, recargar);
       if (a === "nuevo-dia") return formPedido(null, EP.sel, recargar);
       if (a === "bloquear") return formBloqueo(filasBloq, null, EP.sel, recargar);
@@ -4713,7 +4791,7 @@
         "<div><dt>Pedidos</dt><dd>" + c.n + "</dd></div><div><dt>Total comprado</dt><dd>" + esc(plata(c.total)) + "</dd></div>" +
         "<div><dt>Cliente desde</dt><dd>" + esc(fechaLarga(c.primero)) + "</dd></div></dl>" +
         '<h3 class="tl-cambios-dia">Sus pedidos</h3><ul class="tl-cambios">' + c.pedidos.map((p) =>
-          '<li class="tl-cambio"><span class="tl-cambio-txt">' + esc(p.producto || "Pedido") + "<small>" + esc(fechaLarga(p.fecha_entrega) + " · " + (ESTADOS[p.estado] || p.estado)) + "</small></span>" +
+          '<li class="tl-cambio"><span class="tl-cambio-txt">' + esc(p.producto || "Pedido") + "<small>" + esc(fechaLarga(p.fecha_entrega) + " · " + estadoTxt(p)) + "</small></span>" +
           '<strong class="tl-num">' + esc(plata(p.total || 0)) + "</strong></li>").join("") + "</ul>" +
         (wa ? '<a class="tl-btn tl-btn--oro tl-btn--full" style="margin-top:12px" target="_blank" rel="noopener" href="https://wa.me/' + wa + "?text=" + encodeURIComponent("Hola " + c.nombre.split(" ")[0] + ", te escribimos de Gus Cake 🎂") + '">' + IC.whatsapp + "Escribirle por WhatsApp</a>" : ""),
     });
@@ -4755,7 +4833,7 @@
         conCupon: act.filter((p) => p.cupon).length,
       };
     };
-    const pedidos = pedidosT.filter((p) => esteMes(p.fecha_entrega));
+    const pedidos = pedidosT.filter((p) => esteMes(p.fecha_entrega) && !(eliminado(p) && p.eliminado_motivo === "error"));
     const gastos = gastosT.filter((g) => esteMes(g.fecha));
     const R = resumen(pedidos, gastos);
     const P = resumen(pedidosT.filter((p) => !esteMes(p.fecha_entrega)), gastosT.filter((g) => !esteMes(g.fecha)));
@@ -4843,7 +4921,7 @@
       '<section class="tl-card tl-bloque-sep tl-rep-pedidos"><h2>Pedidos del mes <span class="tl-num" style="font-size:0.85rem;color:var(--suave)">(' + pedidos.length + ")</span></h2>" +
       (pedidos.length ? '<div class="tl-tabla-scroll"><table class="tl-tabla"><thead><tr><th>Fecha</th><th>Cliente</th><th>Productos</th><th class="tl-der">Total</th><th>Pago</th><th>Estado</th></tr></thead><tbody>' +
         pedidos.map((p) => "<tr" + (p.estado === "cancelado" ? ' class="is-cancelado"' : "") + "><td>" + esc(fechaCorta(p.fecha_entrega)) + "</td><td>" + esc(p.cliente) + (p.origen === "web" ? ' <span class="tl-web">web</span>' : "") + "</td><td>" + esc(p.producto) +
-          '</td><td class="tl-der tl-num">' + plata(p.total) + "</td><td>" + (pagado(p) ? "Pagado" : p.abono ? "Abono " + plata(p.abono) : "Pendiente") + "</td><td>" + esc(ESTADOS[p.estado] || p.estado) + "</td></tr>").join("") +
+          '</td><td class="tl-der tl-num">' + plata(p.total) + "</td><td>" + (pagado(p) ? "Pagado" : p.abono ? "Abono " + plata(p.abono) : "Pendiente") + "</td><td>" + esc(estadoTxt(p)) + "</td></tr>").join("") +
         "</tbody></table></div>" : '<div class="tl-vacio">No hay pedidos con entrega este mes.</div>') + "</section>";
     activarTooltips(main);
     main.onclick = (e) => {
@@ -4857,7 +4935,7 @@
           ["Ventas", R.ventas], ["Gastos", R.gastos], ["Resultado", R.resultado], ["Pedidos", R.n], ["Clientes", R.clientes],
           ["Productos vendidos", R.unidades], ["Cobrado", R.cobrado], ["Por cobrar", R.porCobrar], ["Descuentos con cupón", R.descuentos], [],
           ["PEDIDOS"], ["Fecha", "Cliente", "Productos", "Unidades", "Total", "Abono", "Pago", "Estado", "Origen", "Cupón"]]
-          .concat(pedidos.map((p) => [p.fecha_entrega, p.cliente, p.producto, itemsDe(p).reduce((s, it) => s + it.cantidad, 0), p.total || 0, p.abono || 0, pagado(p) ? "Pagado" : "Pendiente", ESTADOS[p.estado] || p.estado, p.origen === "web" ? "Web" : "Panel", p.cupon || ""]))
+          .concat(pedidos.map((p) => [p.fecha_entrega, p.cliente, p.producto, itemsDe(p).reduce((s, it) => s + it.cantidad, 0), p.total || 0, p.abono || 0, pagado(p) ? "Pagado" : "Pendiente", estadoTxt(p), p.origen === "web" ? "Web" : "Panel", p.cupon || ""]))
           .concat([[], ["GASTOS"], ["Fecha", "Categoría", "Descripción", "Monto"]], gastos.map((g) => [g.fecha, g.categoria, g.descripcion || "", g.monto || 0]))
           .concat([[], ["PRODUCTOS VENDIDOS"], ["Producto", "Categoría", "Unidades", "Ingresos", "Pedidos"]], ranking.map((r) => [r.nombre, nombreCat(r.categoria), r.unidades, r.ingresos, r.nPedidos]));
         descargarCSV("guscake-reporte-" + ERM.y + "-" + String(ERM.m + 1).padStart(2, "0") + ".csv", f);
@@ -6124,7 +6202,9 @@
       else if (t === "productos" && cambio("visible")) { out.tipo = d.visible ? "otro" : "ocultar"; out.texto = (d.visible ? "publicó " + n + " en la vitrina" : "ocultó " + n + " de la vitrina"); }
       else if (t === "productos" && cambio("agotado")) out.texto = "marcó " + n + (d.agotado ? " como agotado" : " como disponible");
       else if (t === "insumos" && (cambio("precio_compra") || cambio("cantidad_compra"))) { out.tipo = "precio"; out.texto = "cambió el precio del insumo " + n + ": " + plata(a.precio_compra) + " → " + plata(d.precio_compra); }
-      else if (t === "pedidos" && cambio("estado")) out.texto = "marcó el pedido de " + n + " como «" + (ESTADOS[d.estado] || d.estado) + "»";
+      else if (t === "pedidos" && cambio("estado") && eliminado(d)) { out.tipo = "borrar"; out.texto = "eliminó el pedido de " + n + " (" + motivoEliminado(d).toLowerCase() + ")"; }
+      else if (t === "pedidos" && cambio("estado") && eliminado(a)) out.texto = "restauró el pedido de " + n;
+      else if (t === "pedidos" && cambio("estado")) out.texto = "marcó el pedido de " + n + " como «" + estadoTxt(d) + "»";
       else if (t === "pedidos" && cambio("pago")) out.texto = "marcó el pedido de " + n + (d.pago === "pagado" ? " como pagado" : " como no pagado");
       else if (t === "pedidos" && cambio("fecha_entrega")) out.texto = "movió el pedido de " + n + " del " + fechaCorta(a.fecha_entrega) + " al " + fechaCorta(d.fecha_entrega);
       else if (t === "pedidos" && cambio("total")) { out.tipo = "precio"; out.texto = "cambió el total del pedido de " + n + ": " + plata(a.total) + " → " + plata(d.total); }
@@ -6986,7 +7066,7 @@
       '<p class="tl-ayuda-hoja" style="margin:0">Cuándo avisar antes de cada entrega pendiente. También se avisa de cada pedido nuevo hecho en la página web. Llegan por correo y como notificación a los celulares donde cada persona las activó (en <a href="#/perfil">Mi perfil</a>).</p>' +
       '<div class="tl-chips tl-chips--envolver">' + OPCIONES_AVISO.map((o) =>
         '<label class="tl-chip tl-chip-check"><input type="checkbox" name="av" value="' + o[0] + '"' + (avisos.indexOf(o[0]) !== -1 ? " checked" : "") + "><span>" + o[1] + "</span></label>").join("") + "</div>" +
-      "<small style=\"color:var(--suave)\">Si un pedido no tiene hora, se calcula como si fuera a las 10:00. No se avisa de pedidos entregados ni cancelados.</small>" +
+      "<small style=\"color:var(--suave)\">Si un pedido no tiene hora, se calcula como si fuera a las 10:00. No se avisa de pedidos entregados ni eliminados.</small>" +
       '<div class="tl-campo"><span>Enviar los correos de aviso a</span><div class="tl-correos" id="av-correos"></div>' +
       (esAdmin()
         ? '<div class="tl-dir-fila"><input type="email" id="av-nuevo" inputmode="email" placeholder="correo@ejemplo.cl" autocomplete="off"><button type="button" class="tl-btn tl-btn--sec" data-acc="add-correo">Agregar</button></div>' +
