@@ -743,7 +743,7 @@
     inicio: { titulo: "Inicio", icono: "inicio", vista: vistaInicio, permiso: ["pedidos"] },
     costos: { titulo: "Costos y gastos", corto: "Costos", icono: "cobro", vista: vistaGrupo("costos"), permiso: ["costos", "gastos"] },
     reportes: { titulo: "Reportes", icono: "reportes", vista: vistaGrupo("reportes"), permiso: ["reportes"] },
-    web: { titulo: "Página web", icono: "web", vista: vistaGrupo("web"), permiso: ["productos", "web"] },
+    web: { titulo: "Página web", corto: "Web", icono: "web", vista: vistaGrupo("web"), permiso: ["productos", "web"] },
     ruta: { titulo: "Ruta del día", icono: "pedidos", vista: vistaRuta, oculta: true, permiso: ["pedidos"] },
     perfil: { titulo: "Mi perfil", icono: "perfil", vista: vistaPerfil },
     control: { titulo: "Panel de control", icono: "control", vista: vistaGrupo("control"), pc: true, admin: true },
@@ -901,6 +901,7 @@
   function envolverActividad(base) {
     const a = Object.assign({}, base);
     const guardia = (tabla) => {
+      if (tabla === "pedidos" && puedeEditar("pedidos")) return;   // «Nuevo pedido» del menú: funciona desde cualquier sección
       if (S.perfil && soloVer() && LIBRES_SOLO_VER.indexOf(tabla) === -1) throw { message: "Solo puedes ver esta sección: tu perfil no permite modificarla." };
     };
     const anotar = (texto) => {
@@ -1073,7 +1074,9 @@
       '<div class="tl-top-user"><div class="tl-top-quien"><span class="tl-top-nombre">' + esc(saludoTop()) + '</span><span class="tl-top-fecha">' + esc(fechaTop) + "</span></div>" +
       '<span class="tl-top-avatar" title="' + esc(nombre) + '" aria-hidden="true">' + esc(inicialTop()) + "</span>" +
       '<button type="button" class="tl-icono-btn" id="btn-salir" aria-label="Cerrar sesión" title="Cerrar sesión">' + IC.salir + "</button></div></header>" +
-      '<nav class="tl-nav" aria-label="Secciones">' + enlaces + "</nav>" +
+      '<nav class="tl-nav" aria-label="Secciones">' +
+      (puedeEditar("pedidos") ? '<button type="button" class="tl-nav-nuevo" data-nuevo-pedido aria-label="Nuevo pedido"><i aria-hidden="true">' + IC.mas + '</i><span class="tl-nav-t-pc">Nuevo pedido</span><span class="tl-nav-t-movil">Pedido</span></button>' : "") +
+      enlaces + "</nav>" +
       '<main class="tl-main" id="main" tabindex="-1"></main></div>';
     document.getElementById("btn-salir").onclick = async () => {
       if (await confirmar("Cerrar sesión", "¿Quieres cerrar sesión en este dispositivo?", "Cerrar sesión")) salir();
@@ -1088,6 +1091,25 @@
     if (pc.addEventListener) pc.addEventListener("change", ajustarTexto);
     shellPintado = true;
   }
+
+  // «Nuevo pedido» siempre a mano: botón del menú (y atajo del Resumen), desde cualquier sección.
+  let abriendoPedido = false;
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-nuevo-pedido]");
+    if (!b || !S.perfil) return;
+    e.preventDefault();
+    if (abriendoPedido || $modalRoot.children.length) return;
+    abriendoPedido = true;
+    // En Inicio parte con el día elegido en el calendario; en el resto, con hoy.
+    const dia = rutaActual() === "inicio" && EP.sel > hoyIso() ? EP.sel : hoyIso();
+    try {
+      await formPedido(null, dia, (fecha) => {
+        if (fecha) { const d = desdeIso(fecha); EP.y = d.getFullYear(); EP.m = d.getMonth(); EP.sel = fecha; EP.tab = "cal"; }
+        // Solo se recargan las pantallas que muestran pedidos: en las demás podría haber algo a medio escribir.
+        if (["inicio", "ruta", "reportes", "control"].indexOf(rutaActual()) > -1) navegar({ silencioso: true });
+      });
+    } finally { abriendoPedido = false; }
+  });
 
   let navToken = 0;
   let alSalirVista = null; // limpieza de la vista anterior (p. ej. escuchar la presencia)
@@ -6264,7 +6286,7 @@
         : '<p class="tl-ayuda-hoja" style="margin:0">' + (historial === null ? "Para guardar el historial, vuelve a ejecutar supabase.sql (guía, paso 2)." : "Todavía no hay actividad.") + "</p>") +
       '<a class="tl-btn tl-btn--sec tl-btn--full" href="#/control/actividad" style="margin-top:12px">Ver toda la actividad</a></section>' +
       '<section class="tl-card"><h2>Accesos rápidos</h2><div class="tl-atajos">' +
-      '<a href="#/inicio">' + ico("pedidos") + "<strong>Nuevo pedido</strong><small>Agenda y entregas</small></a>" +
+      '<a href="#/inicio" data-nuevo-pedido>' + ico("pedidos") + "<strong>Nuevo pedido</strong><small>Anotarlo ahora</small></a>" +
       '<a href="#/web/cupones">' + ico("web") + "<strong>Ofertas</strong><small>Descuento a un producto</small></a>" +
       '<a href="#/web/galeria">' + ico("web") + "<strong>Galería</strong><small>Subir fotos de encargos</small></a>" +
       '<a href="#/web/ajustes">' + ico("ajustes") + "<strong>Ajustes</strong><small>Precios, avisos y ruta</small></a>" +
