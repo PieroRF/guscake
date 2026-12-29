@@ -2296,3 +2296,90 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 /* Datos del pago en línea, en la ficha del pedido */
 .tl-pago-det{margin:8px 0 0; padding:6px 14px; font-size:0.88rem;}
 .tl-pago-det dd{font-family:var(--f-texto); font-weight:600; color:var(--texto); text-align:right;}
+
+/* =====================================================================
+   Inicio en una sola cuadrícula: los 4 cuadros de arriba, el calendario y
+   las próximas entregas comparten las mismas columnas y la misma separación,
+   así los bordes calzan. En PC el calendario ocupa 3 columnas y el día 1.
+   ===================================================================== */
+.tl-metricas--ini, .tl-agenda, .tl-agenda-lado, .tl-proximas{gap:14px;}
+.tl-metricas--ini{margin-bottom:14px;}
+.tl-cal-card{display:flex; flex-direction:column;}
+.tl-cal-top{display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:10px 12px; margin-bottom:10px;}
+.tl-cal-tit h2{margin:0; font-family:var(--f-titulo); font-size:1.2rem; line-height:1.2;}
+.tl-cal-tit p{margin:2px 0 0; font-size:0.8rem; color:var(--suave);}
+.tl-cal-nav{display:inline-flex; align-items:stretch; height:40px; border:1px solid var(--linea); border-radius:12px; background:#fff; overflow:hidden;}
+.tl-cal-nav button{display:grid; place-items:center; min-width:40px; padding:0; border:0; background:transparent; color:var(--texto); font:inherit; cursor:pointer;}
+.tl-cal-nav button:hover{background:var(--crema-2);}
+.tl-cal-nav button:focus-visible{outline:2px solid var(--oro); outline-offset:-2px;}
+.tl-cal-nav svg{width:18px; height:18px;}
+.tl-cal-nav .tl-cal-hoy{padding:0 14px; border:solid var(--linea); border-width:0 1px; font-size:0.85rem; font-weight:600;}
+.tl-cal-top .tl-tabs{grid-column:1 / -1;}
+.tl-cal-top .tl-tabs button{flex:1;}
+.tl-cal-dow{padding:4px 0 2px;}
+.tl-cal-dow span{display:none;}
+.tl-cal-leyenda{margin-top:auto; padding-top:12px;}
+.tl-dia.is-fuera{background:var(--crema); border-color:transparent;}
+.tl-dia.is-fuera b{font-weight:500; opacity:0.75;}
+/* Hoy: número en un círculo oscuro. Día elegido: borde oscuro, sin perder su color. */
+.tl-dia b{display:inline-grid; place-items:center; min-width:22px; height:22px; line-height:1;}
+.tl-dia.is-hoy{box-shadow:none; border-color:var(--cafe-3);}
+.tl-cal .tl-dia.is-hoy b{border-radius:999px; background:var(--cafe); color:#fff;}
+.tl-dia.is-sel{background:#fff; border-color:var(--cafe); color:inherit; box-shadow:inset 0 0 0 1.5px var(--cafe);}
+.tl-dia.is-sel b{color:inherit;}
+.tl-dia--n1.is-sel{background:#FBF1DC;} .tl-dia--n2.is-sel{background:#F5E0B0;} .tl-dia--n3.is-sel{background:#EDC979;}
+.tl-dia--n4.is-sel{background:#E0AE4C;} .tl-dia--n5.is-sel{background:#C2861F;} .tl-dia--n5.is-sel b{color:#fff;}
+.tl-dia.is-bloqueado.is-sel{background:repeating-linear-gradient(135deg, #FBE3E7 0 5px, #FFF6F7 5px 10px);}
+.tl-dia.is-bloqueado.is-sel b{color:var(--rojo);}
+.tl-dia.is-sel .tl-dia-n{background:var(--oro);} .tl-dia--n4.is-sel .tl-dia-n, .tl-dia--n5.is-sel .tl-dia-n{background:var(--cafe); color:#fff;}
+.tl-dia.is-sel .tl-bol{color:var(--azul);}
+@media (max-width:599px){
+  .tl-cal .tl-dia{padding:3px 1px; gap:2px;}
+}
+@media (min-width:600px){
+  .tl-cal-dow span{display:inline;}
+  .tl-cal-top{grid-template-columns:minmax(0, 1fr) auto auto; align-items:center;}
+  .tl-cal-top .tl-tabs{grid-column:auto;}
+  .tl-cal .tl-dia, .tl-cal .tl-dia.is-fuera{height:112px; padding:6px;}
+  .tl-dia b{min-width:24px; height:24px;}
+  .tl-dia:not(.is-hoy) b{min-width:0; padding:0 2px;}
+  .tl-dia .tl-dia-n{display:block; position:absolute; top:9px; right:7px;}
+  .tl-dia-chips{gap:2px;}
+  .tl-cal .tl-dia .tl-dia-chips > span, .tl-cal .tl-dia.is-sel .tl-dia-chips > span{align-items:center; height:22px; padding:0 5px; font-size:0.72rem; background:rgba(255,255,255,0.78); color:var(--texto);}
+  .tl-cal .tl-dia.is-sel .tl-dia-chips span.tl-chip-nom{background:none; color:inherit;}
+  .tl-dia-chips .tl-pi{margin:0 4px 0 0;}
+  .tl-dia-chips .tl-bol{margin-top:0;}
+  .tl-dia.is-bloqueado::after{top:8px; right:8px; bottom:auto; font-size:0.75rem;}
+  .tl-dia.is-bloqueado[class*="tl-dia--n"]::after{right:32px;}
+  .tl-proximas > .tl-card--mini:last-child:nth-child(odd){grid-column:1 / -1;}
+}
+@media (min-width:600px) and (max-width:1339px){
+  .tl-agenda{grid-template-columns:minmax(0, 1fr);}
+  .tl-agenda-lado{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr));}
+  .tl-agenda-lado > #dia-card > .tl-lista{max-height:330px; overflow-y:auto;}
+}
+@media (min-width:600px){
+  .tl-metricas--ini{grid-template-columns:repeat(4, minmax(0, 1fr));}
+  .tl-proximas{grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-flow:row;}
+}
+@media (min-width:1340px){
+  .tl-proximas{grid-template-columns:repeat(4, minmax(0, 1fr));}
+  .tl-proximas > .tl-card--mini:last-child:nth-child(odd){grid-column:span 2;}
+  .tl-agenda{grid-template-columns:repeat(4, minmax(0, 1fr));}
+  .tl-cal-card{grid-column:span 3; min-height:690px;}
+  /* La columna del día mide lo mismo que el calendario; si hay muchos pedidos, su lista se desliza. */
+  .tl-agenda-lado{height:0; min-height:100%;}
+  .tl-agenda-lado > #dia-card{flex:1; min-height:0;}
+  .tl-agenda-lado > #dia-card > .tl-lista{flex:1; min-height:0; margin-bottom:0; align-content:start; overflow-y:auto;}
+}
+.tl-agenda-lado > #dia-card > .tl-lista{scrollbar-width:thin;}
+@media (min-width:1340px) and (max-width:1699px){
+  /* Columna angosta: botones compactos y el estado del pedido debajo del nombre */
+  .tl-agenda-lado > #dia-card h2{font-size:1.1rem;}
+  .tl-agenda-lado .tl-dia-acc--arriba{grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px;}
+  .tl-agenda-lado .tl-dia-acc--arriba .tl-btn{padding:8px 2px; font-size:0.8rem; gap:4px;}
+  .tl-agenda-lado .tl-dia-acc--arriba .tl-btn svg{width:14px; height:14px;}
+  .tl-agenda-lado #dia-card .tl-item{flex-wrap:wrap; gap:8px;}
+  .tl-agenda-lado #dia-card .tl-item-cuerpo{flex:1 1 100%;}
+  .tl-agenda-lado #dia-card .tl-item-der{flex:1 1 100%; flex-direction:row; align-items:center; justify-content:space-between;}
+}

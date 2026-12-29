@@ -2133,17 +2133,21 @@
     // ----- Calendario (o lista de pendientes) -----
     function htmlCalendario() {
       const delCal = pedidos.filter((p) => p.fecha_entrega >= calDesde && p.fecha_entrega <= calHasta);
+      const vivos = delCal.filter((p) => p.estado !== "cancelado");
+      const esCal = EP.tab === "cal";
+      const suma = (l) => l.length + (l.length === 1 ? " pedido" : " pedidos") + " · " + plata(l.reduce((s, p) => s + (p.total || 0), 0));
       const top =
         '<div class="tl-cal-top">' +
-        '<div class="tl-cal-head"><button type="button" class="tl-icono-btn" data-acc="mes-ant" aria-label="Mes anterior">' + IC.izq + "</button>" +
-        "<h2>" + esc(EP.tab === "cal" ? mesNombre(EP.y, EP.m) : "Pedidos pendientes") + "</h2>" +
-        '<button type="button" class="tl-icono-btn" data-acc="mes-sig" aria-label="Mes siguiente">' + IC.der + "</button></div>" +
-        '<div class="tl-tabs tl-tabs--mini" role="tablist"><button type="button" role="tab" data-tab="cal" class="' + (EP.tab === "cal" ? "is-activo" : "") + '">Calendario</button>' +
-        '<button type="button" role="tab" data-tab="lista" class="' + (EP.tab === "lista" ? "is-activo" : "") + '">Pendientes</button></div></div>';
+        '<div class="tl-cal-tit"><h2 class="tl-cap">' + esc(esCal ? mesNombre(EP.y, EP.m) : "Pedidos pendientes") + "</h2><p>" + suma(esCal ? vivos : abiertos) + "</p></div>" +
+        (esCal ? '<div class="tl-cal-nav"><button type="button" data-acc="mes-ant" aria-label="Mes anterior">' + IC.izq + "</button>" +
+          '<button type="button" class="tl-cal-hoy" data-acc="hoy">Hoy</button>' +
+          '<button type="button" data-acc="mes-sig" aria-label="Mes siguiente">' + IC.der + "</button></div>" : "") +
+        '<div class="tl-tabs tl-tabs--mini" role="tablist"><button type="button" role="tab" aria-selected="' + esCal + '" data-tab="cal" class="' + (esCal ? "is-activo" : "") + '">Calendario</button>' +
+        '<button type="button" role="tab" aria-selected="' + !esCal + '" data-tab="lista" class="' + (esCal ? "" : "is-activo") + '">Pendientes</button></div></div>';
       if (EP.tab === "lista") {
         const grupos = {};
         abiertos.forEach((p) => { (grupos[p.fecha_entrega] = grupos[p.fecha_entrega] || []).push(p); });
-        return top.replace(/<button type="button" class="tl-icono-btn" data-acc="mes-(ant|sig)"[^]*?<\/button>/g, "") +
+        return top +
           (abiertos.length
             ? Object.keys(grupos).map((f) =>
               '<h3 class="tl-dia-titulo' + (f < hIso ? " is-atrasado" : "") + '">' + esc(fechaLarga(f)) + (f < hIso ? " · atrasado" : f === hIso ? " · hoy" : "") + "</h3>" +
@@ -2155,12 +2159,14 @@
       const offset = (new Date(EP.y, EP.m, 1).getDay() + 6) % 7;
       const dias = new Date(EP.y, EP.m + 1, 0).getDate();
       let celdas = "";
-      ["L", "M", "M", "J", "V", "S", "D"].forEach((d) => { celdas += '<div class="tl-cal-dow">' + d + "</div>"; });
-      for (let i = 0; i < offset; i++) celdas += '<div class="tl-dia is-fuera"></div>';
+      ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"].forEach((d) => { celdas += '<div class="tl-cal-dow">' + d[0] + "<span>" + d.slice(1) + "</span></div>"; });
+      // Los días del mes anterior y del siguiente completan las filas, en gris.
+      const fuera = (n) => '<div class="tl-dia is-fuera" aria-hidden="true"><b>' + new Date(EP.y, EP.m, n).getDate() + "</b></div>";
+      for (let i = offset; i > 0; i--) celdas += fuera(1 - i);
       for (let d = 1; d <= dias; d++) {
         const f = iso(new Date(EP.y, EP.m, d));
         const lista = (porDia[f] || []).filter((p) => p.estado !== "cancelado");
-        const tope = lista.length > 4 ? 3 : 4;   // caben 4 líneas: el resto se ve al tocar el día
+        const tope = lista.length > 3 ? 2 : 3;   // caben 3 líneas: el resto se ve al tocar el día
         const nivel = Math.min(lista.length, 5); // 0 = sin pedidos … 5 = 5 o más (color más intenso)
         const bloq = bloqueoDe(f, bloqueosIni);
         const cls = ["tl-dia", nivel ? "tl-dia--n" + nivel : "", f === hIso ? "is-hoy" : "", f === EP.sel ? "is-sel" : "", bloq ? "is-bloqueado" : ""].join(" ");
@@ -2171,19 +2177,16 @@
           "<b>" + d + "</b>" +
           (lista.length ? '<span class="tl-dia-n">' + lista.length + "</span>" : "") +
           (lista.length ? '<span class="tl-dia-pagos" aria-hidden="true">' + lista.slice(0, 4).map(iconoPago).join("") + "</span>" : "") +
-          '<span class="tl-dia-chips' + (lista.length < 3 ? " tl-dia-chips--amplio" : "") + '">' + lista.slice(0, tope).map((p) => '<span title="' + esc([hora(p.hora_entrega), p.cliente, p.producto, boletaEnviada(p) ? "Boleta enviada" : ""].filter(Boolean).join(" · ")) + '">' + iconoPago(p) + '<span class="tl-chip-nom">' + (p.hora_entrega ? '<small class="tl-chip-hora">' + esc(hora(p.hora_entrega)) + "</small> " : "") + esc(p.cliente) + "</span>" + iconoBoleta(p) + "</span>").join("") +
+          '<span class="tl-dia-chips">' + lista.slice(0, tope).map((p) => '<span title="' + esc([hora(p.hora_entrega), p.cliente, p.producto, boletaEnviada(p) ? "Boleta enviada" : ""].filter(Boolean).join(" · ")) + '">' + iconoPago(p) + '<span class="tl-chip-nom">' + (p.hora_entrega ? '<small class="tl-chip-hora">' + esc(hora(p.hora_entrega)) + "</small> " : "") + esc(p.cliente) + "</span>" + iconoBoleta(p) + "</span>").join("") +
           (lista.length > tope ? '<span class="tl-chip-mas">+' + (lista.length - tope) + " más</span>" : "") + "</span></button>";
       }
       const resto = (7 - ((offset + dias) % 7)) % 7;
-      for (let i = 0; i < resto; i++) celdas += '<div class="tl-dia is-fuera"></div>';
-      const vivos = delCal.filter((p) => p.estado !== "cancelado");
+      for (let i = 1; i <= resto; i++) celdas += fuera(dias + i);
       return top +
         '<div class="tl-cal">' + celdas + "</div>" +
         '<div class="tl-cal-leyenda">' +
         '<span class="tl-cal-escala" title="Cantidad de pedidos del día"><small>Menos</small><i class="tl-dia--n1"></i><i class="tl-dia--n2"></i><i class="tl-dia--n3"></i><i class="tl-dia--n4"></i><i class="tl-dia--n5"></i><small>Más pedidos</small></span>' +
-        '<span class="tl-cal-pagos"><span><i class="tl-pi tl-pi--pagado"></i>Pagado</span><span><i class="tl-pi tl-pi--abonado"></i>Abonado</span><span><i class="tl-pi tl-pi--nopagado"></i>No pagado</span><span><i class="tl-bol" aria-hidden="true">' + IC.boleta + '</i>Boleta enviada</span></span></div>' +
-        '<div class="tl-cal-pie"><span>' + vivos.length + " pedidos en el mes · " + plata(vivos.reduce((s, p) => s + (p.total || 0), 0)) + "</span>" +
-        '<button type="button" class="tl-link" data-acc="hoy">Ir a hoy</button></div>';
+        '<span class="tl-cal-pagos"><span><i class="tl-pi tl-pi--pagado"></i>Pagado</span><span><i class="tl-pi tl-pi--abonado"></i>Abonado</span><span><i class="tl-pi tl-pi--nopagado"></i>No pagado</span><span><i class="tl-bol" aria-hidden="true">' + IC.boleta + '</i>Boleta enviada</span></span></div>';
     }
 
     // ----- Detalle del día elegido -----
@@ -2247,7 +2250,7 @@
       (esAdmin() ? '<a class="tl-btn tl-btn--sec tl-solo-pc" href="#/control" id="chip-conectados" title="Panel de control"><i class="tl-punto"></i><span>Conectados</span></a>' : "") +
       '<a class="tl-btn tl-btn--sec" href="#/ruta">🚚 Ruta del día</a>' +
       "</div></div>" +
-      '<div class="tl-metricas">' +
+      '<div class="tl-metricas tl-metricas--ini">' +
       '<div class="tl-metrica tl-metrica--oscura"><span>Entregas hoy</span><strong>' + deHoy.length + "</strong></div>" +
       '<div class="tl-metrica"><span>Próximos 7 días</span><strong>' + activos.filter((p) => p.fecha_entrega > hIso && p.fecha_entrega <= semana).length + "</strong></div>" +
       '<div class="tl-metrica"><span>Por cobrar</span><strong class="' + (porCobrar ? "tl-neg" : "") + '">' + plata(porCobrar) + "</strong></div>" +
@@ -2263,7 +2266,7 @@
       '<section class="tl-card" id="dia-card">' + htmlDia() + "</section>" +
       '<section class="tl-card"><h2 class="tl-cap">' + esc(mesNombre(y, mm)) + '</h2><dl class="tl-desglose">' +
       "<div><dt>Pedidos del mes</dt><dd>" + delMes.length + "</dd></div>" +
-      "<div><dt>Ventas (pedidos del mes)</dt><dd>" + plata(ventasMes) + "</dd></div>" +
+      "<div><dt>Ventas del mes</dt><dd>" + plata(ventasMes) + "</dd></div>" +
       "<div><dt>Gastos registrados</dt><dd>" + plata(gastosMes) + "</dd></div>" +
       '<div><dt>Resultado</dt><dd class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</dd></div></dl>" +
       (tienePermiso("reportes") || tienePermiso("gastos") ? '<div class="tl-botones-2">' + (tienePermiso("reportes") ? '<a class="tl-btn tl-btn--oro tl-rep-link" href="#/reportes/mes">' + IC.reportes + "Reporte del mes</a>" : "") + (tienePermiso("gastos") ? '<a class="tl-btn tl-btn--sec" href="#/costos/gastos">Ver gastos</a>' : "") + "</div>" : "") +
