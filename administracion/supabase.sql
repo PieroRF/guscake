@@ -1174,10 +1174,11 @@ revoke execute on function public.registrar_ingreso(text, boolean, text, text) f
 grant execute on function public.registrar_ingreso(text, boolean, text, text) to anon, authenticated;
 
 -- =====================================================================
--- PAGOS EN LÍNEA (Mercado Pago) · los maneja la Edge Function «pagos»
+-- PAGOS EN LÍNEA (Flow o Mercado Pago) · los maneja la Edge Function «pagos»
 -- =====================================================================
 -- Datos del pago en cada pedido.
---   pago_id       = número de operación de Mercado Pago ('' = no pagó en línea)
+--   pago_id       = número de operación de la pasarela ('' = no pagó en línea)
+--   pago_pasarela = '' | flow | mercadopago
 --   pago_estado   = '' | aprobado | devuelto | disputa | contracargo
 --   pago_devuelto = monto devuelto al cliente (devolución total o parcial)
 --   pago_prueba   = pedido hecho con una tarjeta de prueba (no es dinero real)
@@ -1185,9 +1186,13 @@ alter table public.pedidos add column if not exists pago_id       text    not nu
 alter table public.pedidos add column if not exists pago_estado   text    not null default '';
 alter table public.pedidos add column if not exists pago_devuelto int     not null default 0;
 alter table public.pedidos add column if not exists pago_prueba   boolean not null default false;
-create unique index if not exists pedidos_pago_id on public.pedidos (pago_id) where pago_id <> '';
+alter table public.pedidos add column if not exists pago_pasarela text   not null default '';
+update public.pedidos set pago_pasarela = 'mercadopago' where pago_id <> '' and pago_pasarela = '';
+-- El número se puede repetir entre pasarelas, y entre pruebas y pagos reales.
+drop index if exists public.pedidos_pago_id;
+create unique index if not exists pedidos_pago_unico on public.pedidos (pago_pasarela, pago_prueba, pago_id) where pago_id <> '';
 
--- Intentos de pago. Pasan a «pedidos» solo cuando Mercado Pago los aprueba.
+-- Intentos de pago. Pasan a «pedidos» solo cuando la pasarela los aprueba.
 create table if not exists public.pagos_web (
   ref          uuid primary key default gen_random_uuid(),
   creado       timestamptz not null default now(),
@@ -1204,13 +1209,14 @@ create table if not exists public.pagos_web (
   pago_id      text not null default '',
   pedido_id    bigint references public.pedidos(id) on delete set null
 );
+alter table public.pagos_web add column if not exists pasarela text not null default 'mercadopago';
 create index if not exists pagos_web_creado on public.pagos_web (creado desc);
 -- Nadie la lee ni la cambia desde la página: solo la función del servidor.
 alter table public.pagos_web enable row level security;
 revoke all on public.pagos_web from anon, authenticated;
 grant all on public.pagos_web to service_role;
 
--- Aplica lo que informa Mercado Pago. Se puede llamar muchas veces con el
+-- Aplica lo que informa la pasarela. Se puede llamar muchas veces con el
 -- mismo pago (los avisos se repiten): el pedido se crea una sola vez.
 create or replace function public.aplicar_pago_web(p_ref uuid, p_pago_id text, p_estado text, p_monto int, p_devuelto int, p_medio text)
 returns bigint
@@ -1220,10 +1226,12 @@ declare
   d    jsonb;
   v_id bigint;
   v_nota text;
+  v_con  text;
 begin
   select * into v from public.pagos_web where ref = p_ref for update;
   if not found then return null; end if;
   d := v.datos;
+  v_con := case v.pasarela when 'flow' then 'Flow' else 'Mercado Pago' end;
 
   -- 1) Todavía no hay pago aprobado para este pedido.
   if v.pago_id = '' then
@@ -1236,17 +1244,17 @@ begin
       update public.pagos_web set estado = 'revisar' where ref = p_ref;
       return null;
     end if;
-    v_nota := 'Pagado en línea con Mercado Pago. Operación Nº ' || p_pago_id || coalesce(' (' || nullif(btrim(p_medio), '') || ')', '') || '.';
+    v_nota := 'Pagado en línea con ' || v_con || '. Operación Nº ' || p_pago_id || coalesce(' (' || nullif(btrim(p_medio), '') || ')', '') || '.';
     if v.modo = 'prueba' then v_nota := 'PEDIDO DE PRUEBA: no es una venta real, no lo prepares. ' || v_nota; end if;
     if (d->>'fecha')::date <= (now() at time zone 'America/Santiago')::date + 1 then
       v_nota := v_nota || E'\nOJO: el pago se aprobó muy cerca de la fecha de entrega. Confírmala con el cliente.';
     end if;
     insert into public.pedidos (cliente, telefono, producto, detalle, fecha_entrega, entrega, direccion,
                                 total, abono, estado, pago, notas, origen, web_revisado, web_notificado, creado_por,
-                                items, cupon, descuento, costo_despacho, pago_id, pago_estado, pago_devuelto, pago_prueba)
+                                items, cupon, descuento, costo_despacho, pago_pasarela, pago_id, pago_estado, pago_devuelto, pago_prueba)
     values (d->>'cliente', d->>'telefono', case when v.modo = 'prueba' then 'PRUEBA · ' else '' end || (d->>'producto'), d->>'detalle',
             (d->>'fecha')::date, d->>'entrega', d->>'direccion', v.total, 0, 'pendiente', 'pagado', v_nota, 'web', false, false, null,
-            d->'items', d->>'cupon', (d->>'descuento')::int, (d->>'costo_despacho')::int, p_pago_id, 'aprobado', coalesce(p_devuelto, 0), v.modo = 'prueba')
+            d->'items', d->>'cupon', (d->>'descuento')::int, (d->>'costo_despacho')::int, v.pasarela, p_pago_id, 'aprobado', coalesce(p_devuelto, 0), v.modo = 'prueba')
     returning id into v_id;
     update public.pagos_web set estado = 'aprobado', pago_id = p_pago_id, pedido_id = v_id where ref = p_ref;
     return v_id;
@@ -1256,7 +1264,7 @@ begin
   if v.pago_id <> p_pago_id then
     if p_estado = 'aprobado' then
       update public.pedidos
-         set notas = notas || E'\nOJO, PAGO REPETIDO: también se recibió la operación Nº ' || p_pago_id || '. Devuélvela en Mercado Pago.',
+         set notas = notas || E'\nOJO, PAGO REPETIDO: también se recibió la operación Nº ' || p_pago_id || '. Devuélvela en ' || v_con || '.',
              web_revisado = false
        where id = v.pedido_id and position('operación Nº ' || p_pago_id in notas) = 0;
     end if;

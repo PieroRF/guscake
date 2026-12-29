@@ -1,26 +1,36 @@
 // =====================================================================
-// ADMINISTRACIÓN GUSCAKE · Edge Function «pagos» (Mercado Pago)
+// ADMINISTRACIÓN GUSCAKE · Edge Function «pagos» (Flow o Mercado Pago)
 //
 // Se instala en Supabase → Edge Functions → Deploy a new function →
 // Via Editor → nombre: pagos → pega TODO este archivo → Deploy.
 // Desactiva «Verify JWT» (la función hace sus propias comprobaciones).
 //
 // Secretos que necesita (Edge Functions → Secrets):
+//   FLOW_API_KEY       → API Key de tu cuenta de Flow
+//   FLOW_SECRET_KEY    → Secret Key de tu cuenta de Flow
+//   PAGO_MODO          → prueba | real | apagado   (si falta: prueba)
+//                        prueba usa sandbox.flow.cl; real usa www.flow.cl.
+//                        Cada sitio tiene sus propias claves.
+//   PAGO_CODIGO_PRUEBA → código inventado por ti, de 12 letras o más. En modo
+//                        prueba solo quien lo conoce ve el botón de pago.
+//
+// Alternativa, Mercado Pago (se usa solo si no hay claves de Flow, o si
+// PAGO_PASARELA dice «mercadopago»):
 //   MP_ACCESS_TOKEN    → Access Token de tu aplicación de Mercado Pago
 //   MP_WEBHOOK_SECRET  → clave secreta de los Webhooks de esa aplicación
-//   MP_MODO            → prueba | real | apagado   (si falta: prueba)
-//   MP_CODIGO_PRUEBA   → código inventado por ti, de 12 letras o más. En modo
-//                        prueba solo quien lo conoce ve el botón de pago.
 //
 // Acciones (POST con JSON):
 //   config → ¿se muestra el botón «Pagar ahora»? y primera fecha posible.
 //   crear  → recalcula el pedido con los precios de la base de datos y
 //            prepara el pago. Lo que diga el navegador sobre precios no vale.
 //   estado → estado de un pago (lo usa la página /pago/).
+//   ?flow=aviso  → aviso de Flow. Solo trae un token: el pago se consulta
+//                  directamente a Flow, así un aviso falso no sirve.
+//   ?flow=volver → Flow devuelve aquí al cliente y se le lleva a /pago/.
 //   Aviso de Mercado Pago (webhook): se comprueba la firma y después se
 //   consulta el pago directamente a Mercado Pago.
 //
-// El pedido entra al panel SOLO cuando Mercado Pago confirma el pago.
+// El pedido entra al panel SOLO cuando la pasarela confirma el pago.
 // =====================================================================
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -30,6 +40,7 @@ const DIAS_MAXIMO = 120;
 const MINUTOS_PARA_PAGAR = 60;
 const ZONA = "America/Santiago";
 const MP = "https://api.mercadopago.com";
+const NOMBRE: Record<string, string> = { flow: "Flow", mercadopago: "Mercado Pago" };
 // Las mismas tarifas de despacho.js: si cambias una, cámbiala en los dos archivos.
 const DESPACHO: Record<string, number> = {
   "Concepción": 4000,
@@ -67,8 +78,13 @@ function claveSecreta(): string {
 }
 const secreto = (n: string) => (Deno.env.get(n) ?? "").trim();
 const modo = () => {
-  const m = secreto("MP_MODO").toLowerCase();
+  const m = (secreto("PAGO_MODO") || secreto("MP_MODO")).toLowerCase();
   return m === "real" || m === "apagado" ? m : "prueba";
+};
+
+const pasarela = () => {
+  const p = secreto("PAGO_PASARELA").toLowerCase().replace(/\s/g, "");
+  return p === "flow" || p === "mercadopago" ? p : secreto("FLOW_API_KEY") ? "flow" : "mercadopago";
 };
 
 function iguales(a: string, b: string) {
@@ -80,9 +96,10 @@ function iguales(a: string, b: string) {
 // ¿Esta persona puede pagar en línea? En prueba, solo con el código.
 function habilitado(codigo: unknown) {
   const m = modo();
-  if (m === "apagado" || !secreto("MP_ACCESS_TOKEN")) return false;
+  const claves = pasarela() === "flow" ? secreto("FLOW_API_KEY") && secreto("FLOW_SECRET_KEY") : secreto("MP_ACCESS_TOKEN");
+  if (m === "apagado" || !claves) return false;
   if (m === "real") return true;
-  const esperado = secreto("MP_CODIGO_PRUEBA");
+  const esperado = secreto("PAGO_CODIGO_PRUEBA") || secreto("MP_CODIGO_PRUEBA");
   return esperado.length >= 12 && iguales(String(codigo ?? "").trim(), esperado);
 }
 
@@ -200,13 +217,16 @@ const plata = (n: number) => "$" + new Intl.NumberFormat("es-CL").format(n);
 // ---------------------------------------------------------------------
 async function crear(db: Db, d: Record<string, unknown>, origen: string) {
   if (!habilitado(d.codigo)) throw new Aviso("El pago en línea no está disponible por ahora. Envíanos tu pedido por WhatsApp.");
-  const m = modo();
+  const m = modo(), con = pasarela();
 
   // Datos del cliente
   const cliente = texto(d.cliente, 80);
   const telefono = texto(String(d.telefono ?? "").replace(/[^\d+ ]/g, ""), 20);
   if (cliente.length < 4) throw new Aviso("Escribe tus nombres y apellidos.", "nombres");
   if (telefono.replace(/\D/g, "").length < 8) throw new Aviso("Escribe un teléfono válido: lo necesitamos para coordinar la entrega.", "telefono");
+  // Flow exige un correo: ahí le manda el comprobante. No se guarda en GusCake.
+  const correo = texto(d.correo, 80);
+  if (con === "flow" && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) throw new Aviso("Escribe un correo válido: ahí te llegará el comprobante del pago.", "correo");
   const c = await leerContenido(db);
 
   // Fecha
@@ -260,7 +280,7 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
   if (porHora.count >= 80 || porFono.count >= 8) throw new Aviso("Hay muchos intentos seguidos. Espera unos minutos o escríbenos por WhatsApp.");
 
   // Se guarda el pedido calculado; los intentos sin pago se borran solos a los 30 días.
-  await db.from("pagos_web").delete().is("pedido_id", null).in("estado", ["creado", "rechazado"]).lt("creado", desde(30 * 24 * 60));
+  await db.from("pagos_web").delete().is("pedido_id", null).in("estado", ["creado", "pendiente", "rechazado"]).lt("creado", desde(30 * 24 * 60));
   const vence = new Date(Date.now() + MINUTOS_PARA_PAGAR * 60e3);
   const linea = (it: Item) => `${it.nombre}${/^precio único$/i.test(it.opcion) ? "" : ` (${it.opcion})`}`;
   const datos = {
@@ -268,11 +288,118 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
     producto: items.map((it) => `${it.cantidad}x ${it.nombre} (${it.opcion})`).join(", ").slice(0, 200),
     detalle: items.map((it) => `${it.cantidad} × ${linea(it)} — ${plata(it.precio * it.cantidad)}`).join("\n").slice(0, 2000),
   };
-  const { data: fila, error: errFila } = await db.from("pagos_web").insert({ modo: m, telefono, datos, total, vence: vence.toISOString() }).select("ref").single();
+  const { data: fila, error: errFila } = await db.from("pagos_web").insert({ pasarela: con, modo: m, telefono, datos, total, vence: vence.toISOString() }).select("ref").single();
   if (errFila) throw errFila;
   const ref = fila.ref as string;
 
-  // Preferencia de pago en Mercado Pago
+  const cobro = con === "flow"
+    ? await crearFlow(ref, m, total, fecha, correo, origen)
+    : await crearMP(ref, items, linea, total, cupon, descuento, envio, comuna, vence, origen);
+  if (!cobro.url) {
+    await db.from("pagos_web").delete().eq("ref", ref);
+    if (cobro.correoMalo) throw new Aviso("Flow no aceptó ese correo. Revísalo e intenta de nuevo.", "correo");
+    throw new Aviso(`${NOMBRE[con]} no respondió. Intenta de nuevo en un momento o escríbenos por WhatsApp.`);
+  }
+  const { error: errUrl } = await db.from("pagos_web").update({ preferencia: cobro.id, url: cobro.url }).eq("ref", ref);
+  if (errUrl) throw errUrl;
+  return { ref, url: cobro.url, total };
+}
+
+type Cobro = { id: string; url: string; correoMalo?: boolean };
+
+// ---------------------------------------------------------------------
+// Flow (developers.flow.cl). Todo va firmado: HMAC-SHA256 de los parámetros
+// en orden alfabético, «nombre + valor», con la Secret Key.
+// ---------------------------------------------------------------------
+async function hmac(clave: string, mensaje: string) {
+  const te = new TextEncoder();
+  const k = await crypto.subtle.importKey("raw", te.encode(clave), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, te.encode(mensaje)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function flow(metodo: "GET" | "POST", servicio: string, m: string, datos: Record<string, string>) {
+  const p: Record<string, string> = { ...datos, apiKey: secreto("FLOW_API_KEY") };
+  p.s = await hmac(secreto("FLOW_SECRET_KEY"), Object.keys(p).sort().map((k) => k + p[k]).join(""));
+  const cuerpo = new URLSearchParams(p);
+  const base = `https://${m === "prueba" ? "sandbox" : "www"}.flow.cl/api/${servicio}`;
+  const r = await fetch(metodo === "GET" ? `${base}?${cuerpo}` : base, { method: metodo, signal: AbortSignal.timeout(9000), ...(metodo === "POST" && { body: cuerpo }) });
+  return { ok: r.ok, status: r.status, datos: await r.json().catch(() => null) };
+}
+
+async function crearFlow(ref: string, m: string, total: number, fecha: string, correo: string, origen: string): Promise<Cobro> {
+  const aqui = `${Deno.env.get("SUPABASE_URL")}/functions/v1/pagos`;
+  try {
+    const r = await flow("POST", "payment/create", m, {
+      commerceOrder: ref,
+      subject: `Pedido GusCake para el ${fecha.split("-").reverse().join("-")}`,
+      currency: "CLP",
+      amount: String(total),
+      email: correo,
+      paymentMethod: "9",   // todos los medios que tengas activos en Flow
+      urlConfirmation: `${aqui}?flow=aviso`,
+      urlReturn: `${aqui}?flow=volver&ref=${ref}${origen.includes("//www.") ? "&w=1" : ""}`,
+      timeout: String(MINUTOS_PARA_PAGAR * 60),
+    });
+    if (r.ok && r.datos?.url && r.datos?.token) return { id: String(r.datos.token), url: `${r.datos.url}?token=${r.datos.token}` };
+    console.error("Flow rechazó la orden", r.status, r.datos?.code, r.datos?.message);
+    return { id: "", url: "", correoMalo: /e-?mail/i.test(String(r.datos?.message ?? "")) };
+  } catch (e) {
+    console.error("Flow no respondió", e);
+    return { id: "", url: "" };
+  }
+}
+
+// Consulta un pago a Flow y anota el resultado. «m» es el modo en que se creó.
+async function revisarFlow(db: Db, token: string, m: string) {
+  const r = await flow("GET", "payment/getStatus", m, { token });
+  if (!r.ok) throw new Error(`Flow respondió ${r.status} (${r.datos?.code}: ${r.datos?.message})`);
+  const o = r.datos, ref = String(o?.commerceOrder ?? "");
+  if (!o?.flowOrder || !UUID.test(ref)) return;   // cobro hecho por otra vía (link de pago, etc.)
+  const { data: fila, error: errFila } = await db.from("pagos_web").select("modo, pasarela").eq("ref", ref).maybeSingle();
+  if (errFila) throw errFila;
+  if (!fila || fila.pasarela !== "flow" || fila.modo !== m) return;   // un pago de prueba nunca paga un pedido real
+  // 1 pendiente · 2 pagada · 3 rechazada · 4 anulada. Una orden recién creada
+  // también dice 1: solo está «en revisión» si se generó un cupón de pago.
+  const st = Number(o.status);
+  const estado = st === 2 ? "aprobado" : st === 3 || st === 4 ? "rechazado" : st === 1 && o.pending_info?.media ? "pendiente" : "";
+  if (!estado) return;
+  const { error } = await db.rpc("aplicar_pago_web", {
+    p_ref: ref,
+    p_pago_id: String(o.flowOrder),
+    p_estado: estado,
+    p_monto: o.currency === "CLP" ? Math.round(Number(o.amount) || 0) : 0,
+    p_devuelto: 0,   // Flow no informa aquí las devoluciones
+    p_medio: texto(o.paymentData?.media, 60),
+  });
+  if (error) throw error;
+}
+
+async function avisoFlow(db: Db, req: Request) {
+  const token = String(new URLSearchParams(await req.text()).get("token") ?? "");
+  if (!/^[\w-]{10,100}$/.test(token)) return 400;
+  const { data, error } = await db.from("pagos_web").select("modo").eq("preferencia", token).eq("pasarela", "flow").maybeSingle();
+  if (error) throw error;
+  await revisarFlow(db, token, data?.modo ?? (modo() === "prueba" ? "prueba" : "real"));
+  return 200;
+}
+
+// Flow avisa una sola vez. Si ese aviso se pierde y el cliente cerró la página,
+// este repaso (se hace cuando alguien abre su boleta) encuentra el pago igual.
+async function repasarFlow(db: Db) {
+  const hace = (min: number) => new Date(Date.now() - min * 60e3).toISOString();
+  const { data } = await db.from("pagos_web").select("ref, modo, preferencia").eq("pasarela", "flow").in("estado", ["creado", "pendiente"])
+    .gte("creado", hace(3 * 24 * 60)).lt("creado", hace(4)).lt("consultado", hace(20)).order("consultado").limit(4);
+  for (const f of data ?? []) {
+    if (!f.preferencia) continue;
+    await db.from("pagos_web").update({ consultado: new Date().toISOString() }).eq("ref", f.ref);
+    try { await revisarFlow(db, f.preferencia, f.modo); } catch (e) { console.error("Repaso de pagos:", e); }
+  }
+}
+
+// ---------------------------------------------------------------------
+// Mercado Pago
+// ---------------------------------------------------------------------
+async function crearMP(ref: string, items: Item[], linea: (it: Item) => string, total: number, cupon: string, descuento: number, envio: number, comuna: string, vence: Date, origen: string): Promise<Cobro> {
   const volver = `${origen}/pago/?ref=${ref}`;
   const lineas = descuento
     ? [{ id: "pedido", title: `Pedido GusCake (con cupón ${cupon})`, quantity: 1, currency_id: "CLP", unit_price: total }]
@@ -299,16 +426,13 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
   const url = secreto("MP_ACCESS_TOKEN").startsWith("TEST-") ? pref?.sandbox_init_point : pref?.init_point;
   if (!r.ok || !url) {
     console.error("Mercado Pago rechazó la preferencia", r.status, pref?.message ?? pref?.error);
-    await db.from("pagos_web").delete().eq("ref", ref);
-    throw new Aviso("Mercado Pago no respondió. Intenta de nuevo en un momento o escríbenos por WhatsApp.");
+    return { id: "", url: "" };
   }
-  const { error: errUrl } = await db.from("pagos_web").update({ preferencia: pref.id, url }).eq("ref", ref);
-  if (errUrl) throw errUrl;
-  return { ref, url, total };
+  return { id: pref.id, url };
 }
 
 // ---------------------------------------------------------------------
-// Pagos: siempre se leen de Mercado Pago, nunca del navegador ni del aviso.
+// Pagos: siempre se leen de la pasarela, nunca del navegador ni del aviso.
 // ---------------------------------------------------------------------
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -349,34 +473,39 @@ async function estado(db: Db, d: Record<string, unknown>) {
   const ref = String(d.ref ?? "").toLowerCase();
   if (!UUID.test(ref)) throw new Aviso("No encontramos ese pago.");
   const leer = async () => {
-    const { data, error } = await db.from("pagos_web").select("ref, modo, estado, total, datos, url, vence, pedido_id").eq("ref", ref).maybeSingle();
+    const { data, error } = await db.from("pagos_web").select("ref, pasarela, modo, estado, total, datos, preferencia, url, vence, pedido_id").eq("ref", ref).maybeSingle();
     if (error) throw error;
     if (!data) throw new Aviso("No encontramos ese pago.");
     return data;
   };
   let f = await leer();
-  // Si el aviso automático todavía no llega, se pregunta a Mercado Pago
+  // Si el aviso automático todavía no llega, se pregunta a la pasarela
   // (como máximo una vez cada 3 segundos por pago).
   if (["creado", "pendiente", "rechazado"].includes(f.estado)) {
     const { data: turno } = await db.from("pagos_web").update({ consultado: new Date().toISOString() })
       .eq("ref", ref).lt("consultado", new Date(Date.now() - 3000).toISOString()).select("ref");
     if (turno?.length) {
       try {
-        const lista = (await leerMP(`/v1/payments/search?external_reference=${ref}&sort=date_created&criteria=asc&limit=30`))?.results ?? [];
-        const id = String(d.pago ?? "");
-        if (/^\d{5,20}$/.test(id) && !lista.some((p: { id: unknown }) => String(p.id) === id)) {
-          const uno = await leerMP(`/v1/payments/${id}`);
-          if (uno?.external_reference === ref) lista.push(uno);
+        if (f.pasarela === "flow") {
+          if (f.preferencia) await revisarFlow(db, f.preferencia, f.modo);
+        } else {
+          const lista = (await leerMP(`/v1/payments/search?external_reference=${ref}&sort=date_created&criteria=asc&limit=30`))?.results ?? [];
+          const id = String(d.pago ?? "");
+          if (/^\d{5,20}$/.test(id) && !lista.some((p: { id: unknown }) => String(p.id) === id)) {
+            const uno = await leerMP(`/v1/payments/${id}`);
+            if (uno?.external_reference === ref) lista.push(uno);
+          }
+          for (const p of lista) await aplicarPago(db, p);
         }
-        for (const p of lista) await aplicarPago(db, p);
       } catch (e) { console.error("Consulta de pago:", e); }
       f = await leer();
     }
   }
-  const porPagar = ["creado", "rechazado"].includes(f.estado) && new Date(f.vence).getTime() > Date.now();
+  // Una orden de Flow rechazada no se reutiliza: se paga de nuevo desde la boleta.
+  const porPagar = (f.pasarela === "flow" ? ["creado"] : ["creado", "rechazado"]).includes(f.estado) && new Date(f.vence).getTime() > Date.now();
   // Nada de nombre, teléfono ni dirección: el enlace podría compartirse.
   return {
-    estado: f.estado, prueba: f.modo !== "real", total: f.total, pedido: f.pedido_id,
+    estado: f.estado, pasarela: NOMBRE[f.pasarela], prueba: f.modo !== "real", total: f.total, pedido: f.pedido_id,
     fecha: f.datos.fecha, entrega: f.datos.entrega, costo_despacho: f.datos.costo_despacho, descuento: f.datos.descuento,
     items: f.datos.items.map((it: Item) => ({ nombre: it.nombre, opcion: it.opcion, cantidad: it.cantidad, precio: it.precio })),
     url: porPagar ? f.url : "",
@@ -390,10 +519,7 @@ async function firmaValida(req: Request, idPago: string) {
   if (!clave || !partes.ts || !partes.v1) return false;
   const rid = req.headers.get("x-request-id") ?? "";
   const texto = (idPago ? `id:${idPago.toLowerCase()};` : "") + (rid ? `request-id:${rid};` : "") + `ts:${partes.ts};`;
-  const te = new TextEncoder();
-  const k = await crypto.subtle.importKey("raw", te.encode(clave), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const h = [...new Uint8Array(await crypto.subtle.sign("HMAC", k, te.encode(texto)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  return iguales(h, partes.v1.toLowerCase());
+  return iguales(await hmac(clave, texto), partes.v1.toLowerCase());
 }
 
 async function aviso(db: Db, req: Request, url: URL) {
@@ -411,11 +537,20 @@ Deno.serve(async (req: Request) => {
   const responder = (cuerpo: unknown, estado = 200) =>
     new Response(JSON.stringify(cuerpo), { status: estado, headers: { ...cors(req), "Content-Type": "application/json", "Cache-Control": "no-store" } });
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors(req) });
+  const url = new URL(req.url);
+  if (url.searchParams.get("flow") === "volver") {
+    const ref = url.searchParams.get("ref") ?? "";
+    const destino = `https://${url.searchParams.has("w") ? "www." : ""}guscake.cl/pago/${UUID.test(ref) ? "?ref=" + ref : ""}`;
+    return new Response(null, { status: 303, headers: { Location: destino, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
+  }
   if (req.method !== "POST") return responder({ error: "Método no permitido." }, 405);
   try {
     if (!claveSecreta()) throw new Error("Falta la clave secreta de Supabase (SUPABASE_SERVICE_ROLE_KEY).");
     const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", claveSecreta(), { auth: { persistSession: false, autoRefreshToken: false } });
-    const url = new URL(req.url);
+    if (url.searchParams.get("flow") === "aviso") {
+      const codigo = await avisoFlow(db, req);
+      return responder({ ok: codigo === 200 }, codigo);
+    }
     if (req.headers.has("x-signature") || url.searchParams.has("data.id") || url.searchParams.has("topic")) {
       const codigo = await aviso(db, req, url);
       return responder({ ok: codigo === 200 }, codigo);
@@ -425,8 +560,14 @@ Deno.serve(async (req: Request) => {
     if (!d || typeof d !== "object") return responder({ error: "Solicitud inválida." }, 400);
 
     if (d.accion === "config") {
+      if (secreto("FLOW_API_KEY")) {
+        // En segundo plano: no demora la boleta.
+        const repaso = repasarFlow(db).catch((e) => console.error("Repaso de pagos:", e));
+        // deno-lint-ignore no-explicit-any
+        (globalThis as any).EdgeRuntime?.waitUntil?.(repaso);
+      }
       if (!habilitado(d.codigo)) return responder({ activo: false });
-      return responder({ activo: true, prueba: modo() !== "real", desde: primeraFecha((await leerContenido(db)).bloqueos), horas: HORAS_ANTICIPACION });
+      return responder({ activo: true, prueba: modo() !== "real", pasarela: NOMBRE[pasarela()], correo: pasarela() === "flow", desde: primeraFecha((await leerContenido(db)).bloqueos), horas: HORAS_ANTICIPACION });
     }
     if (d.accion === "crear") {
       const o = req.headers.get("Origin") ?? "";

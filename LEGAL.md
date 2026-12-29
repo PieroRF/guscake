@@ -34,7 +34,7 @@ en todos los `.html` (y en el JSON-LD de `index.html`).
 
 **Pendiente:** en `terminos.html` (sección 4) conviene nombrar los medios de
 pago concretos (ej. "transferencia bancaria y efectivo al retirar"). Hoy dice
-que se informan antes de confirmar el pedido. El pago en línea con Mercado Pago
+que se informan antes de confirmar el pedido. El pago en línea con Flow
 ya está descrito en `terminos.html` (secciones 4 y 5) y en `privacidad.html`.
 
 ## Ventanas emergentes

@@ -1101,7 +1101,7 @@ cartOverlay.addEventListener("click", closeCart);
 const cartDatos = document.getElementById("cartDatos");
 const cartDatosError = document.getElementById("cartDatosError");
 const DATOS_CLIENTE = "gc_datos_cliente";
-const CAMPOS_BOLETA = ["nombres", "apellidos", "calle", "numero", "comuna", "otra_comuna", "info"];
+const CAMPOS_BOLETA = ["nombres", "apellidos", "correo", "calle", "numero", "comuna", "otra_comuna", "info"];
 
 function fechaISO(d) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -1320,11 +1320,11 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
   window.open(`https://wa.me/56920679622?text=${mensaje}`, "_blank");
 });
 
-// ---------- Pago en línea (Mercado Pago) ----------
+// ---------- Pago en línea (Flow o Mercado Pago) ----------
 // Todo lo decide la función «pagos» de Supabase: si el botón se muestra, la
 // primera fecha posible y el monto a cobrar (lo recalcula con los precios del
 // panel). En modo prueba solo lo ve quien abre la página con ?pago=CODIGO.
-let pagoEnLinea = null;   // {activo, prueba, desde, horas}
+let pagoEnLinea = null;   // {activo, prueba, pasarela, correo, desde, horas}
 const CARRITO_GUARDADO = "gc_carrito_pago";
 const codigoPrueba = (() => {
   try {
@@ -1358,15 +1358,19 @@ function mostrarPagoEnLinea(total) {
   const ver = !!(pagoEnLinea && pagoEnLinea.activo && pagoEnLinea.desde && !(envio && envio.otra));
   document.getElementById("cartPago").hidden = !ver;
   document.getElementById("cartCheckout").classList.toggle("is-segundo", ver);
+  document.getElementById("cartCorreo").hidden = !(ver && pagoEnLinea.correo);   // solo lo pide la pasarela
   if (!ver) return;
   document.getElementById("cartPagarTxt").textContent = `Pagar ${clp(total)} ahora`;
   document.getElementById("cartPagoNota").innerHTML = (pagoEnLinea.prueba ? "<b>MODO PRUEBA: no se cobra dinero.</b> " : "") +
-    `Mercado Pago · entregas desde el ${escapeHTML(fechaTexto(pagoEnLinea.desde).toLowerCase())}. Al pagar aceptas los <a href="terminos.html">términos</a>.`;
+    `Pago seguro con ${escapeHTML(pagoEnLinea.pasarela || "Mercado Pago")} · entregas desde el ${escapeHTML(fechaTexto(pagoEnLinea.desde).toLowerCase())}. Al pagar aceptas los <a href="terminos.html">términos</a>.`;
 }
 document.getElementById("cartPagar").addEventListener("click", async () => {
   const items = Object.values(cart);
   if (!items.length || !validarDatosCarrito()) return;
   if (campoCarrito("telefono").value.replace(/\D/g, "").length < 8) return errorCarrito("Para pagar en línea escribe tu teléfono: lo usamos para coordinar la entrega.", campoCarrito("telefono"));
+  if (pagoEnLinea.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(campoCarrito("correo").value.trim())) {
+    return errorCarrito("Para pagar en línea escribe tu correo: ahí te llegará el comprobante del pago.", campoCarrito("correo"));
+  }
   if (campoCarrito("fecha").value < pagoEnLinea.desde) {
     return errorCarrito(`Para pagar en línea necesitamos ${pagoEnLinea.horas} horas de anticipación: elige desde el ${fechaTexto(pagoEnLinea.desde).toLowerCase()}. Si lo necesitas antes, escríbenos por WhatsApp.`, campoCarrito("fecha"));
   }
@@ -1384,6 +1388,7 @@ document.getElementById("cartPagar").addEventListener("click", async () => {
       accion: "crear",
       cliente: nombreCarrito(),
       telefono: campoCarrito("telefono").value.trim(),
+      ...(pagoEnLinea.correo && { correo: campoCarrito("correo").value.trim() }),
       fecha: campoCarrito("fecha").value,
       entrega: entregaCarrito(),
       ...(envio && { comuna: envio.comuna, calle: campoCarrito("calle").value, numero: campoCarrito("numero").value, info: campoCarrito("info").value }),

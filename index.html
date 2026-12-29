@@ -531,6 +531,8 @@
     <label class="cart-campo"><span>Apellidos *</span><input type="text" name="apellidos" maxlength="39" autocomplete="family-name" required></label>
     <label class="cart-campo"><span>Teléfono</span><input type="tel" name="telefono" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="+56 9 …"></label>
     <label class="cart-campo"><span>Fecha de entrega *</span><input type="date" name="fecha" required></label>
+    <!-- Se muestra solo si el pago en línea lo necesita (Flow) -->
+    <label class="cart-campo cart-campo--ancho" id="cartCorreo" hidden><span>Correo (para pagar en línea)</span><input type="email" name="correo" maxlength="80" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="nombre@correo.cl"></label>
     <p class="cart-datos-titulo"><b>2</b>¿Cómo lo recibes?</p>
     <div class="cart-entrega" role="radiogroup" aria-label="Forma de entrega">
       <label><input type="radio" name="entrega" value="retiro" checked><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v9h16v-9M3 10l2-5h14l2 5M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 19v-5h4v5"/></svg><span>Retiro<small>Gratis, en tienda</small></span></label>
@@ -564,7 +566,7 @@
       <span id="cartTotalTxt">Total</span>
       <span id="cartTotal">$0</span>
     </div>
-    <!-- Pago en línea con Mercado Pago: aparece solo si la función «pagos» está activa (ver administracion/LEEME.md, paso 16) -->
+    <!-- Pago en línea (Flow o Mercado Pago): aparece solo si la función «pagos» está activa (ver administracion/LEEME.md, paso 16) -->
     <div class="cart-pago" id="cartPago" hidden>
       <button type="button" class="cart-pagar" id="cartPagar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h4"/></svg><span id="cartPagarTxt">Pagar ahora</span></button>
       <p class="cart-pago-nota" id="cartPagoNota"></p>

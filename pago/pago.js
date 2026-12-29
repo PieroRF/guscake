@@ -1,8 +1,8 @@
 /* =====================================================================
    GUS CAKE · Resultado del pago en línea
-   Mercado Pago devuelve aquí a la persona. La dirección no prueba nada:
+   La pasarela (Flow o Mercado Pago) devuelve aquí a la persona. La dirección no prueba nada:
    el resultado se pregunta a la función «pagos», que lo confirma con
-   Mercado Pago.
+   la pasarela.
    ===================================================================== */
 (function () {
   const caja = document.getElementById("pago");
@@ -11,7 +11,7 @@
   const clp = (n) => Number(n || 0).toLocaleString("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
   const dia = (iso) => { const [a, m, d] = iso.split("-").map(Number); return new Date(a, m - 1, d).toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" }); };
   const wa = (texto, frase, pri) => `<a class="pago-btn${pri ? " pago-btn--pri" : ""}" target="_blank" rel="noopener" href="https://wa.me/56920679622?text=${encodeURIComponent(texto)}">${frase}</a>`;
-  const inicio = (frase) => `<a class="pago-btn" href="../">${frase}</a>`;
+  const inicio = (frase, pri) => `<a class="pago-btn${pri ? " pago-btn--pri" : ""}" href="../">${frase}</a>`;
 
   function pintar(tipo, icono, titulo, html, r) {
     caja.innerHTML = `<div class="pago-ico pago-ico--${tipo}" aria-hidden="true">${icono}</div>` +
@@ -24,7 +24,7 @@
       (r.descuento ? l("Cupón de descuento", "−" + clp(r.descuento)) : "") + (r.costo_despacho ? l("Despacho", clp(r.costo_despacho)) : "") +
       l(r.entrega === "delivery" ? "Entrega a domicilio" : "Retiro en tienda", dia(r.fecha)) + l("Total", clp(r.total), "pago-total") + "</div>";
   }
-  const reintentar = (r) => (/^https:\/\/([\w-]+\.)*mercadopago\.(cl|com)\//.test(r.url || "") ? `<a class="pago-btn pago-btn--pri" href="${esc(r.url)}">Intentar el pago de nuevo</a>` : "");
+  const reintentar = (r) => (/^https:\/\/([\w-]+\.)*(flow\.cl|mercadopago\.(cl|com))\//.test(r.url || "") ? `<a class="pago-btn pago-btn--pri" href="${esc(r.url)}">Intentar el pago de nuevo</a>` : "");
 
   function mostrar(r) {
     if (r.estado === "aprobado") {
@@ -39,8 +39,8 @@
         "<p>Tu pedido quedó confirmado. Te escribiremos por WhatsApp para coordinar la hora de entrega.</p>" + detalle(r) +
         "<p>Guarda una captura de esta pantalla.</p>" + wa(`¡Hola! Pagué en línea mi pedido ${num} para el ${dia(r.fecha)}. ¿Coordinamos la hora?`, "Coordinar la hora por WhatsApp", true) + inicio("Volver a la vitrina"), r);
     }
-    if (r.estado === "pendiente") return pintar("duda", "…", "Tu pago está en revisión", "<p>Mercado Pago todavía lo está revisando. <b>No pagues de nuevo.</b> Cuando se apruebe, tu pedido quedará confirmado y te escribiremos.</p>" + detalle(r) + wa("Hola, hice un pago en línea y aparece en revisión.", "Escribir por WhatsApp", true) + inicio("Volver a la vitrina"), r);
-    if (r.estado === "rechazado") return pintar("no", "✕", "El pago no se aprobó", "<p>No se hizo ningún cobro. Puedes intentar con otra tarjeta o medio de pago.</p>" + detalle(r) + reintentar(r) + wa("Hola, no pude pagar en línea mi pedido. ¿Me ayudan?", "Pedir ayuda por WhatsApp") + inicio("Volver a mi boleta"), r);
+    if (r.estado === "pendiente") return pintar("duda", "…", "Tu pago está en revisión", `<p>${esc(r.pasarela || "La pasarela de pago")} todavía lo está revisando. <b>No pagues de nuevo.</b> Cuando se apruebe, tu pedido quedará confirmado y te escribiremos.</p>` + detalle(r) + wa("Hola, hice un pago en línea y aparece en revisión.", "Escribir por WhatsApp", true) + inicio("Volver a la vitrina"), r);
+    if (r.estado === "rechazado") return pintar("no", "✕", "El pago no se aprobó", "<p>No se hizo ningún cobro. Puedes intentar con otra tarjeta o medio de pago.</p>" + detalle(r) + (reintentar(r) || inicio("Intentar de nuevo", true)) + wa("Hola, no pude pagar en línea mi pedido. ¿Me ayudan?", "Pedir ayuda por WhatsApp") + (r.url ? inicio("Volver a mi boleta") : ""), r);
     if (r.estado === "creado") return pintar("duda", "!", "Aún no hay un pago", "<p>No recibimos un pago para este pedido. Si ya pagaste, espera un minuto y recarga esta página: no pagues dos veces.</p>" + detalle(r) + reintentar(r) + wa("Hola, tengo una duda con el pago en línea de mi pedido.", "Escribir por WhatsApp") + inicio("Volver a mi boleta"), r);
     if (r.estado === "devuelto") return pintar("duda", "↩", "Pago devuelto", "<p>El dinero de este pedido fue devuelto a tu medio de pago. Puede tardar unos días en aparecer.</p>" + inicio("Volver a la vitrina"), r);
     pintar("duda", "!", "Estamos revisando tu pago", "<p>Escríbenos por WhatsApp y te ayudamos de inmediato.</p>" + wa("Hola, necesito ayuda con el pago en línea de mi pedido.", "Escribir por WhatsApp", true), r);

@@ -1196,7 +1196,8 @@
   const pagado = (p) => p.pago === "pagado";
   const saldo = (p) => (pagado(p) ? 0 : Math.max(0, (p.total || 0) - (p.abono || 0)));
   const chipEstado = (e) => '<span class="tl-estado tl-estado--' + esc(e) + '">' + esc(e === "cancelado" ? "Eliminado" : ESTADOS[e] || ESTADOS.pendiente) + "</span>";
-  // Pagos en línea (Mercado Pago): los registra la función «pagos».
+  // Pagos en línea (Flow o Mercado Pago): los registra la función «pagos».
+  const pasarelaDe = (p) => (p.pago_pasarela === "flow" ? "Flow" : "Mercado Pago");
   const PAGO_WEB = { devuelto: "Pago devuelto", disputa: "Pago en disputa", contracargo: "Contracargo" };
   const chipPago = (p) => {
     const raro = PAGO_WEB[p.pago_estado];
@@ -1208,10 +1209,10 @@
     if (!p.pago_id) return "";
     const dev = p.pago_devuelto || 0;
     return '<div class="tl-aviso tl-aviso-envio">' + (p.pago_prueba ? "<strong>🧪 Pedido de prueba.</strong> No es dinero real: puedes eliminarlo.<br>" : "") +
-      "<strong>💳 " + (PAGO_WEB[p.pago_estado] || "Pagado en línea con Mercado Pago") + ".</strong> Operación Nº " + esc(p.pago_id) + "." +
+      "<strong>💳 " + (PAGO_WEB[p.pago_estado] || "Pagado en línea con " + pasarelaDe(p)) + ".</strong> Operación Nº " + esc(p.pago_id) + "." +
       (dev ? " Devuelto al cliente: <strong>" + plata(dev) + "</strong>." : "") +
-      (p.pago_estado === "disputa" || p.pago_estado === "contracargo" ? " El cliente desconoció el pago: responde en Mercado Pago lo antes posible." : "") +
-      (eliminado(p) && !dev && !p.pago_prueba ? " El pedido está eliminado: si corresponde, haz la devolución desde Mercado Pago." : "") + "</div>";
+      (p.pago_estado === "disputa" || p.pago_estado === "contracargo" ? " El cliente desconoció el pago: responde en " + pasarelaDe(p) + " lo antes posible." : "") +
+      (eliminado(p) && !dev && !p.pago_prueba ? " El pedido está eliminado: si corresponde, haz la devolución desde " + pasarelaDe(p) + "." : "") + "</div>";
   }
   const modalidad = (p) => (p.entrega === "delivery" ? "Despacho" : "Retiro");
   // Estado del pago para el ícono: pagado, abonado (pagó una parte) o no pagado.
@@ -1562,7 +1563,7 @@
     const m = abrirModal({
       titulo: "¿Por qué se elimina?",
       html: '<p class="tl-elim-txt">Pedido de <strong>' + esc(p.cliente) + "</strong>. Saldrá de la agenda y de los totales, pero queda guardado en «Pedidos eliminados».</p>" +
-        (p.pago_id && !p.pago_prueba && !(p.pago_devuelto >= p.total) ? '<div class="tl-error" style="margin-bottom:12px"><strong>Este pedido se pagó en línea.</strong> Eliminarlo no devuelve el dinero: la devolución se hace en Mercado Pago.</div>' : "") +
+        (p.pago_id && !p.pago_prueba && !(p.pago_devuelto >= p.total) ? '<div class="tl-error" style="margin-bottom:12px"><strong>Este pedido se pagó en línea.</strong> Eliminarlo no devuelve el dinero: la devolución se hace en ' + pasarelaDe(p) + ".</div>" : "") +
         opcion("error", "✏️", "Se anotó mal, está repetido o era una prueba.") +
         opcion("cancelado", "🚫", "El cliente o GusCake canceló el pedido.") +
         '<button type="button" class="tl-btn tl-btn--sec tl-btn--full" data-cerrar style="margin-top:6px">Volver sin eliminar</button>',
