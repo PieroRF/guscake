@@ -2403,10 +2403,20 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-ver-texto{margin:0; font-size:0.92rem; white-space:pre-line; overflow-wrap:anywhere;}
 .tl-ver-acc{padding-top:14px; border-top:1px solid #DCCFB4;}
 /* Elegir productos por categoría */
-.tl-pk{display:grid; grid-template-columns:minmax(0, 1fr); gap:10px;}
-.tl-pk .tl-chips{margin:0; padding:0;}
-.tl-pk .tl-chip{min-height:38px;}
-.tl-pk-lista{list-style:none; margin:0; padding:2px 12px; max-height:330px; overflow-y:auto; border:1px solid var(--linea); border-radius:14px; background:#fff; scrollbar-width:thin;}
+.tl-pk{display:grid; grid-template-columns:minmax(0, 1fr); gap:8px;}
+.tl-pk-grupo{border:1px solid var(--linea); border-radius:14px; background:#fff; overflow:hidden; transition:border-color 0.2s ease;}
+.tl-pk-grupo.is-abierto{border-color:var(--oro);}
+.tl-pk-cat{width:100%; display:flex; align-items:center; gap:10px; min-height:50px; padding:8px 14px; border:0; background:none; color:var(--texto); font:600 0.95rem var(--f-texto); text-align:left; cursor:pointer;}
+.tl-pk-cat > span{flex:1; min-width:0; overflow-wrap:anywhere;}
+.tl-pk-cat small{flex:none; font-size:0.76rem; font-weight:500; color:var(--suave);}
+.tl-pk-cat i{flex:none; min-width:24px; height:24px; padding:0 6px; display:grid; place-items:center; border-radius:999px; background:var(--cafe); color:#fff; font:700 0.8rem var(--f-texto);}
+.tl-pk-cat i[hidden]{display:none;}
+.tl-pk-cat svg{flex:none; width:18px; height:18px; color:var(--oro-2); transition:transform 0.2s ease;}
+.tl-pk-cat:hover{background:var(--crema);}
+.tl-pk-cat:focus-visible{outline:2px solid var(--oro); outline-offset:-3px; border-radius:13px;}
+.is-abierto .tl-pk-cat{background:#FFF6DF;}
+.is-abierto .tl-pk-cat svg{transform:rotate(180deg);}
+.tl-pk-lista{list-style:none; margin:0; padding:2px 12px; max-height:360px; overflow-y:auto; border-top:1px solid var(--linea); scrollbar-width:thin; animation:tlEntra .25s ease both;}
 .tl-pk-lista li{display:grid; gap:7px; padding:10px 0; border-top:1px solid var(--linea);}
 .tl-pk-lista li:first-child{border-top:0;}
 .tl-pk-lista li.is-uno{grid-template-columns:minmax(0, 1fr) minmax(0, 150px); align-items:center; gap:10px;}

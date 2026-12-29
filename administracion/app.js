@@ -1943,26 +1943,25 @@
     // ¿Hay que exigir la observación? Solo si el total no coincide y algo cambió respecto de lo guardado.
     const exigeMotivo = () => totalManual && totalFinal() !== calculado() && !(p && totalFinal() === Math.round(num(p.total)) && calculado() === calcInicial && p.motivo_total);
     function pintarItems() {
-      $items.innerHTML = items.length ? items.map(filaItem).join("") : '<p class="tl-items-vacio">Aún no agregas productos. Elige una categoría y toca el que quieras.</p>';
+      $items.innerHTML = items.length ? items.map(filaItem).join("") : '<p class="tl-items-vacio">Aún no agregas productos. Presiona una categoría para ver los suyos.</p>';
       pintarTotal();
     }
-    // Botones de categorías: al tocar uno se ven sus productos, y al tocar un producto se agrega.
+    // Categorías cerradas: al presionar una se despliegan sus productos debajo, y al tocar un producto se agrega.
     const $pk = f.querySelector("[data-pk]");
-    let pkCat = !p && grupos.length ? grupos[0].slug : "";
+    let pkCat = "";
     const enPedido = (k) => items.reduce((s, it) => s + (!it.nuevo && idxDe(it) === k ? it.cantidad || 1 : 0), 0);
     function pintarPk() {
-      const g = grupos.find((x) => x.slug === pkCat);
-      $pk.innerHTML = (grupos.length ? '<div class="tl-chips tl-chips--envolver" role="group" aria-label="Categorías">' + grupos.map((x) =>
-        '<button type="button" class="tl-chip' + (x === g ? " is-activo" : "") + '" data-pk-cat="' + esc(x.slug) + '" aria-pressed="' + (x === g) + '">' + esc(x.nombre) + "</button>").join("") + "</div>"
-        : '<p class="tl-items-vacio">No hay categorías encendidas con productos. Usa «Producto nuevo».</p>') +
-        (g ? '<ul class="tl-pk-lista" aria-label="' + esc(g.nombre) + '">' + g.productos.map((pr) => {
+      $pk.innerHTML = grupos.length ? grupos.map((g) => '<div class="tl-pk-grupo' + (g.slug === pkCat ? " is-abierto" : "") + '">' +
+        '<button type="button" class="tl-pk-cat" data-pk-cat="' + esc(g.slug) + '" aria-expanded="' + (g.slug === pkCat) + '"><span>' + esc(g.nombre) + '</span><i data-pk-total hidden></i><small>' + g.productos.length + (g.productos.length === 1 ? " producto" : " productos") + "</small>" + IC.abajo + "</button>" +
+        (g.slug === pkCat ? '<ul class="tl-pk-lista" aria-label="' + esc(g.nombre) + '">' + g.productos.map((pr) => {
           const ops = CAT.map((c, k) => [c, k]).filter(([c]) => c.pid === pr.id);
           if (!ops.length) return "";
           const marca = ops[0][0].agotado ? "agotado" : ops[0][0].oculto ? "oculto en la página" : "";
           return '<li class="' + (ops.length === 1 ? "is-uno" : "") + '"><span class="tl-pk-nom">' + esc(pr.nombre) + (marca ? " <em>" + marca + "</em>" : "") + '</span><span class="tl-pk-ops">' + ops.map(([c, k]) =>
             '<button type="button" class="tl-pk-op" data-pk-add="' + k + '" aria-label="Agregar ' + esc(pr.nombre + " " + tamano(c.opcion)) + '"><span>' + (tamano(c.opcion) ? "<small>" + esc(c.opcion) + "</small>" : "") +
             '<b class="tl-num">' + (c.precio ? plata(c.precio) : "Sin precio") + '</b></span><i data-pk-n="' + k + '"></i></button>').join("") + "</span></li>";
-        }).join("") + "</ul>" : "");
+        }).join("") + "</ul>" : "") + "</div>").join("")
+        : '<p class="tl-items-vacio">No hay categorías encendidas con productos. Usa «Producto nuevo».</p>';
       marcarPk();
     }
     // Cada botón muestra cuántos van en el pedido (o un + si aún no se agrega).
@@ -1972,15 +1971,24 @@
         el.textContent = n || "+";
         el.closest(".tl-pk-op").classList.toggle("is-elegido", n > 0);
       });
+      // Cuántos van de cada categoría, también cuando está cerrada.
+      $pk.querySelectorAll("[data-pk-cat]").forEach((b) => {
+        const n = CAT.reduce((s, c, k) => s + (c.categoria === b.dataset.pkCat ? enPedido(k) : 0), 0), el = b.querySelector("[data-pk-total]");
+        el.hidden = !n; el.textContent = n || ""; el.title = n + " en el pedido";
+      });
     }
     $pk.addEventListener("click", (e) => {
       const bc = e.target.closest("[data-pk-cat]");
       if (bc) {
         pkCat = pkCat === bc.dataset.pkCat ? "" : bc.dataset.pkCat;
-        const slug = bc.dataset.pkCat;
+        const slug = bc.dataset.pkCat, antes = bc.getBoundingClientRect().top;
         pintarPk();
         const b = [...$pk.querySelectorAll("[data-pk-cat]")].find((x) => x.dataset.pkCat === slug);
-        if (b) b.focus({ preventScroll: true });
+        if (b) {
+          b.focus({ preventScroll: true });
+          // Si se cerró otra más arriba, la categoría tocada sigue bajo el dedo.
+          $pk.closest(".tl-modal").scrollTop += b.getBoundingClientRect().top - antes;
+        }
         return;
       }
       const ba = e.target.closest("[data-pk-add]");
