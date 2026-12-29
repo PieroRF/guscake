@@ -188,7 +188,7 @@ En Flow no hay que configurar ninguna dirección de aviso: la página se la env�
 4. Haz una compra chica con una tarjeta tuya y revisa que llegue al panel y a Flow.
 
 **Uso diario**
-- **Apagarlo:** cambia `PAGO_MODO` a `apagado`. Queda solo WhatsApp. Los pagos que estaban en curso se siguen registrando.
+- **Activarlo o desactivarlo:** panel → **Página web → Ajustes → Pago en línea**. Desactivado, queda solo WhatsApp. Quien ya estaba en la página de pago puede terminar (tiene hasta 60 minutos) y su pedido entra igual al panel. Si el panel avisa que falta actualizar la función, vuelve a pegar `funcion-pagos.ts` (parte A, paso 5). `PAGO_MODO` en `apagado` también lo apaga, y manda sobre el panel.
 - **Días sin entregas** (feriados, vacaciones): agrégalos en **Días bloqueados**; si no, alguien puede pagar para ese día. Los domingos ya están cerrados.
 - **Devoluciones:** se hacen en Flow (total o parcial, por ejemplo el 85%). Flow **no le avisa al panel**: después de devolver, elimina el pedido (**Pedido cancelado**) para que salga de los totales. Eliminarlo en el panel **no** devuelve el dinero.
 - **Correo del cliente:** Flow lo exige y le manda ahí el comprobante. GusCake no lo guarda en el pedido.

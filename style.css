@@ -2931,64 +2931,68 @@ a.resena-autor:hover{color:var(--gold-deep);}
 .cart-cupon-msg{margin:0; font-size:0.8rem; color:#A3263A;}
 .cart-cupon-msg.is-ok{color:#1F7A45;}
 
-/* Pie fijo: resumen, total y botón */
+/* Pie fijo y bajo: total en una línea y los botones lado a lado */
 .cart-pie{
-  flex:none; padding:14px 20px calc(16px + env(safe-area-inset-bottom)); background:#fff;
-  border-top:1px solid rgba(46,29,20,0.1); box-shadow:0 -12px 28px -18px rgba(46,29,20,0.45);
+  flex:none; padding:12px 20px calc(12px + env(safe-area-inset-bottom)); background:#FFFDF7;
+  border-top:1px solid rgba(46,29,20,0.1); box-shadow:0 -10px 24px -20px rgba(46,29,20,0.45);
 }
-.cart-descuento{display:flex; justify-content:space-between; gap:12px; margin-bottom:5px; font-size:0.88rem; color:#1F7A45;}
-.cart-subtotal, .cart-despacho{color:var(--espresso-soft);}
-.cart-descuento span:last-child{font-weight:600; white-space:nowrap;}
-.cart-total{display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin:2px 0 12px; color:var(--espresso);}
-#cartTotalTxt{font-weight:600; font-size:1rem;}
-#cartTotal{font-weight:700; font-size:1.55rem; line-height:1.1; text-align:right;}
+.cart-total{display:flex; justify-content:space-between; align-items:center; gap:14px; margin:0 0 10px; color:var(--espresso);}
+.cart-total-izq{min-width:0;}
+#cartTotalTxt{font-weight:600; font-size:0.95rem;}
+#cartTotal{flex:none; max-width:60%; font-weight:700; font-size:1.4rem; line-height:1.1; text-align:right;}
+.cart-desglose{display:flex; flex-wrap:wrap; column-gap:10px; font-size:0.75rem; line-height:1.4; color:var(--espresso-soft);}
+.cart-desglose b{font-weight:600; white-space:nowrap;}
+.cart-desglose .cart-descuento{color:#1F7A45;}
+.cart-acciones{display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:10px;}
 .cart-checkout{
-  width:100%; min-height:54px; display:flex; align-items:center; justify-content:center; gap:10px; padding:12px 18px;
-  border:0; border-radius:16px; background:linear-gradient(135deg, #3A1A0C, #28110A); color:#FFF6E0;
-  font:600 1.02rem var(--font-body); cursor:pointer; box-shadow:0 12px 24px -12px rgba(40,17,10,0.75);
+  width:100%; min-height:48px; display:flex; align-items:center; justify-content:center; gap:10px; padding:6px 12px;
+  border:0; border-radius:14px; background:linear-gradient(135deg, #3A1A0C, #28110A); color:#FFF6E0;
+  font:600 0.98rem var(--font-body); cursor:pointer; box-shadow:0 8px 16px -10px rgba(40,17,10,0.75);
   transition:transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
 .cart-checkout svg{width:22px; height:22px; color:#FFD95E;}
 .cart-checkout:hover{transform:translateY(-1px); box-shadow:0 16px 28px -12px rgba(40,17,10,0.85);}
 .cart-checkout:active{transform:scale(0.985);}
 .cart-checkout:focus-visible{outline:3px solid var(--gold); outline-offset:3px;}
-/* Pago en línea: el botón oscuro es la opción principal y WhatsApp la segunda.
-   Los dos miden lo mismo y la nota va debajo, para que se lean como un grupo. */
+/* Pago en línea: WhatsApp en claro y «Pagar ahora» en oscuro, del mismo tamaño. */
 .cart-pagar{
-  width:100%; min-height:54px; display:flex; align-items:center; justify-content:center; gap:11px; padding:9px 18px;
-  border:0; border-radius:16px; background:linear-gradient(135deg, #3A1A0C, #28110A); color:#FFF6E0;
-  font:600 1.06rem var(--font-body); cursor:pointer; box-shadow:0 12px 24px -12px rgba(40,17,10,0.75);
+  width:100%; min-height:48px; display:flex; align-items:center; justify-content:center; gap:9px; padding:6px 12px;
+  border:0; border-radius:14px; background:linear-gradient(135deg, #3A1A0C, #28110A); color:#FFF6E0;
+  font:600 0.98rem var(--font-body); white-space:nowrap; cursor:pointer; box-shadow:0 8px 16px -10px rgba(40,17,10,0.75);
   transition:transform 0.2s var(--ease), box-shadow 0.2s var(--ease);
 }
-.cart-pagar-ico{flex:none; display:grid; place-items:center; width:34px; height:34px; border-radius:11px; background:linear-gradient(135deg, #FFE38A, #E9B23C); color:#28110A;}
-.cart-pagar-ico svg{width:20px; height:20px;}
-.cart-pagar:hover{transform:translateY(-1px); box-shadow:0 16px 28px -12px rgba(40,17,10,0.85);}
+.cart-pagar-ico{flex:none; display:grid; color:#FFD95E;}
+.cart-pagar-ico svg{width:21px; height:21px;}
+.cart-pagar:hover{transform:translateY(-1px); box-shadow:0 12px 20px -10px rgba(40,17,10,0.85);}
 .cart-pagar:active{transform:scale(0.985);}
 .cart-pagar:disabled{opacity:0.7; cursor:progress; transform:none;}
 .cart-pagar:focus-visible{outline:3px solid var(--gold); outline-offset:3px;}
-.cart-checkout.is-segundo{margin-top:10px; background:#FBF5E6; color:#28110A; border:1.5px solid #E3D6BA; box-shadow:none; font-size:1rem;}
+.cart-checkout.is-segundo{background:#FBF5E6; color:#28110A; border:1.5px solid #E3D6BA; box-shadow:none;}
 .cart-checkout.is-segundo:hover{background:#F6ECD3; border-color:#D9C48F; box-shadow:none;}
 .cart-checkout.is-segundo svg{color:#1F9D55;}
-.cart-pago-nota{display:grid; justify-items:center; gap:2px; margin:12px 0 0; font-size:0.76rem; line-height:1.4; text-align:center; color:var(--espresso-soft);}
-.cart-pago-nota b{color:#A3263A;}
+.cart-pago-nota{display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:0 5px; margin:8px 0 0; font-size:0.74rem; line-height:1.4; text-align:center; color:var(--espresso-soft);}
+.cart-pago-nota b{flex-basis:100%; color:#A3263A;}
 .cart-pago-nota a{color:inherit; text-decoration:underline;}
-.cart-pago-seguro{display:inline-flex; align-items:center; gap:5px; font-weight:600; color:#1F7A45;}
-.cart-pago-seguro svg{width:14px; height:14px;}
-.cart-datos-error{margin:0 0 10px; padding:10px 13px; border-radius:12px; background:#FCECEE; color:#A3263A; font-size:0.86rem; font-weight:500;}
+.cart-pago-nota svg{flex:none; width:13px; height:13px; color:#1F7A45;}
+.cart-fecha-nota{grid-column:1 / -1; margin:-4px 0 0; font-size:0.78rem; line-height:1.4; color:var(--espresso-soft);}
+.cart-datos-error{margin:0 0 10px; padding:9px 13px; border-radius:12px; background:#FCECEE; color:#A3263A; font-size:0.86rem; font-weight:500;}
 @media (max-height:740px){
-  .cart-pagar, .cart-checkout.is-segundo{min-height:46px; padding:6px 14px;}
-  .cart-pagar-ico{width:30px; height:30px; border-radius:10px;}
-  .cart-checkout.is-segundo{margin-top:8px;}
-  .cart-pago-nota{margin-top:8px; gap:0; font-size:0.72rem;}
+  .cart-pie{padding-top:10px; padding-bottom:calc(9px + env(safe-area-inset-bottom));}
+  .cart-total{margin-bottom:8px;}
+  .cart-pagar, .cart-checkout{min-height:44px;}
+  .cart-pago-nota{margin-top:6px;}
+}
+@media (max-width:360px){
+  .cart-pagar, .cart-checkout.is-segundo{gap:6px; padding:6px 8px; font-size:0.88rem;}
+  .cart-pagar-ico svg, .cart-checkout.is-segundo svg{flex:none; width:18px; height:18px;}
+  .cart-fecha-nota{font-size:0.74rem;}
 }
 /* con el teclado abierto o pantallas bajas, el pie ocupa menos */
 @media (max-height:480px){
   .cart-pie{padding-top:8px; padding-bottom:8px;}
-  .cart-pie .cart-descuento, .cart-pago-nota{display:none;}
+  .cart-desglose, .cart-pago-nota{display:none;}
   .cart-total{margin-bottom:6px;}
-  .cart-checkout{min-height:44px;}
-  .cart-pagar, .cart-checkout.is-segundo{min-height:40px;}
-  .cart-checkout.is-segundo{margin-top:6px;}
+  .cart-pagar, .cart-checkout{min-height:40px;}
 }
 
 .cart-overlay{
@@ -3306,6 +3310,8 @@ a.resena-autor:hover{color:var(--gold-deep);}
   from{opacity:0; transform:translateY(8px);}
   to{opacity:1; transform:translateY(0);}
 }
+/* con la boleta abierta espera su turno: si no, tapa los botones de pago */
+.cart-panel.open ~ .cookie-banner{display:none;}
 .cookie-banner-text{
   margin:0 0 8px;
   font-size:0.74rem;

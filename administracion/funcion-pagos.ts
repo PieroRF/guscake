@@ -130,6 +130,9 @@ const ES_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 const vigente = (r: Fila, hoy: string) =>
   !(ES_FECHA.test(r.desde ?? "") && hoy < r.desde) && !(ES_FECHA.test(r.hasta ?? "") && hoy > r.hasta);
 
+// Interruptor del panel (Página web → Ajustes → Pago en línea). Sin dato = encendido.
+const encendidoEnPanel = (c: Record<string, Fila[]>) => !c.secciones.some((s) => s.clave === "pago" && /^no$/i.test(s.activo ?? ""));
+
 function diaBloqueado(iso: string, bloqueos: Fila[]) {
   return bloqueos.some((b) => ES_FECHA.test(b.desde ?? "") && !/^no$/i.test(b.activo ?? "") &&
     iso >= b.desde && iso <= (ES_FECHA.test(b.hasta ?? "") ? b.hasta : b.desde));
@@ -216,7 +219,8 @@ const plata = (n: number) => "$" + new Intl.NumberFormat("es-CL").format(n);
 
 // ---------------------------------------------------------------------
 async function crear(db: Db, d: Record<string, unknown>, origen: string) {
-  if (!habilitado(d.codigo)) throw new Aviso("El pago en línea no está disponible por ahora. Envíanos tu pedido por WhatsApp.");
+  const c = habilitado(d.codigo) ? await leerContenido(db) : null;
+  if (!c || !encendidoEnPanel(c)) throw new Aviso("El pago en línea no está disponible por ahora. Envíanos tu pedido por WhatsApp.");
   const m = modo(), con = pasarela();
 
   // Datos del cliente
@@ -227,7 +231,6 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
   // Flow exige un correo: ahí le manda el comprobante. No se guarda en GusCake.
   const correo = texto(d.correo, 80);
   if (con === "flow" && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) throw new Aviso("Escribe un correo válido: ahí te llegará el comprobante del pago.", "correo");
-  const c = await leerContenido(db);
 
   // Fecha
   const fecha = String(d.fecha ?? "");
@@ -567,7 +570,9 @@ Deno.serve(async (req: Request) => {
         (globalThis as any).EdgeRuntime?.waitUntil?.(repaso);
       }
       if (!habilitado(d.codigo)) return responder({ activo: false });
-      return responder({ activo: true, prueba: modo() !== "real", pasarela: NOMBRE[pasarela()], correo: pasarela() === "flow", desde: primeraFecha((await leerContenido(db)).bloqueos), horas: HORAS_ANTICIPACION });
+      const c = await leerContenido(db);
+      if (!encendidoEnPanel(c)) return responder({ activo: false });
+      return responder({ activo: true, prueba: modo() !== "real", pasarela: NOMBRE[pasarela()], correo: pasarela() === "flow", desde: primeraFecha(c.bloqueos), horas: HORAS_ANTICIPACION });
     }
     if (d.accion === "crear") {
       const o = req.headers.get("Origin") ?? "";

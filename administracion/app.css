@@ -1114,12 +1114,18 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-seccion-web-sw{flex:none;}
 .tl-seccion-web.is-off .tl-cat-switch{color:var(--suave);}
 .tl-subtabs a.is-off::after{content:"apagada"; margin-left:6px; font-size:0.66rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:var(--suave); background:#EFE6D6; padding:2px 6px; border-radius:999px; vertical-align:2px;}
+.tl-pago-web{min-height:76px;}
+.tl-pago-web .tl-seccion-web{flex-wrap:wrap;}
+.tl-pago-web .tl-seccion-web-txt{flex-basis:220px;}
+.tl-pago-web .tl-cat-txt{min-width:6.6em;}
+.tl-pago-alerta{flex:1 0 100%; margin:0;}
 .tl-form-info{margin:0 0 4px; padding:10px 12px; background:var(--crema-2); border:1px solid var(--linea); border-radius:12px;}
 .tl-chips--cats{flex-wrap:wrap; overflow:visible; margin:4px 0 0;}
 @media (max-width:600px){
   .tl-seccion-web{flex-wrap:wrap; gap:10px 12px;}
   .tl-seccion-web-txt{flex-basis:calc(100% - 48px);}
   .tl-seccion-web-sw{margin-left:36px;}
+  .tl-pago-web .tl-seccion-web-sw{margin-left:43px;}
 }
 
 /* ---------- Vitrina: orden de categorías y productos ---------- */

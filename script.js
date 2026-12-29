@@ -946,17 +946,17 @@ function renderCart() {
   const lineaDesc = document.getElementById("cartDescuento");
   if (lineaDesc) {
     lineaDesc.hidden = !desc;
-    if (desc) lineaDesc.innerHTML = `<span>Cupón ${cuponCarrito.codigo}</span><span>−${clp(desc)}</span>`;
+    if (desc) lineaDesc.innerHTML = `Cupón ${cuponCarrito.codigo} <b>−${clp(desc)}</b>`;
   }
   const envio = despachoCarrito();
   const lineaEnvio = document.getElementById("cartDespacho");
   lineaEnvio.hidden = !envio;
   if (envio) {
-    lineaEnvio.innerHTML = `<span>Despacho${envio.comuna ? " " + escapeHTML(envio.comuna) : ""}</span><span>${envio.costo ? clp(envio.costo) : envio.otra ? "Por evaluar" : "Elige comuna"}</span>`;
+    lineaEnvio.innerHTML = envio.costo ? `Despacho ${escapeHTML(envio.comuna)} <b>${clp(envio.costo)}</b>` : `Despacho: ${envio.otra ? "por evaluar" : "elige tu comuna"}`;
   }
   const lineaSub = document.getElementById("cartSubtotal");
-  lineaSub.hidden = !envio && !desc;
-  lineaSub.innerHTML = `<span>Productos</span><span>${clp(total)}</span>`;
+  lineaSub.hidden = !desc && !(envio && envio.costo);
+  lineaSub.innerHTML = `Productos <b>${clp(total)}</b>`;
   const totalFinal = total - desc + (envio ? envio.costo : 0);
   document.getElementById("cartTotalTxt").textContent = envio && !envio.costo ? "Total sin despacho" : "Total";
   document.getElementById("cartCheckoutTxt").textContent = envio && envio.otra ? "Consultar por WhatsApp" : "Confirmar por WhatsApp";
@@ -1361,12 +1361,15 @@ function mostrarPagoEnLinea() {
   document.getElementById("cartCheckout").classList.toggle("is-segundo", ver);
   document.getElementById("cartPagoNota").hidden = !ver;
   document.getElementById("cartCorreo").hidden = !(ver && pagoEnLinea.correo);   // solo lo pide la pasarela
-  if (!ver) return;
-  document.getElementById("cartCheckoutTxt").textContent = "Pedir por WhatsApp";
+  const notaFecha = document.getElementById("cartFechaNota");
+  notaFecha.hidden = !ver;
+  const wsp = document.getElementById("cartCheckout");
+  if (!ver) return wsp.removeAttribute("aria-label");
+  notaFecha.textContent = `Con pago en línea: desde el ${fechaCorta(pagoEnLinea.desde)}.`;
+  document.getElementById("cartCheckoutTxt").textContent = "WhatsApp";
+  wsp.setAttribute("aria-label", "Pedir por WhatsApp");
   document.getElementById("cartPagoNota").innerHTML = (pagoEnLinea.prueba ? "<b>MODO PRUEBA: no se cobra dinero.</b>" : "") +
-    `<span class="cart-pago-seguro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Pago seguro con ${escapeHTML(pagoEnLinea.pasarela || "Mercado Pago")}</span>` +
-    `<span>Entregas desde el ${escapeHTML(fechaCorta(pagoEnLinea.desde))}</span>` +
-    `<span>Al pagar aceptas los <a href="terminos.html">términos y condiciones</a>.</span>`;
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Al pagar con ${escapeHTML(pagoEnLinea.pasarela || "Mercado Pago")} aceptas los <a href="terminos.html">términos</a>.</span>`;
 }
 document.getElementById("cartPagar").addEventListener("click", async () => {
   const items = Object.values(cart);
@@ -1386,7 +1389,7 @@ document.getElementById("cartPagar").addEventListener("click", async () => {
   const txt = document.getElementById("cartPagarTxt");
   const antes = txt.textContent;
   btn.disabled = true;
-  txt.textContent = "Preparando el pago…";
+  txt.textContent = "Preparando…";
   try {
     const r = await llamarPagos({
       accion: "crear",

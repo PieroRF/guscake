@@ -3615,8 +3615,9 @@
     return filas;
   }
   async function guardarSeccion(clave, encendida) {
-    const nuevo = Object.assign({}, SEC_WEB, { [clave]: encendida });
-    const filas = Object.keys(SECCION_INFO).map((k) => ({ clave: k, activo: nuevo[k] === false ? "no" : "si" }));
+    // Se parte de lo guardado ahora mismo: así un cambio hecho en otro equipo no se pierde.
+    const filas = ((await api.leerContenido("secciones")) || []).filter((f) => f && f.clave && f.clave !== clave);
+    filas.push({ clave, activo: encendida ? "si" : "no" });
     try { await api.guardarContenido("secciones", filas); }
     catch (ex) { throw /check constraint|contenido_clave/i.test((ex && ex.message) || "") ? { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía)." } : ex; }
     SEC_WEB[clave] = encendida;
@@ -6635,7 +6636,7 @@
       '<a href="#/inicio" data-nuevo-pedido>' + ico("pedidos") + "<strong>Nuevo pedido</strong><small>Anotarlo ahora</small></a>" +
       '<a href="#/web/cupones">' + ico("web") + "<strong>Ofertas</strong><small>Descuento a un producto</small></a>" +
       '<a href="#/web/galeria">' + ico("web") + "<strong>Galería</strong><small>Subir fotos de encargos</small></a>" +
-      '<a href="#/web/ajustes">' + ico("ajustes") + "<strong>Ajustes</strong><small>Precios, avisos y ruta</small></a>" +
+      '<a href="#/web/ajustes">' + ico("ajustes") + "<strong>Ajustes</strong><small>Pago en línea, precios y avisos</small></a>" +
       '<a href="#/reportes/mes">' + ico("reportes") + "<strong>Reporte del mes</strong><small>PDF o Excel en un clic</small></a>" +
       '<a href="https://analytics.google.com/" target="_blank" rel="noopener">' + ico("control") + "<strong>Visitas</strong><small>Google Analytics</small></a>" +
       "</div></section>" +
@@ -7041,13 +7042,68 @@
      ------------------------------------------------------------------ */
   const OPCIONES_AVISO = [[2880, "2 días antes"], [1440, "1 día antes"], [240, "4 horas antes"], [120, "2 horas antes"], [60, "1 hora antes"], [30, "30 minutos antes"]];
 
+  // Interruptor del pago en línea. Se guarda junto a las secciones de la página
+  // (clave «pago») y lo respeta la función «pagos» de Supabase.
+  function htmlPagoWeb(on, detalle, alerta) {
+    return '<div class="tl-seccion-web' + (on ? "" : " is-off") + '">' +
+      '<span class="tl-seccion-web-ico" aria-hidden="true">' + (on ? "💳" : "⏸️") + "</span>" +
+      '<div class="tl-seccion-web-txt"><strong>Pago en línea ' + (on ? "activado" : "desactivado") + "</strong><small>" + esc(detalle) + "</small></div>" +
+      '<label class="tl-cat-switch tl-seccion-web-sw"><input type="checkbox" role="switch" aria-label="Pago en línea" data-pago-web' + (on ? " checked" : "") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (on ? "Activado" : "Desactivado") + "</span></label>" +
+      (alerta ? '<div class="tl-aviso tl-pago-alerta" role="alert">' + esc(alerta) + "</div>" : "") + "</div>";
+  }
+  // Pregunta a la función «pagos» lo mismo que ve un cliente. null = no se pudo saber.
+  async function pagoWebReal() {
+    try {
+      const r = await fetch(CFG.supabaseUrl + "/functions/v1/pagos", {
+        method: "POST", headers: { apikey: CFG.supabaseKey, "Content-Type": "application/json" }, body: JSON.stringify({ accion: "config" }),
+      });
+      const d = await r.json();
+      return typeof d.activo === "boolean" ? d : null;
+    } catch (e) { return null; }
+  }
+  async function montarPagoWeb(caja) {
+    let turno = 0;
+    const pintar = async (on) => {
+      const mio = ++turno;
+      const texto = on ? "Los clientes ven «Pagar ahora» en su boleta." : "Los clientes no ven «Pagar ahora»: solo pueden pedir por WhatsApp.";
+      caja.innerHTML = htmlPagoWeb(on, texto);
+      const real = await pagoWebReal();
+      if (mio !== turno || !caja.isConnected) return;
+      const alerta = !real ? "No pudimos comprobar cómo lo ven los clientes. Recarga esta página en un momento."
+        : !on && real.activo ? "La página todavía permite pagar en línea: falta actualizar la función «pagos» en Supabase (paso 16 de la guía)."
+        : on && !real.activo ? "Está activado aquí, pero los clientes no ven el botón: revisa en Supabase que PAGO_MODO diga «real» y que estén las claves de la pasarela."
+        : "";
+      if (!alerta && !(on && real.pasarela)) return;
+      const foco = caja.contains(document.activeElement);
+      caja.innerHTML = htmlPagoWeb(on, on && real && real.activo && real.pasarela ? "Los clientes ven «Pagar ahora» en su boleta y pagan con " + real.pasarela + "." : texto, alerta);
+      if (foco) caja.querySelector("[data-pago-web]").focus();
+    };
+    caja.addEventListener("change", async (e) => {
+      const sw = e.target.closest("[data-pago-web]");
+      if (!sw) return;
+      const on = sw.checked;
+      turno++;
+      sw.disabled = true;
+      try {
+        await guardarSeccion("pago", on);
+        toast(on ? "Pago en línea activado" : "Pago en línea desactivado: los pedidos llegan por WhatsApp");
+        pintar(on);
+      } catch (ex) { sw.checked = !on; sw.disabled = false; toast(errMsg(ex), true); }
+    });
+    try {
+      const f = ((await api.leerContenido("secciones")) || []).find((x) => x && x.clave === "pago");
+      await pintar(!(f && /^no$/i.test(f.activo || "")));
+    } catch (ex) { caja.innerHTML = '<div class="tl-aviso">No pudimos leer el estado del pago en línea. Recarga la página.</div>'; }
+  }
+
   async function vistaAjustes(main) {
     const a = S.ajustes;
     const campo = (nombre, etiqueta, ayuda, step) =>
       '<label class="tl-campo"><span>' + etiqueta + '</span><input name="' + nombre + '" type="number" inputmode="decimal" min="0" step="' + step + '" value="' + esc(a[nombre]) + '"><small>' + ayuda + "</small></label>";
     const avisos = Array.isArray(a.avisos_minutos) ? a.avisos_minutos : [1440, 120];
     main.innerHTML =
-      '<div class="tl-head"><div><h1>Ajustes</h1><p>Cálculo de precios, avisos de entregas y punto de partida de la ruta.</p></div></div>' +
+      '<div class="tl-head"><div><h1>Ajustes</h1><p>Pago en línea, cálculo de precios, avisos de entregas y punto de partida de la ruta.</p></div></div>' +
+      '<div id="aj-pago" class="tl-pago-web"></div>' +
       '<div class="tl-dos tl-dos--filas"><div>' +
       '<section class="tl-card"><h2>Cálculo de precios</h2><form class="tl-form" id="f-aj" novalidate>' +
       campo("valor_hora", "Valor de tu hora de trabajo ($)", "Cuánto quieres ganar por cada hora que dedicas a un producto.", "100") +
@@ -7080,6 +7136,8 @@
       '<div class="tl-mapa" id="aj-mapa"></div><small id="aj-geo" style="color:var(--suave)">' + (a.partida_lat != null ? "📍 Ubicación guardada. Arrastra el pin si necesitas corregirla." : "Escribe la dirección y pulsa Ubicar, o toca el mapa.") + "</small>" +
       '<button type="submit" class="tl-btn tl-btn--pri">Guardar partida</button></form></section>' +
       "</div></div>";
+
+    montarPagoWeb(document.getElementById("aj-pago"));
 
     const guardarAjustes = async (btn, fila, msg) => {
       fila.actualizado = new Date().toISOString();
