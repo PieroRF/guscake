@@ -958,16 +958,17 @@ function renderCart() {
   lineaSub.hidden = !desc && !(envio && envio.costo);
   lineaSub.innerHTML = `Productos <b>${clp(total)}</b>`;
   const totalFinal = total - desc + (envio ? envio.costo : 0);
-  document.getElementById("cartTotalTxt").textContent = envio && !envio.costo ? "Total sin despacho" : "Total";
-  document.getElementById("cartCheckoutTxt").textContent = envio && envio.otra ? "Consultar por WhatsApp" : "Confirmar por WhatsApp";
-  mostrarPagoEnLinea();
-  if (cuponCarrito && !desc && total < (cuponCarrito.minimo || 0)) mensajeCupon(`El cupón ${cuponCarrito.codigo} aplica en compras desde ${clp(cuponCarrito.minimo)}.`);
-  else if (cuponCarrito && desc) mensajeCupon(`Cupón ${cuponCarrito.codigo} aplicado: ${cuponCarrito.tipo === "monto" ? clp(cuponCarrito.valor) : cuponCarrito.valor + "%"} de descuento.`, true);
+  // El total se escribe antes que el resto: si algo del pago falla, el monto igual queda bien.
   // La nota aparece solo si la boleta tiene algún producto con descuento.
   const notas = notasDescuento(keys.map(k => cart[k]), false);
   cartTotal.innerHTML = notas.length
     ? `${clp(totalFinal)}<small class="promo-cart-nota">Incluye ${notas.join(" · ")}</small>`
     : clp(totalFinal);
+  document.getElementById("cartTotalTxt").textContent = envio && !envio.costo ? "Total sin despacho" : "Total";
+  document.getElementById("cartCheckoutTxt").textContent = envio && envio.otra ? "Consultar por WhatsApp" : "Confirmar por WhatsApp";
+  mostrarPagoEnLinea();
+  if (cuponCarrito && !desc && total < (cuponCarrito.minimo || 0)) mensajeCupon(`El cupón ${cuponCarrito.codigo} aplica en compras desde ${clp(cuponCarrito.minimo)}.`);
+  else if (cuponCarrito && desc) mensajeCupon(`Cupón ${cuponCarrito.codigo} aplicado: ${cuponCarrito.tipo === "monto" ? clp(cuponCarrito.valor) : cuponCarrito.valor + "%"} de descuento.`, true);
 }
 
 // Botón "Encargar" (productos por encargo): lleva al formulario de pedidos
@@ -1362,10 +1363,10 @@ function mostrarPagoEnLinea() {
   document.getElementById("cartPagoNota").hidden = !ver;
   document.getElementById("cartCorreo").hidden = !(ver && pagoEnLinea.correo);   // solo lo pide la pasarela
   const notaFecha = document.getElementById("cartFechaNota");
-  notaFecha.hidden = !ver;
+  if (notaFecha) notaFecha.hidden = !ver;   // falta si el navegador guardó la página anterior
   const wsp = document.getElementById("cartCheckout");
   if (!ver) return wsp.removeAttribute("aria-label");
-  notaFecha.textContent = `Con pago en línea: desde el ${fechaCorta(pagoEnLinea.desde)}.`;
+  if (notaFecha) notaFecha.textContent = `Con pago en línea: desde el ${fechaCorta(pagoEnLinea.desde)}.`;
   document.getElementById("cartCheckoutTxt").textContent = "WhatsApp";
   wsp.setAttribute("aria-label", "Pedir por WhatsApp");
   document.getElementById("cartPagoNota").innerHTML = (pagoEnLinea.prueba ? "<b>MODO PRUEBA: no se cobra dinero.</b>" : "") +
