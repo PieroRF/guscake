@@ -198,6 +198,8 @@
       function frame(t) {
         const dt = Math.min((t - (last || t)) / 1000, 0.05);
         last = t;
+        // Con la boleta abierta descansa (script.js pone esta clase).
+        if (document.documentElement.classList.contains("carrito-abierto")) { if (vivo) anim = requestAnimationFrame(frame); return; }
         ctx.clearRect(0, 0, w, h);
 
         // confeti

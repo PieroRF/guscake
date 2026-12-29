@@ -517,7 +517,8 @@ async function loadProductsFromSheet() {
   }
 }
 
-const clp = (n) => n.toLocaleString("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
+const FORMATO_CLP = new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 });
+const clp = (n) => FORMATO_CLP.format(n);
 
 // ---------- Vitrina ----------
 const grid = document.getElementById("productGrid");
@@ -865,6 +866,8 @@ function addToCart(key, item, btn) {
     cartNuevo = key;
   }
   renderCart();
+  revisarPagoEnLinea();   // así «Pagar ahora» ya está listo al abrir la boleta
+  animarCarrito(document.getElementById("cartCount"), [{ transform: "scale(1)" }, { transform: "scale(1.45)" }, { transform: "scale(1)" }], 320, true);
   if (btn) {
     btn.classList.add("added");
     btn.textContent = "Agregado ✓";
@@ -916,6 +919,82 @@ function placaCarrito() {
   if (!marca || !marca.checked) return null;
   return { texto: f.elements.placa_texto.value.replace(/\s+/g, " ").trim(), precio: PLACA.precio };
 }
+// ---------- Animaciones de la boleta ----------
+// Solo con la boleta a la vista (salvo «siempre») y si el visitante no pidió menos movimiento.
+const SUAVE = "cubic-bezier(0.32, 0.72, 0, 1)";
+const menosMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)");
+function animarCarrito(el, cuadros, ms, siempre) {
+  if (!el || !el.animate || menosMovimiento.matches) return null;
+  if (!siempre && !document.getElementById("cartPanel").classList.contains("open")) return null;
+  return el.animate(cuadros, { duration: ms, easing: SUAVE });
+}
+// Abre o cierra un bloque acompañando el alto, para que lo de abajo no salte.
+function desplegar(el, ver, alTerminar) {
+  const antes = el._cerrando ? false : !el.hidden;
+  if (antes === ver) return;
+  if (el._anim) { el._anim.onfinish = null; el._anim.cancel(); }
+  el._cerrando = !ver;
+  el.hidden = false;
+  const e = getComputedStyle(el);
+  const abierto = { height: el.offsetHeight + "px", opacity: 1, paddingTop: e.paddingTop, paddingBottom: e.paddingBottom, marginBottom: e.marginBottom, overflow: "hidden" };
+  const espacio = getComputedStyle(el.parentElement).display === "grid" ? "-12px" : "0px";   // la separación entre campos
+  const cerrado = { height: "0px", opacity: 0, paddingTop: "0px", paddingBottom: "0px", marginBottom: espacio, overflow: "hidden" };
+  const fin = () => { el._anim = null; el._cerrando = false; el.hidden = !ver; if (alTerminar) alTerminar(); };
+  el._anim = animarCarrito(el, ver ? [cerrado, abierto] : [abierto, cerrado], ver ? 300 : 220);
+  if (el._anim) el._anim.onfinish = fin; else fin();
+}
+// Cada producto conserva su fila: al cambiar la cantidad solo se actualizan los
+// números, así la foto no parpadea.
+function filaCarrito(key, item) {
+  const foto = (PRODUCTS.find(x => x.id === item.id) || {}).img;
+  const fila = document.createElement("div");
+  fila.className = "cart-item";
+  fila.dataset.fila = key;
+  fila.innerHTML = `
+        <div class="cart-item-foto" aria-hidden="true">${item.emoji}${foto ? `<img src="${foto}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</div>
+        <div class="cart-item-name">${item.name} <span class="cart-item-label">${/^precio único$/i.test(item.label) ? "" : item.label}</span></div>
+        <button type="button" class="cart-item-remove" data-remove="${key}" aria-label="Quitar ${item.name}" title="Quitar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>
+        <div class="cart-cant" role="group" aria-label="Cantidad de ${item.name}">
+          <button type="button" data-cant="-1" data-key="${key}" aria-label="Uno menos">−</button><span></span><button type="button" data-cant="1" data-key="${key}" aria-label="Uno más">+</button>
+        </div>
+        <div class="cart-item-precio"></div>`;
+  return fila;
+}
+function dibujarProductos(lista, keys) {
+  const vacia = lista.querySelector(".cart-empty");
+  if (vacia) vacia.remove();
+  const filas = new Map([...lista.children].filter(f => !f._sale).map(f => [f.dataset.fila, f]));
+  keys.forEach(key => {
+    const item = cart[key];
+    let fila = filas.get(key);
+    const nueva = !fila;
+    if (nueva) {
+      fila = filaCarrito(key, item);
+      lista.appendChild(fila);
+      if (key === cartNuevo) animarCarrito(fila, [{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }], 300);
+    }
+    filas.delete(key);
+    const numero = fila.querySelector(".cart-cant span");
+    const antes = Number(numero.textContent);
+    fila.querySelector('[data-cant="-1"]').disabled = item.qty <= 1;
+    fila.querySelector(".cart-item-precio").textContent = clp(item.price * item.qty);
+    if (antes === item.qty) return;
+    numero.textContent = item.qty;
+    // El número entra desde abajo al sumar y desde arriba al restar.
+    if (!nueva) animarCarrito(numero, [{ opacity: 0, transform: `translateY(${item.qty > antes ? 9 : -9}px)` }, { opacity: 1, transform: "none" }], 200);
+  });
+  // Los que ya no están se recogen con suavidad.
+  filas.forEach(fila => {
+    fila._sale = true;
+    fila.style.pointerEvents = "none";
+    fila.style.overflow = "hidden";
+    const a = animarCarrito(fila, [
+      { height: fila.offsetHeight + "px", opacity: 1, transform: "none" },
+      { height: "0px", opacity: 0, transform: "translateX(28px)", paddingTop: "0px", paddingBottom: "0px", marginBottom: "-10px" },
+    ], 260);
+    if (a) a.onfinish = () => fila.remove(); else fila.remove();
+  });
+}
 function renderCart() {
   const cartItems = document.getElementById("cartItems");
   const cartTotal = document.getElementById("cartTotal");
@@ -934,23 +1013,8 @@ function renderCart() {
   }
 
   let total = 0;
-  cartItems.innerHTML = keys.map(key => {
-    const item = cart[key];
-    const subtotal = item.price * item.qty;
-    total += subtotal;
-    const foto = (PRODUCTS.find(x => x.id === item.id) || {}).img;
-    return `
-      <div class="cart-item${key === cartNuevo ? " cart-item--nuevo" : ""}">
-        <div class="cart-item-foto" aria-hidden="true">${item.emoji}${foto ? `<img src="${foto}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</div>
-        <div class="cart-item-name">${item.name} <span class="cart-item-label">${/^precio único$/i.test(item.label) ? "" : item.label}</span></div>
-        <button type="button" class="cart-item-remove" data-remove="${key}" aria-label="Quitar ${item.name}" title="Quitar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>
-        <div class="cart-cant" role="group" aria-label="Cantidad de ${item.name}">
-          <button type="button" data-cant="-1" data-key="${key}" aria-label="Uno menos"${item.qty <= 1 ? " disabled" : ""}>−</button><span>${item.qty}</span><button type="button" data-cant="1" data-key="${key}" aria-label="Uno más">+</button>
-        </div>
-        <div class="cart-item-precio">${clp(subtotal)}</div>
-      </div>
-    `;
-  }).join("");
+  keys.forEach(key => { total += cart[key].price * cart[key].qty; });
+  dibujarProductos(cartItems, keys);
   cartNuevo = null;
   const desc = descuentoCupon(total);
   const lineaDesc = document.getElementById("cartDescuento");
@@ -977,6 +1041,9 @@ function renderCart() {
   // El total se escribe antes que el resto: si algo del pago falla, el monto igual queda bien.
   // La nota aparece solo si la boleta tiene algún producto con descuento.
   const notas = notasDescuento(keys.map(k => cart[k]), false);
+  const totalAntes = cartTotal.dataset.valor;
+  cartTotal.dataset.valor = totalFinal;
+  if (totalAntes && Number(totalAntes) !== totalFinal) animarCarrito(cartTotal, [{ opacity: 0.35, transform: "translateY(5px)" }, { opacity: 1, transform: "none" }], 220);
   cartTotal.innerHTML = notas.length
     ? `${clp(totalFinal)}<small class="promo-cart-nota">Incluye ${notas.join(" · ")}</small>`
     : clp(totalFinal);
@@ -1085,7 +1152,7 @@ document.getElementById("cartItems").addEventListener("click", (e) => {
     item.qty = Math.max(1, Math.min(99, item.qty + Number(paso)));
     trackEvent(paso === "1" ? "add_to_cart" : "remove_from_cart", { currency: "CLP", value: item.price, items: [{ ...analyticsItem(item), quantity: 1 }] });
     renderCart();
-    // El cuadro se vuelve a dibujar: se devuelve el foco al mismo botón.
+    // El botón − se apaga al llegar a 1: el foco pasa al botón +.
     const mismo = [...document.querySelectorAll("#cartItems [data-cant]")].find((b) => b.dataset.key === key && b.dataset.cant === paso);
     if (mismo) (mismo.disabled ? mismo.parentElement.querySelector('[data-cant="1"]') : mismo).focus();
     return;
@@ -1099,7 +1166,27 @@ document.getElementById("cartItems").addEventListener("click", (e) => {
 const cartPanel = document.getElementById("cartPanel");
 const cartOverlay = document.getElementById("cartOverlay");
 
+// Mientras la boleta está abierta se detienen los adornos de la página que quedan
+// detrás (nieve, brillos): así el panel se desliza sin tirones en el celular.
+let aperturaHasta = 0;
+let reanudarPagina = null;
+let adornosEnPausa = [];
+function pausarAdornos() {
+  document.documentElement.classList.add("carrito-abierto");   // la miran navidad.js y anonuevo.js
+  if (!document.getAnimations || adornosEnPausa.length) return;
+  adornosEnPausa = document.getAnimations().filter((a) => a.playState === "running" && a.effect && a.effect.target &&
+    a.effect.getTiming().iterations === Infinity && !cartPanel.contains(a.effect.target));
+  adornosEnPausa.forEach((a) => a.pause());
+}
+function reanudarAdornos() {
+  document.documentElement.classList.remove("carrito-abierto");
+  adornosEnPausa.forEach((a) => { try { a.play(); } catch (e) { /* el adorno ya no está en la página */ } });
+  adornosEnPausa = [];
+}
 function openCart() {
+  clearTimeout(reanudarPagina);
+  pausarAdornos();
+  aperturaHasta = performance.now() + 420;
   cartPanel.classList.add("open");
   cartOverlay.classList.add("open");
   revisarPagoEnLinea();
@@ -1107,6 +1194,8 @@ function openCart() {
 function closeCart() {
   cartPanel.classList.remove("open");
   cartOverlay.classList.remove("open");
+  clearTimeout(reanudarPagina);
+  reanudarPagina = setTimeout(reanudarAdornos, 320);
 }
 
 document.getElementById("cartToggle").addEventListener("click", openCart);
@@ -1143,7 +1232,7 @@ function direccionCarrito() {
 }
 function mostrarDireccion() {
   const envio = despachoCarrito();
-  document.getElementById("cartDir").hidden = !envio;
+  desplegar(document.getElementById("cartDir"), !!envio);
   document.getElementById("cartOtraComuna").hidden = !(envio && envio.otra);
   const nota = document.getElementById("cartDirNota");
   nota.hidden = !(envio && envio.otra);
@@ -1207,9 +1296,13 @@ function guardarDatosCliente() {
   marca.addEventListener("change", () => {
     mostrarPlaca();
     renderCart();
-    if (marca.checked) campo.focus();
+    if (marca.checked) campo.focus({ preventScroll: true });
   });
-  window.mostrarPlaca = () => { document.getElementById("cartPlacaCaja").hidden = !marca.checked; limitar(); };
+  const caja = document.getElementById("cartPlacaCaja");
+  window.mostrarPlaca = () => {
+    desplegar(caja, marca.checked, () => { if (document.activeElement === campo) caja.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+    limitar();
+  };
   mostrarPlaca();
 })();
 // Botón «Aplicar» del cupón.
@@ -1409,15 +1502,20 @@ async function revisarPagoEnLinea() {
   if (pagoEnLinea || !INVENTARIO.url) return;
   pagoEnLinea = { activo: false };
   try { pagoEnLinea = await llamarPagos({ accion: "config" }); } catch (e) { pagoEnLinea = null; return; }
-  if (pagoEnLinea.activo) renderCart();
+  // Si la respuesta llega mientras el panel se desliza, espera a que termine.
+  const falta = aperturaHasta - performance.now();
+  if (falta > 0) await new Promise((r) => setTimeout(r, falta));
+  if (pagoEnLinea.activo && Object.keys(cart).length) renderCart();
 }
 function mostrarPagoEnLinea() {
   const envio = despachoCarrito();
   const ver = !!(pagoEnLinea && pagoEnLinea.activo && pagoEnLinea.desde && !(envio && envio.otra));
-  document.getElementById("cartPago").hidden = !ver;
+  const pago = document.getElementById("cartPago");
+  if (ver && pago.hidden) animarCarrito(pago, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], 300);
+  pago.hidden = !ver;
   document.getElementById("cartCheckout").classList.toggle("is-segundo", ver);
   document.getElementById("cartPagoNota").hidden = !ver;
-  document.getElementById("cartCorreo").hidden = !(ver && pagoEnLinea.correo);   // solo lo pide la pasarela
+  desplegar(document.getElementById("cartCorreo"), !!(ver && pagoEnLinea.correo));   // solo lo pide la pasarela
   const notaFecha = document.getElementById("cartFechaNota");
   if (notaFecha) notaFecha.hidden = !ver;   // falta si el navegador guardó la página anterior
   const wsp = document.getElementById("cartCheckout");
@@ -1446,7 +1544,10 @@ document.getElementById("cartPagar").addEventListener("click", async () => {
   const btn = document.getElementById("cartPagar");
   const txt = document.getElementById("cartPagarTxt");
   const antes = txt.textContent;
+  let abriendo = false;
+  const listo = () => { btn.disabled = false; btn.classList.remove("is-cargando"); txt.textContent = antes; };
   btn.disabled = true;
+  btn.classList.add("is-cargando");
   txt.textContent = "Preparando…";
   try {
     const r = await llamarPagos({
@@ -1466,12 +1567,15 @@ document.getElementById("cartPagar").addEventListener("click", async () => {
     if (!pagoEnLinea.prueba) trackEvent("begin_checkout", { currency: "CLP", value: r.total, items: items.map(analyticsItem) });
     // La boleta se recupera si la persona vuelve sin pagar.
     try { sessionStorage.setItem(CARRITO_GUARDADO, JSON.stringify(items.map((it) => [it.id, it.label, it.qty]).concat(placa ? [["placa", placa.texto, 1]] : []))); } catch (e) { /* modo privado */ }
+    // El botón sigue «cargando» hasta que se abre la pasarela (o si la persona vuelve atrás).
+    abriendo = true;
+    window.addEventListener("pageshow", (e) => { if (e.persisted) listo(); }, { once: true });
+    setTimeout(listo, 12000);
     location.href = r.url;
   } catch (e) {
     errorCarrito("No pudimos conectar con el pago. Revisa tu conexión o escríbenos por WhatsApp.");
   } finally {
-    btn.disabled = false;
-    txt.textContent = antes;
+    if (!abriendo) listo();
   }
 });
 // Vuelve a armar la boleta (con los precios de hoy) si quedó un pago a medias.
@@ -1491,7 +1595,7 @@ function recuperarCarrito() {
       const o = p && !p.tagVariant?.match(/agotado|encargo/) && p.prices.find((x) => x.label === label);
       if (o) cart[`${id}::${label}`] = { id, name: p.name, label, price: o.price, emoji: p.emoji, category: p.category, qty };
     });
-    if (Object.keys(cart).length) renderCart();
+    if (Object.keys(cart).length) { renderCart(); revisarPagoEnLinea(); }
   } catch (e) { /* sin boleta guardada */ }
 }
 

@@ -94,7 +94,7 @@
         if (!medido) gtag("event", "purchase", { transaction_id: String(r.pedido), currency: "CLP", value: r.total, items: r.items.map((it) => ({ item_name: it.nombre, item_variant: it.opcion, price: it.precio, quantity: it.cantidad })) });
       }
       const num = r.pedido ? "Nº " + r.pedido : "";
-      return pintar("si", "✓", "¡Pago recibido!", (num ? `<div class="pago-num">Pedido ${num}</div>` : "") +
+      return pintar("si", "✓", "¡Pago recibido!",
         (r.enlace ? "<p>¡Gracias! Tu pago quedó registrado en tu pedido.</p>" : "<p>Tu pedido quedó confirmado. Te escribiremos por WhatsApp para coordinar la hora de entrega.</p>") + detalle(r) +
         "<p>Guarda una captura de esta pantalla.</p>" + wa(`¡Hola! Pagué en línea mi pedido ${num} para el ${dia(r.fecha)}. ${r.enlace ? "¡Gracias!" : "¿Coordinamos la hora?"}`, r.enlace ? "Avisar por WhatsApp" : "Coordinar la hora por WhatsApp", true) + inicio("Volver a la vitrina"), r);
     }

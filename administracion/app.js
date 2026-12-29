@@ -1542,6 +1542,12 @@
         (p.motivo_total ? '<div class="tl-ver-motivo"><dt>Total cambiado a mano</dt><dd>' + esc(p.motivo_total) + "</dd></div>" : "") +
         (p.abono && !pagado(p) ? "<div><dt>Abono</dt><dd>" + plata(p.abono) + "</dd></div>" : "") +
         "<div><dt>Por cobrar</dt><dd class=\"" + (saldo(p) ? "tl-neg" : "tl-pos") + "\">" + (pagado(p) ? "Pagado" : plata(saldo(p))) + "</dd></div>" +
+        // La boleta va como un dato más del pedido, con su botón pequeño al lado
+        (eliminado(p) || !puedeEditar("pedidos") ? ""
+          : '<div class="tl-ver-boleta"><dt>Boleta</dt><dd>' +
+            (p.boleta_enviada ? '<span class="tl-pos">Enviada</span><button type="button" class="tl-bol-btn" data-acc="boleta" aria-label="Quitar marca de boleta enviada">Quitar</button>'
+              : boletaEnLinea(p) ? '<span class="tl-pos">La envió ' + pasarelaDe(p) + "</span>"
+                : '<button type="button" class="tl-bol-btn" data-acc="boleta" aria-label="Marcar boleta enviada">' + IC.boleta + "Marcar enviada</button>") + "</dd></div>") +
         "</dl>" +
         avisoPagoWeb(p) +
         (esDespacho && !costoDespachoDe(p) && !pagado(p) && abierto(p)
@@ -1552,10 +1558,6 @@
         (!eliminado(p) && saldo(p) && puedeEditar("pedidos") ? '<button type="button" class="tl-btn tl-btn--sec tl-ver-link" data-acc="link" title="Enviar link de pago" aria-label="Enviar link de pago">' + IC.enlace + "</button>" : "") + "</div>" +
         (eliminado(p) ? "" : '<button type="button" class="tl-btn tl-btn--full tl-btn--sm ' + (pagado(p) ? "tl-btn--sec" : "tl-btn--oro") + '" style="margin-top:10px" data-acc="pago">' +
         (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>") +
-        (eliminado(p) || !puedeEditar("pedidos") ? ""
-          : p.boleta_enviada ? '<p class="tl-ver-boleta"><button type="button" class="tl-elim-btn" data-acc="boleta">' + IC.boleta + "Quitar marca de boleta</button></p>"
-            : boletaEnLinea(p) ? '<p class="tl-bol-nota">La boleta es el comprobante que ' + pasarelaDe(p) + " envió al correo del cliente.</p>"
-              : '<p class="tl-ver-boleta"><button type="button" class="tl-elim-btn" data-acc="boleta">' + IC.boleta + "Marcar boleta enviada</button></p>") +
         (esDespacho && (p.direccion || p.lat != null)
           ? (p.lat != null ? '<div class="tl-mapa" id="pd-ver-mapa"></div>' : '<div class="tl-aviso" style="margin-top:12px">Esta dirección no tiene pin en el mapa. Edita el pedido y pulsa «Ubicar».</div>') +
             '<div class="tl-modal-acciones" style="margin-top:10px"><a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceGoogleMaps(p)) + '">Google Maps</a>' +
@@ -1565,7 +1567,7 @@
         detallePago(pagoWeb, p) +
         (notas ? '<div class="tl-aviso" style="margin-top:8px;white-space:pre-line"><strong>Notas internas:</strong> ' + esc(notas) + "</div>" : "") +
         (eliminado(p) ? "" : '<div class="tl-campo" style="margin-top:16px"><span>Cambiar estado</span><div class="tl-estados">' +
-        Object.keys(ESTADOS).map((e) => '<button type="button" class="tl-btn tl-btn--sm ' + (ESTADOS[e] === estadoTxt(p) ? "tl-btn--pri" : "tl-btn--sec") + '" data-estado="' + e + '" aria-pressed="' + (ESTADOS[e] === estadoTxt(p)) + '">' + (ICONO_ESTADO[e] || "") + ESTADOS[e] + "</button>").join("") +
+        Object.keys(ESTADOS).map((e) => '<button type="button" class="tl-btn tl-btn--sm tl-est--' + e + '" data-estado="' + e + '" aria-pressed="' + (ESTADOS[e] === estadoTxt(p)) + '">' + (ICONO_ESTADO[e] || "") + ESTADOS[e] + "</button>").join("") +
         "</div></div>") +
         '<div class="tl-modal-acciones tl-ver-acc">' +
         (wa ? 

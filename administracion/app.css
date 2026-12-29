@@ -2291,7 +2291,6 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-dia-chips .tl-bol{width:11px; height:11px; margin:2px 0 0 auto; padding-left:2px; box-sizing:content-box;}
 .tl-dia.is-sel .tl-bol{color:#fff;}
 .tl-bol-chip{display:inline-flex; align-items:center; gap:4px; background:#E6EEF6; color:var(--azul);}
-.tl-bol-nota{margin:10px 0 0; text-align:center; font-size:0.8rem; color:var(--suave);}
 
 /* Datos del pago en línea, en la ficha del pedido */
 .tl-pago-det{margin:8px 0 0; padding:6px 14px; font-size:0.88rem;}
@@ -2403,7 +2402,19 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-ver-fila .tl-btn--full{flex:1; min-width:0; width:auto;}
 .tl-btn.tl-ver-link{flex:none; width:44px; min-height:44px; padding:0; border-radius:12px; justify-content:center; color:var(--azul);}
 .tl-ver-link svg{width:19px; height:19px;}
-.tl-ver-boleta{margin:10px 0 0; text-align:center;}
+.tl-ver-boleta dd{display:flex; align-items:center; justify-content:flex-end; gap:8px; font-family:var(--f-texto);}
+.tl-bol-btn{position:relative; display:inline-flex; align-items:center; gap:4px; height:24px; padding:0 8px; border:1px solid var(--linea); border-radius:8px; background:#fff; color:var(--suave); font:600 0.72rem var(--f-texto); white-space:nowrap; cursor:pointer;}
+.tl-bol-btn::after{content:""; position:absolute; inset:-9px -6px;}  /* zona de toque más amplia que el dibujo */
+.tl-bol-btn svg{flex:none; width:12px; height:12px;}
+.tl-bol-btn:hover{border-color:var(--oro); color:var(--texto);}
+.tl-bol-btn:focus-visible{outline:2px solid var(--oro); outline-offset:2px;}
+/* Cada estado con su color (los mismos de las etiquetas): suave = elegible, lleno = estado actual */
+.tl-est--pendiente{--est:#B85C00; --est-f:#FFF1DC; --est-b:#F0CF9C;}
+.tl-est--listo{--est:#6A3FA0; --est-f:#F2ECFA; --est-b:#D5C3EC;}
+.tl-est--entregado{--est:#1F7A45; --est-f:#E5F3EA; --est-b:#AEDABF;}
+.tl-estados .tl-btn{background:var(--est-f); border:1px solid var(--est-b); color:var(--est);}
+.tl-estados .tl-btn:hover{border-color:var(--est);}
+.tl-estados .tl-btn[aria-pressed="true"]{background:var(--est); border-color:var(--est); color:#fff; box-shadow:0 4px 12px rgba(43,29,18,0.18);}
 .tl-estados .tl-btn{justify-content:center; gap:6px;}
 .tl-estados .tl-btn svg{flex:none; width:17px; height:17px;}
 .tl-modal-acciones.tl-ver-acc{grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:8px; margin-top:16px;}

@@ -378,6 +378,8 @@
     function frame(t) {
       const dt = Math.min((t - (last || t)) / 1000, 0.05);
       last = t;
+      // Con la boleta abierta la nieve descansa (script.js pone esta clase).
+      if (document.documentElement.classList.contains("carrito-abierto")) { if (vivo) anim = requestAnimationFrame(frame); return; }
       tiempo += dt;
       const { v, rafaga } = viento(tiempo);
       // scroll de la página: los copos cercanos se desplazan más (paralaje)

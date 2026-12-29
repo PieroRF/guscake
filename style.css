@@ -2789,9 +2789,13 @@ a.resena-autor:hover{color:var(--gold-deep);}
   overflow:hidden;
   visibility:hidden;
   transform:translateX(100%);
-  transition:transform 0.35s var(--ease), visibility 0s 0.35s;
+  will-change:transform;
+  transition:transform 0.26s cubic-bezier(0.4, 0, 0.7, 0.2), visibility 0s 0.26s;
 }
-.cart-panel.open{transform:translateX(0); visibility:visible; transition:transform 0.35s var(--ease);}
+.cart-panel.open{transform:translateX(0); visibility:visible; transition:transform 0.4s cubic-bezier(0.32, 0.72, 0, 1);}
+/* Responde al primer toque, sin esperar un posible doble toque */
+.cart-btn, .cart-panel button, .cart-panel label{touch-action:manipulation;}
+@keyframes cartSuave{from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;}}
 @media (min-width:600px){ .cart-panel{border-radius:26px 0 0 26px;} }
 .cart-panel [hidden]{display:none !important;}
 
@@ -2823,7 +2827,6 @@ a.resena-autor:hover{color:var(--gold-deep);}
   padding:10px; border-radius:18px; background:#fff; border:1px solid rgba(46,29,20,0.09);
   box-shadow:0 6px 18px -12px rgba(46,29,20,0.35);
 }
-.cart-item--nuevo{animation:cardIn 0.3s var(--ease) both;}
 .cart-item-foto{
   grid-row:span 2; position:relative; width:68px; height:68px; border-radius:13px; overflow:hidden;
   display:grid; place-items:center; font-size:1.7rem; background:linear-gradient(135deg, #F7EBCB, #E9D49C);
@@ -2840,8 +2843,9 @@ a.resena-autor:hover{color:var(--gold-deep);}
 .cart-cant{justify-self:start; display:inline-flex; align-items:center; border-radius:999px; background:#F6ECD3;}
 .cart-cant button{
   width:34px; height:34px; padding:0; border:0; border-radius:50%; background:none; color:var(--espresso);
-  font:600 1.15rem/1 var(--font-body); cursor:pointer; transition:background 0.2s;
+  font:600 1.15rem/1 var(--font-body); cursor:pointer; transition:background 0.2s, transform 0.15s;
 }
+.cart-cant button:active:not(:disabled), .cart-item-remove:active{transform:scale(0.86);}
 .cart-cant button:hover:not(:disabled){background:#E9D49C;}
 .cart-cant button:disabled{opacity:0.3; cursor:default;}
 .cart-cant span{min-width:22px; text-align:center; font-weight:700; font-size:0.9rem;}
@@ -2849,7 +2853,7 @@ a.resena-autor:hover{color:var(--gold-deep);}
 .cart-item button:focus-visible{outline:2px solid var(--gold-deep); outline-offset:1px;}
 
 /* Carrito vacío */
-.cart-empty{margin:0; padding:54px 20px; text-align:center; color:var(--espresso-soft); font-size:0.94rem; line-height:1.5;}
+.cart-empty{animation:cartSuave 0.35s var(--ease) both; margin:0; padding:54px 20px; text-align:center; color:var(--espresso-soft); font-size:0.94rem; line-height:1.5;}
 .cart-empty b{display:block; margin-bottom:6px; font:italic 600 1.3rem var(--font-display); color:var(--espresso);}
 .cart-empty-ico{width:92px; height:92px; margin:0 auto 18px; display:grid; place-items:center; border-radius:50%; font-size:2.5rem; background:linear-gradient(135deg, #F7EBCB, #E9D49C);}
 .cart-empty-btn{margin-top:20px; padding:12px 24px; border:0; border-radius:14px; background:#28110A; color:#FFF6E0; font:600 0.92rem var(--font-body); cursor:pointer;}
@@ -2907,7 +2911,7 @@ a.resena-autor:hover{color:var(--gold-deep);}
 /* Dirección de despacho: calle, número, comuna y más información */
 .cart-dir{
   grid-column:1 / -1; display:grid; grid-template-columns:minmax(0, 1.6fr) minmax(0, 1fr); gap:12px 10px;
-  padding:14px; border-radius:18px; background:#F4E9CF; animation:cardIn 0.3s var(--ease) both;
+  padding:14px; border-radius:18px; background:#F4E9CF;
 }
 .cart-dir-nota{grid-column:1 / -1; margin:0; padding:11px 13px; border-radius:12px; background:#FFFBF0; border-left:4px solid var(--gold); color:var(--espresso); font-size:0.82rem; line-height:1.45;}
 
@@ -2925,7 +2929,7 @@ a.resena-autor:hover{color:var(--gold-deep);}
 .cart-placa-check{flex:none; width:22px; height:22px; display:grid; place-items:center; border:1.5px solid #CDBB93; border-radius:7px; background:#fff;}
 .cart-placa-op input:checked ~ .cart-placa-check{background:#28110A; border-color:#28110A;}
 .cart-placa-op input:checked ~ .cart-placa-check::after{content:""; width:6px; height:11px; margin-top:-3px; border:solid #FFE38A; border-width:0 2.2px 2.2px 0; transform:rotate(45deg);}
-.cart-placa-caja{padding:2px 12px 12px; animation:cardIn 0.3s var(--ease) both;}
+.cart-placa-caja{padding:2px 12px 12px;}
 .cart-placa-caja[hidden]{display:none;}
 .cart-placa-cuenta{margin:6px 2px 0; font-size:0.76rem; color:var(--espresso-soft);}
 .cart-placa-cuenta.is-tope{color:#1F7A45; font-weight:600;}
@@ -2985,6 +2989,9 @@ a.resena-autor:hover{color:var(--gold-deep);}
 .cart-pagar:hover{transform:translateY(-1px); box-shadow:0 12px 20px -10px rgba(40,17,10,0.85);}
 .cart-pagar:active{transform:scale(0.985);}
 .cart-pagar:disabled{opacity:0.7; cursor:progress; transform:none;}
+.cart-pagar.is-cargando .cart-pagar-ico svg{display:none;}
+.cart-pagar.is-cargando .cart-pagar-ico::before{content:""; width:17px; height:17px; border:2.5px solid rgba(255,217,94,0.3); border-top-color:#FFD95E; border-radius:50%; animation:cartGira 0.7s linear infinite;}
+@keyframes cartGira{to{transform:rotate(360deg);}}
 .cart-pagar:focus-visible{outline:3px solid var(--gold); outline-offset:3px;}
 .cart-checkout.is-segundo{background:#FBF5E6; color:#28110A; border:1.5px solid #E3D6BA; box-shadow:none;}
 .cart-checkout.is-segundo:hover{background:#F6ECD3; border-color:#D9C48F; box-shadow:none;}
@@ -2994,7 +3001,7 @@ a.resena-autor:hover{color:var(--gold-deep);}
 .cart-pago-nota a{color:inherit; text-decoration:underline;}
 .cart-pago-nota svg{display:inline-block; width:13px; height:13px; margin-right:2px; vertical-align:-2px; color:#1F7A45;}
 .cart-fecha-nota{grid-column:1 / -1; margin:-4px 0 0; font-size:0.78rem; line-height:1.4; color:var(--espresso-soft);}
-.cart-datos-error{margin:0 0 10px; padding:9px 13px; border-radius:12px; background:#FCECEE; color:#A3263A; font-size:0.86rem; font-weight:500;}
+.cart-datos-error{animation:cartSuave 0.25s var(--ease) both; margin:0 0 10px; padding:9px 13px; border-radius:12px; background:#FCECEE; color:#A3263A; font-size:0.86rem; font-weight:500;}
 @media (max-height:740px){
   .cart-pie{padding-top:10px; padding-bottom:calc(9px + env(safe-area-inset-bottom));}
   .cart-total{margin-bottom:8px;}
@@ -3022,7 +3029,7 @@ a.resena-autor:hover{color:var(--gold-deep);}
   z-index:50;
   opacity:0;
   pointer-events:none;
-  transition:opacity 0.35s var(--ease);
+  transition:opacity 0.3s ease;
 }
 .cart-overlay.open{
   opacity:1;
@@ -3031,7 +3038,7 @@ a.resena-autor:hover{color:var(--gold-deep);}
 
 @media (prefers-reduced-motion: reduce){
   html{scroll-behavior:auto;}
-  .cart-item, .cart-dir, .cart-checkout{animation:none; transition:none;}
+  .cart-item, .cart-empty, .cart-datos-error, .cart-panel button{animation:none; transition:none;}
   .btn, .cart-panel, .cart-panel.open, .cart-overlay, .product-card, .resena-card{animation:none; transition:none;}
   /* Sin desplazamiento automático: el visor pasa a recorrerse con scroll
      manual, y se oculta la copia clonada de tarjetas (ya no hace falta). */
