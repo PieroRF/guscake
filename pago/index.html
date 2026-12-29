@@ -7,7 +7,7 @@
      que el código del pedido no llegue a las estadísticas. Va primero. -->
 <script>
 (function () {
-  var q = new URLSearchParams(location.search), v = { ref: q.get("ref") || q.get("external_reference") || "", pago: q.get("payment_id") || q.get("collection_id") || "" };
+  var q = new URLSearchParams(location.search), v = { ref: q.get("ref") || q.get("external_reference") || "", pago: q.get("payment_id") || q.get("collection_id") || "", vuelta: q.get("v") === "1" };
   try {
     if (v.ref) { sessionStorage.setItem("gc_pago_ref", JSON.stringify(v)); history.replaceState(null, "", location.pathname); }
     else v = JSON.parse(sessionStorage.getItem("gc_pago_ref")) || v;
@@ -18,7 +18,12 @@
 <script src="../consent.js" defer></script>
 <script src="../legal-modal.js" defer></script>
 <script src="../secciones.js"></script>
-<title>Resultado de tu pago | GusCake</title>
+<title>Tu pago | GusCake</title>
+<!-- Vista previa al enviar un link de pago por WhatsApp -->
+<meta property="og:site_name" content="GusCake">
+<meta property="og:title" content="Paga tu pedido de GusCake">
+<meta property="og:description" content="Revisa el detalle de tu pedido y paga en línea con Mercado Pago.">
+<meta property="og:image" content="https://guscake.cl/img/og-image.png">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#1F1108">

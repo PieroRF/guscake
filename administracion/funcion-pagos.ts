@@ -24,13 +24,17 @@
 //   crear  → recalcula el pedido con los precios de la base de datos y
 //            prepara el pago. Lo que diga el navegador sobre precios no vale.
 //   estado → estado de un pago (lo usa la página /pago/).
+//   link   → SOLO el equipo, con su sesión del panel: prepara un link de pago
+//            para un pedido que ya existe (botón «Enviar link de pago»).
+//   pagar  → el cliente abre ese link, escribe su correo y va a Mercado Pago.
 //   ?flow=aviso  → aviso de Flow. Solo trae un token: el pago se consulta
 //                  directamente a Flow, así un aviso falso no sirve.
 //   ?flow=volver → Flow devuelve aquí al cliente y se le lleva a /pago/.
 //   Aviso de Mercado Pago (webhook): se comprueba la firma y después se
 //   consulta la orden directamente a Mercado Pago.
 //
-// El pedido entra al panel SOLO cuando la pasarela confirma el pago.
+// El pedido entra al panel (o queda pagado, si fue con un link) SOLO cuando
+// la pasarela confirma el pago.
 // =====================================================================
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -38,6 +42,7 @@ const HORAS_ANTICIPACION = 48;   // solo para pagos en línea
 const HORA_APERTURA = 9;         // el plazo se cuenta hasta la apertura (09:00) del día de entrega
 const DIAS_MAXIMO = 120;
 const MINUTOS_PARA_PAGAR = 60;
+const HORAS_LINK = 24;           // cuánto dura un link de pago enviado desde el panel
 const ZONA = "America/Santiago";
 const MP = "https://api.mercadopago.com";
 const NOMBRE: Record<string, string> = { flow: "Flow", mercadopago: "Mercado Pago" };
@@ -283,7 +288,7 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
   if (porHora.count >= 80 || porFono.count >= 8) throw new Aviso("Hay muchos intentos seguidos. Espera unos minutos o escríbenos por WhatsApp.");
 
   // Se guarda el pedido calculado; los intentos sin pago se borran solos a los 30 días.
-  await db.from("pagos_web").delete().is("pedido_id", null).in("estado", ["creado", "pendiente", "rechazado"]).lt("creado", desde(30 * 24 * 60));
+  await db.from("pagos_web").delete().eq("pago_id", "").in("estado", ["creado", "pendiente", "rechazado"]).lt("creado", desde(30 * 24 * 60));
   const vence = new Date(Date.now() + MINUTOS_PARA_PAGAR * 60e3);
   const linea = (it: Item) => `${it.nombre}${/^precio único$/i.test(it.opcion) ? "" : ` (${it.opcion})`}`;
   const datos = {
@@ -390,12 +395,18 @@ async function avisoFlow(db: Db, req: Request) {
 // cuando alguien abre su boleta) encuentra el pago igual.
 async function repasar(db: Db) {
   const hace = (min: number) => new Date(Date.now() - min * 60e3).toISOString();
-  const { data } = await db.from("pagos_web").select("ref, pasarela, modo, preferencia").in("estado", ["creado", "pendiente"])
+  const { data } = await db.from("pagos_web").select("ref, pasarela, modo, preferencia").in("estado", ["creado", "pendiente"]).neq("preferencia", "")
     .gte("creado", hace(3 * 24 * 60)).lt("creado", hace(4)).lt("consultado", hace(20)).order("consultado").limit(4);
   for (const f of data ?? []) {
-    if (!f.preferencia) continue;
     await db.from("pagos_web").update({ consultado: new Date().toISOString() }).eq("ref", f.ref);
     try { await revisar(db, f); } catch (e) { console.error("Repaso de pagos:", e); }
+  }
+  // Pagos aprobados a los que todavía les falta el N.° de operación oficial.
+  const { data: sinNumero } = await db.from("pagos_web").select("ref, preferencia, pago_id").eq("pasarela", "mercadopago").eq("operacion", "").neq("pago_id", "")
+    .gte("creado", hace(30 * 24 * 60)).lt("consultado", hace(20)).order("consultado").limit(2);
+  for (const f of sinNumero ?? []) {
+    await db.from("pagos_web").update({ consultado: new Date().toISOString() }).eq("ref", f.ref);
+    try { await revisarMP(db, f.pago_id); } catch (e) { console.error("Repaso de pagos:", e); }
   }
 }
 const revisar = (db: Db, f: { pasarela: string; preferencia: string; modo: string }) =>
@@ -415,7 +426,6 @@ async function mp(metodo: "GET" | "POST", ruta: string, cuerpo?: unknown, clave 
 }
 
 async function crearMP(ref: string, items: Item[], linea: (it: Item) => string, total: number, cupon: string, descuento: number, envio: number, comuna: string, correo: string, fecha: string, origen: string, m: string): Promise<Cobro> {
-  const volver = `${origen}/pago/?ref=${ref}`;
   // Los montos van como texto y sin decimales. La suma debe dar el total exacto.
   const lineas = descuento
     ? [{ title: `Pedido GusCake (con cupón ${cupon})`, quantity: 1, unit_price: String(total) }]
@@ -423,22 +433,28 @@ async function crearMP(ref: string, items: Item[], linea: (it: Item) => string, 
       ...items.map((it) => ({ title: linea(it).slice(0, 150), quantity: it.cantidad, unit_price: String(it.precio) })),
       ...(envio ? [{ title: `Despacho a ${comuna}`, quantity: 1, unit_price: String(envio) }] : []),
     ];
+  return await ordenMP(ref, lineas, total, `Pedido GusCake para el ${fecha.split("-").reverse().join("-")}`, correo, origen, m, ref);
+}
+
+// Crea la orden en Mercado Pago. «clave» evita que un reintento la duplique.
+async function ordenMP(ref: string, lineas: { title: string; quantity: number; unit_price: string }[], total: number, descripcion: string, correo: string, origen: string, m: string, clave: string): Promise<Cobro> {
+  const volver = `${origen}/pago/?ref=${ref}`;
   try {
     const r = await mp("POST", "/v1/orders", {
       type: "online",
       processing_mode: "manual",
       capture_mode: "automatic_async",
       external_reference: ref,
-      description: `Pedido GusCake para el ${fecha.split("-").reverse().join("-")}`,
+      description: descripcion,
       total_amount: String(total),
       expiration_time: `PT${MINUTOS_PARA_PAGAR}M`,
       payer: { email: correo },
       items: lineas,
       config: {
-        online: { success_url: volver, pending_url: volver, failure_url: volver, auto_return: "all" },
+        online: { success_url: volver + "&v=1", pending_url: volver + "&v=1", failure_url: volver, auto_return: "all" },
         payment_method: { not_allowed_types: ["ticket"] },   // sin pago en efectivo: puede tardar días
       },
-    }, ref);
+    }, clave);
     if (m === "real" && /^ORDTST/i.test(String(r.datos?.id ?? ""))) {
       console.error("PAGO_MODO dice «real», pero MP_ACCESS_TOKEN es el de prueba.");
       return { id: "", url: "" };
@@ -458,17 +474,39 @@ async function crearMP(ref: string, items: Item[], linea: (it: Item) => string, 
 // ---------------------------------------------------------------------
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-// Consulta una orden a Mercado Pago y anota el resultado.
-async function revisarMP(db: Db, id: string) {
+// N.° de operación oficial (12 dígitos): el que ven GusCake y el cliente en
+// Mercado Pago. No es el código de la orden (ORD…) ni el del intento (PAY…).
+const esOperacion = (v: unknown) => /^\d{6,20}$/.test(String(v ?? ""));
+// deno-lint-ignore no-explicit-any
+const operacionEn = (pagos: any): string => {
+  const p = (Array.isArray(pagos) ? pagos : []).find((x) => x?.status === "processed" && esOperacion(x?.reference?.id));
+  return p ? String(p.reference.id) : "";
+};
+async function buscarOperacion(ref: string, usada: string): Promise<string> {
+  try {
+    const r = await mp("GET", `/v1/payments/search?external_reference=${ref}&sort=date_created&criteria=desc`);
+    const ids = (r.datos?.results ?? [])
+      .filter((x: { external_reference?: string; status?: string }) => x.external_reference === ref && /^(approved|refunded|charged_back|in_mediation)$/.test(x.status ?? ""))
+      .map((x: { id?: unknown }) => String(x.id ?? "")).filter((x: string) => esOperacion(x) && x !== usada);
+    return ids.length === 1 ? ids[0] : "";   // si hay dudas, no se inventa
+  } catch (e) { console.error("Búsqueda del N.° de operación:", e); return ""; }
+}
+
+// Consulta una orden a Mercado Pago y anota el resultado. «avisada» es el
+// N.° de operación que venía en el aviso firmado de Mercado Pago.
+async function revisarMP(db: Db, id: string, avisada = "") {
   const r = await mp("GET", `/v1/orders/${encodeURIComponent(id)}`);
   if (r.status === 404 || r.status === 400) return;
   if (!r.ok) throw new Error(`Mercado Pago respondió ${r.status}`);
   const o = r.datos, ref = String(o?.external_reference ?? "");
   if (!o?.id || !UUID.test(ref)) return;   // cobro hecho por otra vía (link de pago, etc.)
-  const { data: fila, error: errFila } = await db.from("pagos_web").select("modo, pasarela, preferencia").eq("ref", ref).maybeSingle();
+  const { data: fila, error: errFila } = await db.from("pagos_web").select("*").eq("ref", ref).maybeSingle();
   if (errFila) throw errFila;
-  // Solo vale la orden que creó esta función para ese pedido.
-  if (!fila || fila.pasarela !== "mercadopago" || fila.preferencia !== o.id) return;
+  // Solo valen las órdenes que creó esta función para ese pedido. Un link de
+  // pago puede tener varias (una por intento): datos.ordenes guarda las anteriores.
+  if (!fila || fila.pasarela !== "mercadopago") return;
+  const anterior = fila.preferencia !== o.id;
+  if (anterior && !(fila.datos?.ordenes ?? []).includes(o.id)) return;
   if (fila.modo === "real" && /^ORDTST/i.test(o.id)) return;   // un pago de prueba nunca paga un pedido real
   // deno-lint-ignore no-explicit-any
   const tx: any = o.transactions ?? {};
@@ -480,13 +518,13 @@ async function revisarMP(db: Db, id: string) {
     refunded: "devuelto", charged_back: enDisputa ? "disputa" : "contracargo",
   } as Record<string, string>)[o.status];
   if (!estado) return;
+  if (anterior && (estado === "pendiente" || estado === "rechazado")) return;   // un intento viejo no cambia el actual
   const total = Math.round(Number(o.total_amount) || 0);
   const devuelto = (tx.refunds ?? []).filter((d: { status?: string }) => d.status === "processed")
     .reduce((s: number, d: { amount?: unknown }) => s + Math.round(Number(d.amount) || 0), 0);
   const pagos = tx.payments ?? [];
   // deno-lint-ignore no-explicit-any
   const p: any = pagos.find((x: { status?: string }) => x.status === "processed") ?? pagos[pagos.length - 1] ?? {};
-  const operacion = p.reference?.id ?? p.payment_method?.reference ?? "";
   const { error } = await db.rpc("aplicar_pago_web", {
     p_ref: ref,
     p_pago_id: String(o.id),
@@ -494,16 +532,167 @@ async function revisarMP(db: Db, id: string) {
     // El precio de la orden, no lo que pagó el cliente: con cuotas puede incluir intereses.
     p_monto: !o.currency || o.currency === "CLP" ? total : 0,
     p_devuelto: estado === "devuelto" ? devuelto || total : devuelto,
-    p_medio: texto([p.payment_method?.type, p.payment_method?.id, operacion && `pago ${operacion}`].filter(Boolean).join(" "), 60),
+    p_medio: texto([p.payment_method?.type, p.payment_method?.id].filter(Boolean).join(" "), 60),
   });
   if (error) throw error;
+
+  // El N.° oficial reemplaza al código de la orden en el panel y las notas.
+  if (estado === "pendiente" || estado === "rechazado" || (fila.operacion && fila.pago_id === o.id)) return;
+  const operacion = operacionEn(pagos) || avisada || await buscarOperacion(ref, fila.operacion ?? "");
+  if (!operacion) return console.error("Mercado Pago no informó el N.° de operación de", o.id);
+  const { error: errOp } = await db.rpc("anotar_operacion", { p_ref: ref, p_pago_id: String(o.id), p_operacion: operacion });
+  if (errOp) console.error("No se guardó el N.° de operación (¿falta ejecutar supabase.sql?):", errOp.message);
+}
+
+// ---------------------------------------------------------------------
+// Link de pago: el equipo aprueba un pedido del panel y le manda al cliente
+// un link para pagar lo que falta. Aquí no rigen las 48 horas ni el
+// interruptor del panel: lo aprobó una persona del equipo.
+// ---------------------------------------------------------------------
+type Pedido = { id: number; total: number; abono: number; pago: string; estado: string };
+const saldoDe = (p: Pedido) => Math.max(0, (p.total || 0) - (p.abono || 0));
+
+// ¿Por qué no se puede pagar este link? ("" = se puede)
+function motivoLink(f: { pago_id: string; total: number; vence: string }, p: Pedido | null) {
+  if (f.pago_id || p?.pago === "pagado") return "pagado";
+  if (!p || p.estado === "cancelado") return "anulado";
+  if (saldoDe(p) !== f.total) return "cambio";
+  return new Date(f.vence).getTime() <= Date.now() ? "vencido" : "";
+}
+const MOTIVO_LINK: Record<string, string> = {
+  pagado: "Este pedido ya está pagado. No necesitas pagar de nuevo.",
+  anulado: "Este pedido ya no está activo. Escríbenos por WhatsApp.",
+  cambio: "El monto de tu pedido cambió. Pídenos un link nuevo por WhatsApp.",
+  vencido: "Este link ya venció. Pídenos uno nuevo por WhatsApp.",
+};
+async function leerPedido(db: Db, id: unknown, columnas = "id, total, abono, pago, estado") {
+  if (!id) return null;
+  const { data, error } = await db.from("pedidos").select(columnas).eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+async function link(db: Db, d: Record<string, unknown>, req: Request) {
+  // 1) ¿Quién llama? Alguien del equipo, con permiso para modificar pedidos.
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: quien, error: errQuien } = token ? await db.auth.getUser(token) : { data: null, error: null };
+  if (errQuien || !quien?.user) throw new Aviso("Tu sesión expiró. Vuelve a ingresar al panel.");
+  const { data: perfil, error: errPerfil } = await db.from("perfiles").select("rol, activo, permisos").eq("id", quien.user.id).maybeSingle();
+  if (errPerfil) throw errPerfil;
+  if (!perfil?.activo || !(perfil.rol === "admin" || perfil.permisos == null || perfil.permisos.includes("pedidos"))) {
+    throw new Aviso("Tu perfil no permite enviar links de pago.");
+  }
+  if (pasarela() !== "mercadopago") throw new Aviso("El link de pago solo funciona con Mercado Pago.");
+  if (modo() !== "real" || !habilitado("")) throw new Aviso("El pago en línea no está en modo real: revisa PAGO_MODO y MP_ACCESS_TOKEN en los secretos de Supabase.");
+
+  const id = Number(d.pedido);
+  if (!Number.isSafeInteger(id) || id < 1) throw new Aviso("No encontramos ese pedido.");
+
+  // 2) ¿El cliente ya pagó, o está pagando, con un link anterior?
+  const abiertos = () => db.from("pagos_web").select("ref, estado, total, pasarela, modo, preferencia, vence").eq("pedido_id", id).eq("enlace", true).eq("pago_id", "").order("creado", { ascending: false }).limit(5);
+  let { data: previos, error: errPrevios } = await abiertos();
+  if (errPrevios) {
+    if (/enlace/.test(errPrevios.message ?? "")) throw new Aviso("Falta ejecutar el supabase.sql actualizado en Supabase para enviar links de pago.");
+    throw errPrevios;
+  }
+  const conOrden = previos.filter((f: { preferencia: string }) => f.preferencia);
+  if (conOrden.length) {
+    await Promise.all(conOrden.map((f: { pasarela: string; preferencia: string; modo: string }) => revisar(db, f).catch((e: unknown) => console.error("Revisión de links:", e))));
+    ({ data: previos, error: errPrevios } = await abiertos());
+    if (errPrevios) throw errPrevios;
+  }
+  const p = await leerPedido(db, id, "*");
+  if (!p) throw new Aviso("No encontramos ese pedido.");
+  if (p.pago === "pagado") throw new Aviso("Este pedido ya está pagado.");
+  if (p.estado === "cancelado") throw new Aviso("Este pedido está eliminado. Restáuralo para cobrarlo.");
+  if (previos.some((f: { estado: string }) => f.estado === "pendiente")) throw new Aviso("El cliente ya pagó con un link y Mercado Pago lo está revisando. Espera el resultado antes de enviar otro.");
+  const total = saldoDe(p);
+  if (total <= 0) throw new Aviso("Este pedido no tiene un monto por cobrar. Edítalo y agrega el total.");
+  if (total > 10000000) throw new Aviso("El monto es muy alto para un link de pago.");
+
+  // 3) Lo que verá el cliente. Si las partes no suman el total (se cambió a
+  // mano), se muestran los productos sin precio para no confundir.
+  const lista: Item[] = (Array.isArray(p.items) ? p.items : []).map((it: Record<string, unknown>) => ({
+    slug: String(it.slug ?? ""), nombre: texto(it.nombre, 120), opcion: texto(it.opcion, 60),
+    precio: Math.round(Number(it.precio) || 0), cantidad: Math.max(1, Math.round(Number(it.cantidad) || 1)),
+  })).filter((it: Item) => it.nombre);
+  const cuadra = lista.length > 0 && lista.every((it) => it.precio > 0) &&
+    lista.reduce((s, it) => s + it.precio * it.cantidad, 0) - (p.descuento || 0) + (p.costo_despacho || 0) === p.total;
+  const items = lista.length ? lista.map((it) => (cuadra ? it : { ...it, precio: 0 })) : [{ slug: "", nombre: p.producto, opcion: "", precio: 0, cantidad: 1 }];
+  const datos = {
+    cliente: p.cliente, telefono: p.telefono, fecha: p.fecha_entrega, entrega: p.entrega, direccion: p.direccion, items,
+    cupon: p.cupon ?? "", descuento: cuadra ? p.descuento || 0 : 0, costo_despacho: cuadra ? p.costo_despacho || 0 : 0,
+    total: p.total, abono: p.abono || 0, producto: p.producto, detalle: p.detalle ?? "", por: quien.user.id,
+  };
+
+  // 4) Se reutiliza el link anterior si el monto es el mismo; los demás se vencen.
+  const vence = new Date(Date.now() + HORAS_LINK * 3600e3).toISOString();
+  const igual = previos.find((f: { total: number }) => f.total === total);
+  let ref = igual?.ref as string;
+  if (igual) {
+    const { data: antes, error: errAntes } = await db.from("pagos_web").select("datos").eq("ref", ref).single();
+    if (errAntes) throw errAntes;
+    const { error } = await db.from("pagos_web").update({ vence, datos: { ...datos, ordenes: antes.datos?.ordenes ?? [] } }).eq("ref", ref);
+    if (error) throw error;
+  } else {
+    const { data: fila, error } = await db.from("pagos_web").insert({ pasarela: "mercadopago", modo: "real", telefono: texto(p.telefono, 20), datos, total, vence, enlace: true, pedido_id: id }).select("ref").single();
+    if (error) throw error;
+    ref = fila.ref;
+  }
+  const { error: errOtros } = await db.from("pagos_web").update({ vence: new Date().toISOString() }).eq("pedido_id", id).eq("enlace", true).eq("pago_id", "").neq("ref", ref);
+  if (errOtros) throw errOtros;
+  return { url: `https://www.guscake.cl/pago/?ref=${ref}`, total, horas: HORAS_LINK };
+}
+
+async function pagar(db: Db, d: Record<string, unknown>, origen: string) {
+  const ref = String(d.ref ?? "").toLowerCase();
+  const correo = texto(d.correo, 80);
+  if (!UUID.test(ref)) throw new Aviso("No encontramos ese pago.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) throw new Aviso("Escribe un correo válido: ahí te llegará el comprobante del pago.", "correo");
+  const leer = async () => {
+    const { data, error } = await db.from("pagos_web").select("*").eq("ref", ref).maybeSingle();
+    if (error) throw error;
+    if (!data?.enlace) throw new Aviso("No encontramos ese pago.");
+    return data;
+  };
+  let f = await leer();
+  if (pasarela() !== "mercadopago" || modo() !== f.modo || !habilitado("")) throw new Aviso("El pago en línea no está disponible por ahora. Escríbenos por WhatsApp.");
+
+  // Un intento anterior que sigue abierto se reutiliza: así no hay dos cobros a la vez.
+  if (f.preferencia && !f.pago_id) {
+    const r = await mp("GET", `/v1/orders/${encodeURIComponent(f.preferencia)}`).catch(() => null);
+    if (!r?.ok) throw new Aviso("Mercado Pago no respondió. Intenta de nuevo en un momento o escríbenos por WhatsApp.");
+    await revisarMP(db, f.preferencia);
+    f = await leer();
+    if (f.pago_id || f.estado === "pendiente" || f.estado === "revisar") return { recargar: true };
+    if (r.datos?.status === "created" && !motivoLink(f, await leerPedido(db, f.pedido_id))) return { url: f.url };
+  }
+  const motivo = motivoLink(f, await leerPedido(db, f.pedido_id));
+  if (motivo) throw new Aviso(MOTIVO_LINK[motivo]);
+  const ordenes = f.datos.ordenes ?? [];
+  if (ordenes.length >= 20) throw new Aviso("Hay muchos intentos con este link. Pídenos ayuda por WhatsApp.");
+
+  const nombre = `Pedido GusCake Nº ${f.pedido_id}${f.datos.abono ? " (saldo)" : ""}`;
+  const cobro = await ordenMP(ref, [{ title: nombre, quantity: 1, unit_price: String(f.total) }], f.total, nombre, correo, origen, f.modo, crypto.randomUUID());
+  if (!cobro.url) {
+    if (cobro.correoMalo) throw new Aviso("Mercado Pago no aceptó ese correo. Revísalo e intenta de nuevo.", "correo");
+    throw new Aviso("Mercado Pago no respondió. Intenta de nuevo en un momento o escríbenos por WhatsApp.");
+  }
+  // Si dos pestañas pagan al mismo tiempo, vale la primera orden que se guardó.
+  const { data: guardada, error } = await db.from("pagos_web")
+    .update({ preferencia: cobro.id, url: cobro.url, estado: "creado", creado: new Date().toISOString(), datos: { ...f.datos, ordenes: [...ordenes, cobro.id] } })
+    .eq("ref", ref).eq("preferencia", f.preferencia).eq("pago_id", "").select("ref");
+  if (error) throw error;
+  if (guardada?.length) return { url: cobro.url };
+  f = await leer();
+  return f.pago_id ? { recargar: true } : { url: f.url };
 }
 
 async function estado(db: Db, d: Record<string, unknown>) {
   const ref = String(d.ref ?? "").toLowerCase();
   if (!UUID.test(ref)) throw new Aviso("No encontramos ese pago.");
   const leer = async () => {
-    const { data, error } = await db.from("pagos_web").select("ref, pasarela, modo, estado, total, datos, preferencia, url, vence, pedido_id").eq("ref", ref).maybeSingle();
+    const { data, error } = await db.from("pagos_web").select("*").eq("ref", ref).maybeSingle();
     if (error) throw error;
     if (!data) throw new Aviso("No encontramos ese pago.");
     return data;
@@ -522,13 +711,15 @@ async function estado(db: Db, d: Record<string, unknown>) {
     }
   }
   // Una orden rechazada no se reutiliza: se paga de nuevo desde la boleta.
-  const porPagar = f.estado === "creado" && new Date(f.vence).getTime() > Date.now();
+  const porPagar = !f.enlace && f.estado === "creado" && new Date(f.vence).getTime() > Date.now();
   // Nada de nombre, teléfono ni dirección: el enlace podría compartirse.
   return {
     estado: f.estado, pasarela: NOMBRE[f.pasarela], prueba: f.modo !== "real", total: f.total, pedido: f.pedido_id,
     fecha: f.datos.fecha, entrega: f.datos.entrega, costo_despacho: f.datos.costo_despacho, descuento: f.datos.descuento,
     items: f.datos.items.map((it: Item) => ({ nombre: it.nombre, opcion: it.opcion, cantidad: it.cantidad, precio: it.precio })),
     url: porPagar ? f.url : "",
+    // Link de pago: «motivo» dice por qué no se puede pagar ("" = se puede).
+    ...(f.enlace && { enlace: true, abono: f.datos.abono || 0, motivo: motivoLink(f, await leerPedido(db, f.pedido_id)) }),
   };
 }
 
@@ -551,7 +742,9 @@ async function aviso(db: Db, req: Request, url: URL) {
   if (!(await firmaValida(req, id))) return 401;
   const tipo = url.searchParams.get("type") ?? url.searchParams.get("topic") ?? "";
   if (!/^order/i.test(tipo) || !/^ORD[A-Z0-9]{8,60}$/i.test(id)) return 200;
-  await revisarMP(db, id.toUpperCase());   // si falla, responde 500 y Mercado Pago reintenta
+  const cuerpo = await req.json().catch(() => null);
+  const avisada = String(cuerpo?.data?.id ?? "").toUpperCase() === id.toUpperCase() ? operacionEn(cuerpo.data.transactions?.payments) : "";
+  await revisarMP(db, id.toUpperCase(), avisada);   // si falla, responde 500 y Mercado Pago reintenta
   return 200;
 }
 
@@ -597,6 +790,11 @@ Deno.serve(async (req: Request) => {
       return responder(await crear(db, d, /^https:/.test(o) && ORIGENES.test(o) ? o : "https://guscake.cl"));
     }
     if (d.accion === "estado") return responder(await estado(db, d));
+    if (d.accion === "link") return responder(await link(db, d, req));
+    if (d.accion === "pagar") {
+      const o = req.headers.get("Origin") ?? "";
+      return responder(await pagar(db, d, /^https:/.test(o) && ORIGENES.test(o) ? o : "https://www.guscake.cl"));
+    }
     return responder({ error: "Acción desconocida." }, 400);
   } catch (e) {
     if (e instanceof Aviso) return responder({ error: e.message, campo: e.campo }, 422);

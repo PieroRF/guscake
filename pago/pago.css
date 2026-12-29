@@ -9,6 +9,7 @@
 .pago-ico--si{background:#1F7A45;}
 .pago-ico--no{background:#B3263A;}
 .pago-ico--duda{background:#D9A94F; color:#28110A;}
+.pago-ico--link{background:#28110A; color:#FFE38A;}
 .pago-ico--espera{border:6px solid #F0D9A0; border-top-color:#28110A; animation:pagoGira 0.9s linear infinite;}
 @keyframes pagoGira{to{transform:rotate(360deg);}}
 .pago-prueba{display:inline-block; margin-bottom:14px; padding:6px 14px; border-radius:999px; background:#FCECEE; color:#A3263A; font-weight:700; font-size:0.82rem;}
@@ -20,5 +21,16 @@
 .pago-btn{display:flex; align-items:center; justify-content:center; min-height:52px; margin-top:10px; padding:10px 18px; border-radius:16px; border:1.5px solid #28110A; color:#28110A; font-weight:600; text-decoration:none;}
 .pago-btn--pri{background:linear-gradient(135deg, #3A1A0C, #28110A); color:#FFF6E0;}
 .pago-btn:focus-visible{outline:3px solid var(--gold); outline-offset:3px;}
+button.pago-btn{width:100%; font-family:inherit; font-size:1rem; cursor:pointer;}
+button.pago-btn:disabled{opacity:0.75; cursor:progress;}
+.pago-form{margin:0; text-align:left;}
+.pago-form label{display:block; margin-bottom:6px; font-weight:600; color:#28110A;}
+.pago-form input{width:100%; min-height:50px; padding:10px 14px; border:1.5px solid rgba(46,29,20,0.35); border-radius:14px; background:#fff; color:#28110A; font:500 1rem var(--font-body);}
+.pago-form input:focus-visible{outline:3px solid var(--gold); outline-offset:2px;}
+.pago-form input[aria-invalid="true"]{border-color:#B3263A;}
+.pago-form small{display:block; margin-top:6px; color:var(--espresso-soft); font-size:0.84rem;}
+.pago-caja .pago-error{margin:8px 0 0; color:#A3263A; font-weight:600; font-size:0.92rem;}
+.pago-error:empty{display:none;}
+.pago-caja .pago-seguro{margin:14px 0 0; font-size:0.84rem;}
 .pago-legal, .pago-legal a{color:#F0D9A0; font-size:0.86rem;}
 @media (prefers-reduced-motion:reduce){.pago-ico--espera{animation-duration:3s;}}

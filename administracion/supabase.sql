@@ -1177,7 +1177,9 @@ grant execute on function public.registrar_ingreso(text, boolean, text, text) to
 -- PAGOS EN LÍNEA (Flow o Mercado Pago) · los maneja la Edge Function «pagos»
 -- =====================================================================
 -- Datos del pago en cada pedido.
---   pago_id       = número de operación de la pasarela ('' = no pagó en línea)
+--   pago_id       = código interno del pago en la pasarela ('' = no pagó en línea).
+--                   En Mercado Pago es el de la orden (ORD…): no se muestra.
+--   pago_operacion = N.° de operación oficial de Mercado Pago (el que se muestra)
 --   pago_pasarela = '' | flow | mercadopago
 --   pago_estado   = '' | aprobado | devuelto | disputa | contracargo
 --   pago_devuelto = monto devuelto al cliente (devolución total o parcial)
@@ -1187,6 +1189,7 @@ alter table public.pedidos add column if not exists pago_estado   text    not nu
 alter table public.pedidos add column if not exists pago_devuelto int     not null default 0;
 alter table public.pedidos add column if not exists pago_prueba   boolean not null default false;
 alter table public.pedidos add column if not exists pago_pasarela text   not null default '';
+alter table public.pedidos add column if not exists pago_operacion text  not null default '';
 update public.pedidos set pago_pasarela = 'mercadopago' where pago_id <> '' and pago_pasarela = '';
 -- El número se puede repetir entre pasarelas, y entre pruebas y pagos reales.
 drop index if exists public.pedidos_pago_id;
@@ -1210,6 +1213,11 @@ create table if not exists public.pagos_web (
   pedido_id    bigint references public.pedidos(id) on delete set null
 );
 alter table public.pagos_web add column if not exists pasarela text not null default 'mercadopago';
+-- true = link de pago enviado desde el panel: paga un pedido que YA existe (pedido_id).
+alter table public.pagos_web add column if not exists enlace boolean not null default false;
+create index if not exists pagos_web_pedido on public.pagos_web (pedido_id);
+-- N.° de operación oficial de Mercado Pago del pago aprobado.
+alter table public.pagos_web add column if not exists operacion text not null default '';
 create index if not exists pagos_web_creado on public.pagos_web (creado desc);
 -- Nadie la lee ni la cambia desde la página: solo la función del servidor.
 alter table public.pagos_web enable row level security;
@@ -1227,11 +1235,15 @@ declare
   v_id bigint;
   v_nota text;
   v_con  text;
+  v_op   text;
+  p      public.pedidos;
 begin
   select * into v from public.pagos_web where ref = p_ref for update;
   if not found then return null; end if;
   d := v.datos;
   v_con := case v.pasarela when 'flow' then 'Flow' else 'Mercado Pago' end;
+  -- En Mercado Pago esto se cambia enseguida por el N.° oficial (anotar_operacion).
+  v_op  := case v.pasarela when 'flow' then 'Operación Nº ' else 'Orden ' end || p_pago_id;
 
   -- 1) Todavía no hay pago aprobado para este pedido.
   if v.pago_id = '' then
@@ -1244,8 +1256,48 @@ begin
       update public.pagos_web set estado = 'revisar' where ref = p_ref;
       return null;
     end if;
-    v_nota := 'Pagado en línea con ' || v_con || '. Operación Nº ' || p_pago_id || coalesce(' (' || nullif(btrim(p_medio), '') || ')', '') || '.';
+    v_nota := 'Pagado en línea con ' || v_con || '. ' || v_op || coalesce(' (' || nullif(btrim(p_medio), '') || ')', '') || '.';
     if v.modo = 'prueba' then v_nota := 'PEDIDO DE PRUEBA: no es una venta real, no lo prepares. ' || v_nota; end if;
+
+    -- Link de pago: se paga el pedido que ya está en el panel, sin crear otro.
+    if v.enlace then
+      -- Aviso en el panel (Actividad) a nombre de quien preparó el link.
+      insert into public.actividad (usuario, nombre, texto)
+      select u.id, v_con, left('recibió el pago del pedido de ' || (d->>'cliente'), 160) || ': $' || replace(to_char(v.total, 'FM999,999,999'), ',', '.')
+        from auth.users u where u.id::text = d->>'por';
+      select * into p from public.pedidos where id = v.pedido_id for update;
+      if found then
+        v_nota := 'Pagó $' || replace(to_char(v.total, 'FM999,999,999'), ',', '.') || ' con el link de pago (' || v_con || '). ' || v_op || coalesce(' (' || nullif(btrim(p_medio), '') || ')', '') || '.';
+        if p.pago = 'pagado' then
+          -- Ya estaba pagado (transferencia u otro link): no se toca el pago anterior.
+          update public.pedidos
+             set notas = btrim(notas || E'\nOJO, PAGO REPETIDO: el pedido ya estaba pagado. ' || v_nota || ' Devuélvelo en ' || v_con || '.', E'\n'),
+                 web_revisado = case when origen = 'web' then false else web_revisado end
+           where id = p.id;
+        else
+          if p.estado = 'cancelado' then
+            v_nota := v_nota || E'\nOJO: el pedido estaba eliminado cuando se pagó. Restáuralo o devuelve el dinero en ' || v_con || '.';
+          end if;
+          if v.total < p.total - p.abono then
+            v_nota := v_nota || E'\nOJO: el total del pedido subió después de enviar el link. Falta cobrar la diferencia.';
+          elsif v.total > p.total - p.abono then
+            v_nota := v_nota || E'\nOJO: el total del pedido bajó después de enviar el link. Devuelve la diferencia en ' || v_con || '.';
+          end if;
+          update public.pedidos
+             set pago          = case when v.total >= p.total - p.abono then 'pagado' else 'pendiente' end,
+                 abono         = case when v.total >= p.total - p.abono then abono else abono + v.total end,
+                 notas         = btrim(notas || E'\n' || v_nota, E'\n'),
+                 pago_pasarela = v.pasarela, pago_id = p_pago_id, pago_operacion = '', pago_estado = 'aprobado',
+                 pago_devuelto = coalesce(p_devuelto, 0), pago_prueba = v.modo = 'prueba',
+                 web_revisado  = case when origen = 'web' then false else web_revisado end
+           where id = p.id;
+        end if;
+        update public.pagos_web set estado = 'aprobado', pago_id = p_pago_id where ref = p_ref;
+        return p.id;
+      end if;
+      -- El pedido se borró de la base: se vuelve a crear abajo para no perder el pago.
+      v_nota := v_nota || E'\nOJO: se pagó con un link, pero el pedido original ya no existe. Se creó de nuevo con sus datos.';
+    end if;
     if (d->>'fecha')::date <= (now() at time zone 'America/Santiago')::date + 1 then
       v_nota := v_nota || E'\nOJO: el pago se aprobó muy cerca de la fecha de entrega. Confírmala con el cliente.';
     end if;
@@ -1262,11 +1314,13 @@ begin
 
   -- 2) El cliente pagó dos veces lo mismo: se avisa en el pedido para devolver uno.
   if v.pago_id <> p_pago_id then
-    if p_estado = 'aprobado' then
+    -- datos.repetidos recuerda cuáles ya se avisaron (Mercado Pago repite los avisos).
+    if p_estado = 'aprobado' and not coalesce(d->'repetidos', '[]'::jsonb) ? p_pago_id then
+      update public.pagos_web set datos = d || jsonb_build_object('repetidos', coalesce(d->'repetidos', '[]'::jsonb) || to_jsonb(p_pago_id)) where ref = p_ref;
       update public.pedidos
-         set notas = notas || E'\nOJO, PAGO REPETIDO: también se recibió la operación Nº ' || p_pago_id || '. Devuélvela en ' || v_con || '.',
+         set notas = notas || E'\nOJO, PAGO REPETIDO: también se recibió otro pago. ' || v_op || '. Devuélvelo en ' || v_con || '.',
              web_revisado = false
-       where id = v.pedido_id and position('operación Nº ' || p_pago_id in notas) = 0;
+       where id = v.pedido_id and position(p_pago_id in notas) = 0;
     end if;
     return v.pedido_id;
   end if;
@@ -1279,11 +1333,40 @@ begin
          pago_devuelto = greatest(0, coalesce(p_devuelto, 0)),
          pago          = case when p_estado in ('devuelto', 'contracargo') then 'pendiente' when p_estado = 'aprobado' and pago_estado <> 'aprobado' then 'pagado' else pago end,
          web_revisado  = false
-   where id = v.pedido_id and (pago_estado <> p_estado or pago_devuelto <> greatest(0, coalesce(p_devuelto, 0)));
+   where id = v.pedido_id and pago_id = p_pago_id and (pago_estado <> p_estado or pago_devuelto <> greatest(0, coalesce(p_devuelto, 0)));
   return v.pedido_id;
 end $$;
 revoke all on function public.aplicar_pago_web(uuid, text, text, int, int, text) from public, anon, authenticated;
 grant execute on function public.aplicar_pago_web(uuid, text, text, int, int, text) to service_role;
+
+-- Guarda el N.° de operación oficial de Mercado Pago y lo pone en el pedido y
+-- en sus notas, en lugar del código interno de la orden.
+create or replace function public.anotar_operacion(p_ref uuid, p_pago_id text, p_operacion text)
+returns void
+language plpgsql security definer set search_path = public as $$
+declare v_pedido bigint;
+begin
+  if p_operacion !~ '^[0-9]{6,20}$' or coalesce(p_pago_id, '') = '' then return; end if;
+  update public.pagos_web set operacion = p_operacion where ref = p_ref and pago_id = p_pago_id and operacion <> p_operacion;
+  select pedido_id into v_pedido from public.pagos_web where ref = p_ref;
+  update public.pedidos
+     set pago_operacion = case when pago_id = p_pago_id then p_operacion else pago_operacion end,
+         notas = replace(replace(notas, 'Orden ' || p_pago_id, 'Operación Nº ' || p_operacion), p_pago_id, p_operacion)
+   where id = v_pedido and pago_pasarela in ('', 'mercadopago')
+     and ((pago_id = p_pago_id and pago_operacion <> p_operacion) or position(p_pago_id in notas) > 0);
+end $$;
+revoke all on function public.anotar_operacion(uuid, text, text) from public, anon, authenticated;
+grant execute on function public.anotar_operacion(uuid, text, text) to service_role;
+
+-- Primera venta con Mercado Pago (pedido 46): se corrige su N.° de operación.
+do $$
+declare f record;
+begin
+  for f in select w.ref, w.pago_id from public.pagos_web w join public.pedidos p on p.id = w.pedido_id
+            where p.id = 46 and p.total = 1000 and p.pago_operacion = '' and p.pago_id = w.pago_id and p.pago_id like 'ORD01MB16HR4%' loop
+    perform public.anotar_operacion(f.ref, f.pago_id, '196870513331');
+  end loop;
+end $$;
 
 -- =====================================================================
 -- PRIMER ADMINISTRADOR

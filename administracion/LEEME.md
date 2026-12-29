@@ -183,10 +183,20 @@ El cliente paga el 100% en la boleta de la página, para entregas con 48 horas d
 2. Cambia `PAGO_MODO` a `real`. El botón aparece de inmediato para todos.
 3. Haz una compra chica con una tarjeta tuya y revisa el panel, Mercado Pago y el comprobante.
 
+**Link de pago (pedidos aprobados por ti, también para el mismo día)**
+1. Anota o abre el pedido en el panel y revisa que el total esté bien (con el despacho, si corresponde).
+2. Pulsa **Enviar link de pago → Enviar por WhatsApp**. El mensaje ya lleva el monto y el link. También puedes copiarlo.
+3. El cliente abre el link, escribe su correo y paga. El pedido queda **pagado solo** y aparece un aviso en el panel.
+- Cobra lo que falta: el total menos el abono. Dura 24 horas; si se vence o cambias el total, vuelve a pulsar el botón y envía el nuevo.
+- Funciona aunque el **Pago en línea** esté desactivado para los clientes, y no exige las 48 horas. Solo con Mercado Pago y en modo real.
+- Si el cliente ya te transfirió, márcalo como pagado: el link deja de servir. Si alcanzó a pagar dos veces, el pedido dice **PAGO REPETIDO** en las notas y debes devolver uno.
+- Necesita el `supabase.sql` y el `funcion-pagos.ts` actualizados (en ese orden).
+
 **Uso diario**
 - **Activarlo o desactivarlo:** panel → **Página web → Ajustes → Pago en línea**. Desactivado, queda solo WhatsApp. Quien ya estaba en la página de pago puede terminar (tiene hasta 60 minutos) y su pedido entra igual al panel. Si el panel avisa que falta actualizar la función, vuelve a pegar `funcion-pagos.ts` (parte A, paso 3). `PAGO_MODO` en `apagado` también lo apaga, y manda sobre el panel.
 - **Días sin entregas** (feriados, vacaciones): agrégalos en **Días bloqueados**; si no, alguien puede pagar para ese día. Los domingos ya están cerrados.
 - **Devoluciones:** se hacen en Mercado Pago (total o parcial, por ejemplo el 85%) y el panel se entera solo. Eliminar un pedido en el panel **no** devuelve el dinero.
+- **N.° de operación:** el panel, las notas del pedido y el comprobante muestran el mismo número que Mercado Pago (12 dígitos). El código que empieza con `ORD` es interno y no se muestra.
 - **Correo del cliente:** Mercado Pago lo exige y ahí llega el comprobante. GusCake no lo guarda en el pedido.
 - **Tarifas de despacho:** están en `despacho.js` y en `funcion-pagos.ts`. Si cambias una, cambia las dos y vuelve a pegar la función en Supabase.
 - **El botón no aparece:** revisa el interruptor del panel, que `PAGO_MODO` diga `real` y que **Verify JWT** esté desactivado. En prueba, que el código sea idéntico y tenga 12 caracteres o más.

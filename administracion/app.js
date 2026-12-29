@@ -924,6 +924,11 @@
       try { r = await base.guardarContenido(clave, filas); }
       catch (ex) { throw /check constraint|contenido_clave/i.test((ex && ex.message) || "") ? { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía)." } : ex; }
       anotar("actualizó la página web (" + (HOJAS_NOMBRE[clave] || clave) + ")"); return r; };
+    if (base.funcion) a.funcion = async (nombre, cuerpo) => {
+      const r = await base.funcion(nombre, cuerpo);
+      if (nombre === "pagos" && cuerpo && cuerpo.accion === "link") anotar("preparó un link de pago del pedido Nº " + cuerpo.pedido);
+      return r;
+    };
     if (base.subirFoto) a.subirFoto = async (blob, nombre) => { guardia("fotos"); return base.subirFoto(blob, nombre); };
     if (base.cambiarClave) a.cambiarClave = async (clave) => { const r = await base.cambiarClave(clave); anotar("cambió su contraseña"); return r; };
     return a;
@@ -980,7 +985,8 @@
     if (!esAdmin() || canalActividad || !api.escucharActividad) return;
     try {
       canalActividad = api.escucharActividad((fila) => {
-        if (!fila || fila.usuario === S.user.id) return;
+        // Los pagos recibidos se avisan siempre, aunque el link lo haya enviado esta misma persona.
+        if (!fila || (fila.usuario === S.user.id && fila.nombre !== "Mercado Pago")) return;
         nuevoEvento({ id: fila.id, nombre: fila.nombre, texto: fila.texto, creado: fila.creado });
       });
     } catch (e) { canalActividad = null; }
@@ -1204,12 +1210,14 @@
     return '<span class="tl-pago tl-pago--' + (pagado(p) && !raro ? "si" : "no") + '">' + (raro || (pagado(p) ? (p.pago_id ? "Pagado en línea" : "Pagado") : "Pago pendiente")) + "</span>" +
       (p.pago_prueba ? '<span class="tl-pago tl-pago--no">PRUEBA</span>' : "");
   };
+  // N.° de operación oficial: en Mercado Pago, el de 12 dígitos (no el código ORD…).
+  const operacionDe = (p) => p.pago_operacion || (p.pago_id && !/^ORD/i.test(p.pago_id) ? p.pago_id : "");
   // Cuadro con el detalle del pago en línea, en la ficha del pedido.
   function avisoPagoWeb(p) {
     if (!p.pago_id) return "";
     const dev = p.pago_devuelto || 0;
     return '<div class="tl-aviso tl-aviso-envio">' + (p.pago_prueba ? "<strong>🧪 Pedido de prueba.</strong> No es dinero real: puedes eliminarlo.<br>" : "") +
-      "<strong>💳 " + (PAGO_WEB[p.pago_estado] || "Pagado en línea con " + pasarelaDe(p)) + ".</strong> Operación Nº " + esc(p.pago_id) + "." +
+      "<strong>💳 " + (PAGO_WEB[p.pago_estado] || (pagado(p) ? "Pagado en línea con " : "Abono recibido en línea con ") + pasarelaDe(p)) + ".</strong> " + (operacionDe(p) ? "N.° de operación " + esc(operacionDe(p)) + "." : "El N.° de operación aún no llega: puedes verlo en Mercado Pago.") +
       (dev ? " Devuelto al cliente: <strong>" + plata(dev) + "</strong>." : "") +
       (p.pago_estado === "disputa" || p.pago_estado === "contracargo" ? " El cliente desconoció el pago: responde en " + pasarelaDe(p) + " lo antes posible." : "") +
       (eliminado(p) && !dev && !p.pago_prueba ? " El pedido está eliminado: si corresponde, haz la devolución desde " + pasarelaDe(p) + "." : "") + "</div>";
@@ -1310,9 +1318,8 @@
       }
       texto("Gus Cake", X + 176, 112, "italic 600 60px " + T, "#FBF1D3");
       texto("Comprobante de pedido", X + 176, 160, "400 31px " + S, "#F0D9A0");
-      if (p.id != null) texto("N° " + p.id, D, 112, "700 38px " + S, "#FBF1D3", "right");
       const hoy = new Date();
-      texto(pad(hoy.getDate()) + "-" + pad(hoy.getMonth() + 1) + "-" + hoy.getFullYear(), D, 160, "400 27px " + S, "#F0D9A0", "right");
+      texto(pad(hoy.getDate()) + "-" + pad(hoy.getMonth() + 1) + "-" + hoy.getFullYear(), D, 160, "400 31px " + S, "#F0D9A0", "right");
       let y = 306;
       const col = (W - X * 2 - 40) / 2, x2 = X + col + 40;
       const dato = (t, v, x, y0, max) => { texto(t.toUpperCase(), x, y0, "600 22px " + S, SUAVE); return bloque(v, x, y0 + 40, max, "600 32px " + S, CAFE, 42); };
@@ -1320,7 +1327,16 @@
       const f = fechaLarga(p.fecha_entrega);
       const b = dato("Entrega", f.charAt(0).toUpperCase() + f.slice(1) + (p.hora_entrega ? ", " + hora(p.hora_entrega) + "\u00a0h" : ""), x2, y, col);
       y = Math.max(a, b) + 22;
-      y = (p.entrega === "delivery" ? dato("Despacho a domicilio", p.direccion || "Dirección por confirmar", X, y, D - X) : dato("Modalidad", "Retiro en tienda", X, y, D - X)) + 6;
+      // N.° de operación: el mismo que ve el cliente en el comprobante de Mercado Pago.
+      const op = p.pago_estado === "devuelto" || p.pago_estado === "contracargo" ? "" : operacionDe(p);
+      if (p.entrega === "delivery") {
+        y = dato("Despacho a domicilio", p.direccion || "Dirección por confirmar", X, y, D - X);
+        if (op) y = dato("N.° de operación " + pasarelaDe(p), op, X, y + 22, D - X);
+      } else {
+        const izq = dato("Modalidad", "Retiro en tienda", X, y, col);
+        y = op ? Math.max(izq, dato("N.° de operación", op, x2, y, col)) : izq;
+      }
+      y += 6;
       raya(y, "#E6D9BF"); y += 58;
       texto("Tu pedido", X, y, "600 40px " + T, CAFE); y += 56;
       d.items.forEach((it) => {
@@ -1486,6 +1502,7 @@
             ? "La tarifa a " + esc(DESP.comunaDe(p.direccion)) + " es " + plata(DESP.tarifa(DESP.comunaDe(p.direccion))) + "."
             : "Esta comuna no tiene tarifa: acuerda el valor con el cliente.") + ' Pulsa <strong>Editar</strong> y agrégalo para que se sume al total.</div>' : "") +
         '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" style="margin-top:10px" data-acc="comprobante">Comprobante</button>' +
+        (!eliminado(p) && saldo(p) && puedeEditar("pedidos") ? '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--pri" style="margin-top:10px" data-acc="link">Enviar link de pago</button>' : "") +
         (eliminado(p) ? "" : '<button type="button" class="tl-btn tl-btn--full tl-btn--sm ' + (pagado(p) ? "tl-btn--sec" : "tl-btn--oro") + '" style="margin-top:10px" data-acc="pago">' +
         (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>") +
         (esDespacho && (p.direccion || p.lat != null)
@@ -1543,6 +1560,7 @@
         } catch (ex) { toast(errMsg(ex), true); }
       }
       if (b.dataset.acc === "comprobante") return verComprobante(p);
+      if (b.dataset.acc === "link") return linkDePago(p, b);
       if (b.dataset.acc === "editar") { m.cerrar(); formPedido(p, null, alCambiar); }
       if (b.dataset.acc === "borrar") {
         eliminarPedido(p, () => { m.cerrar(); alCambiar(); });
@@ -1553,6 +1571,35 @@
           toast("Pedido restaurado"); m.cerrar(); alCambiar();
         } catch (ex) { toast(errorEliminar(ex), true); }
       }
+    });
+  }
+
+  // Prepara el link de Mercado Pago para lo que falta pagar. Lo crea la función
+  // «pagos»; cuando el cliente paga, el pedido queda pagado solo.
+  async function linkDePago(p, boton) {
+    let r;
+    try {
+      r = await conBoton(boton, () => api.funcion("pagos", { accion: "link", pedido: p.id }));
+      if (!r || !/^https:\/\//.test(r.url || "")) throw { message: "Acción desconocida" };
+    } catch (ex) {
+      const t = (ex && ex.message) || "";
+      return toast(t === "FUNCION_NO_INSTALADA" || /Acción desconocida/i.test(t) ? "Falta actualizar la función «pagos» en Supabase (guía, paso 16)." : errMsg(ex), true);
+    }
+    const wa = numeroWhatsApp(p.telefono), abono = p.abono || 0;
+    const msg = "Hola " + p.cliente + " 👋 Tu pedido de Gus Cake para el " + fechaLarga(p.fecha_entrega) + " está aprobado.\n\n" +
+      (abono ? "Saldo a pagar (ya descontado tu abono de " + plata(abono) + "): " : "Total a pagar: ") + "*" + plata(r.total) + "*\n\n" +
+      "Paga aquí con Mercado Pago:\n" + r.url + "\n\nEl link dura " + r.horas + " horas. ¡Gracias!";
+    const m = abrirModal({
+      titulo: "Link de pago",
+      html: '<div class="tl-link-monto"><span>' + (abono ? "Saldo por cobrar" : "Total por cobrar") + "</span><strong>" + plata(r.total) + "</strong><small>" + esc(p.cliente) + " · Pedido Nº " + esc(p.id) + "</small></div>" +
+        (p.entrega === "delivery" && !costoDespachoDe(p) ? '<div class="tl-aviso tl-aviso-envio"><strong>🚚 El despacho no está incluido.</strong> Si vas a cobrarlo, edita el pedido y agrégalo antes de enviar el link.</div>' : "") +
+        '<a class="tl-btn tl-btn--oro tl-btn--full" style="margin-top:14px" data-link-wa target="_blank" rel="noopener" href="https://wa.me/' + wa + "?text=" + encodeURIComponent(msg) + '">' + IC.whatsapp + "Enviar por WhatsApp</a>" +
+        '<button type="button" class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:10px" data-link-copiar>Copiar link</button>' +
+        '<p class="tl-link-nota">' + (wa ? "" : "Este pedido no tiene teléfono: WhatsApp te pedirá elegir el contacto. ") + "Dura " + esc(r.horas) + " horas. Cuando el cliente pague, el pedido se marcará como pagado solo. Si cambias el total, envía un link nuevo.</p>",
+    });
+    m.el.querySelector("[data-link-copiar]").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(r.url); toast("Link copiado"); }
+      catch (e) { window.prompt("Copia el link:", r.url); }
     });
   }
 
