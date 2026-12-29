@@ -906,6 +906,16 @@ function despachoCarrito() {
   if (v === "otra") return { otra: true, comuna: f.elements.otra_comuna.value.trim(), costo: 0 };
   return { comuna: v, costo: v ? GC_DESPACHO.tarifa(v) : 0 };
 }
+// Extra de la boleta: placa con un mensaje personalizado. El precio también está
+// en administracion/funcion-pagos.ts y en encargos/arma-tu-torta.js: si lo cambias, cámbialo en los tres.
+const PLACA = { precio: 1000, palabras: 3, nombre: "Placa con mensaje" };
+// null = sin placa. {texto, precio}; el texto puede estar vacío mientras lo escriben.
+function placaCarrito() {
+  const f = document.getElementById("cartDatos");
+  const marca = f && f.elements.placa;
+  if (!marca || !marca.checked) return null;
+  return { texto: f.elements.placa_texto.value.replace(/\s+/g, " ").trim(), precio: PLACA.precio };
+}
 function renderCart() {
   const cartItems = document.getElementById("cartItems");
   const cartTotal = document.getElementById("cartTotal");
@@ -954,10 +964,16 @@ function renderCart() {
   if (envio) {
     lineaEnvio.innerHTML = envio.costo ? `Despacho ${escapeHTML(envio.comuna)} <b>${clp(envio.costo)}</b>` : `Despacho: ${envio.otra ? "por evaluar" : "elige tu comuna"}`;
   }
+  const placa = placaCarrito();
+  const lineaPlaca = document.getElementById("cartPlaca");
+  if (lineaPlaca) {
+    lineaPlaca.hidden = !placa;
+    if (placa) lineaPlaca.innerHTML = `Placa <b>${clp(placa.precio)}</b>`;
+  }
   const lineaSub = document.getElementById("cartSubtotal");
-  lineaSub.hidden = !desc && !(envio && envio.costo);
+  lineaSub.hidden = !desc && !placa && !(envio && envio.costo);
   lineaSub.innerHTML = `Productos <b>${clp(total)}</b>`;
-  const totalFinal = total - desc + (envio ? envio.costo : 0);
+  const totalFinal = total - desc + (placa ? placa.precio : 0) + (envio ? envio.costo : 0);
   // El total se escribe antes que el resto: si algo del pago falla, el monto igual queda bien.
   // La nota aparece solo si la boleta tiene algún producto con descuento.
   const notas = notasDescuento(keys.map(k => cart[k]), false);
@@ -1162,6 +1178,40 @@ function guardarDatosCliente() {
   } catch (e) { /* datos viejos o dañados: se ignoran */ }
   mostrarDireccion();
 })();
+// Placa con mensaje: al marcarla se abre el cuadro para escribir (máximo 3 palabras).
+(function iniciarPlaca() {
+  const marca = campoCarrito("placa"), campo = campoCarrito("placa_texto");
+  if (!marca || !campo) return;
+  const cuenta = document.getElementById("cartPlacaCuenta");
+  document.getElementById("cartPlacaPrecio").textContent = "+" + clp(PLACA.precio);
+  let anterior = "";
+  const contar = () => {
+    const n = campo.value.trim() ? campo.value.trim().split(/\s+/).length : 0;
+    cuenta.textContent = n ? `${n} de ${PLACA.palabras} palabras` : `Máximo ${PLACA.palabras} palabras`;
+    cuenta.classList.toggle("is-tope", n >= PLACA.palabras);
+  };
+  const limitar = () => {
+    const palabras = campo.value.trim().split(/\s+/);
+    if (palabras.length > PLACA.palabras) {
+      // Al final se corta lo que sobra; en medio del texto se deja como estaba.
+      const alFinal = campo.selectionStart === campo.value.length;
+      campo.value = alFinal || !anterior ? palabras.slice(0, PLACA.palabras).join(" ") : anterior;
+    } else if (palabras.length === PLACA.palabras && /\s$/.test(campo.value)) {
+      campo.value = campo.value.trimEnd();   // no deja empezar una cuarta palabra
+    }
+    anterior = campo.value;
+    contar();
+  };
+  campo.addEventListener("input", (e) => { if (!e.isComposing) limitar(); });
+  campo.addEventListener("compositionend", limitar);
+  marca.addEventListener("change", () => {
+    mostrarPlaca();
+    renderCart();
+    if (marca.checked) campo.focus();
+  });
+  window.mostrarPlaca = () => { document.getElementById("cartPlacaCaja").hidden = !marca.checked; limitar(); };
+  mostrarPlaca();
+})();
 // Botón «Aplicar» del cupón.
 (function iniciarCupon() {
   const btn = document.getElementById("cartCuponBtn");
@@ -1243,6 +1293,8 @@ function validarDatosCarrito() {
     if (!campoCarrito("numero").value.trim()) return errorCarrito("Escribe la numeración (si no tiene, pon S/N).", campoCarrito("numero"));
     if (!envio.comuna) return errorCarrito(envio.otra ? "Escribe tu comuna." : "Elige la comuna de despacho.", campoCarrito(envio.otra ? "otra_comuna" : "comuna"));
   }
+  const placa = placaCarrito();
+  if (placa && !/[\p{L}\p{N}]/u.test(placa.texto)) return errorCarrito("Escribe el mensaje de la placa, o desmárcala si no la quieres.", campoCarrito("placa_texto"));
   errorCarrito("");
   return true;
 }
@@ -1280,7 +1332,8 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
   const descuento = descuentoCupon(subtotalPedido);
   const envio = despachoCarrito();
   const costoEnvio = envio ? envio.costo : 0;
-  const totalPedido = subtotalPedido - descuento + costoEnvio;
+  const placa = placaCarrito();
+  const totalPedido = subtotalPedido - descuento + (placa ? placa.precio : 0) + costoEnvio;
   const cuponTxt = descuento ? ` — Cupón ${cuponCarrito.codigo}: −${clp(descuento)}` : "";
   const notasPromo = notasDescuento(items, true);
   const promoTxt = notasPromo.length
@@ -1297,8 +1350,9 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
     `Entrega: ${fechaTexto(fecha)}`,
     envio ? `Despacho a: ${direccion}` : "Retiro en tienda",
     "",
-    envio || descuento ? `Productos: ${clp(subtotalPedido)}` : "",
+    envio || descuento || placa ? `Productos: ${clp(subtotalPedido)}` : "",
     descuento ? `Cupón ${cuponCarrito.codigo}: −${clp(descuento)}` : "",
+    placa ? `Placa con mensaje “${placa.texto}”: ${clp(placa.precio)}` : "",
     costoEnvio ? `Despacho ${envio.comuna}: ${clp(costoEnvio)}` : "",
     envio && envio.otra ? `Total sin despacho: ${clp(totalPedido)}` : `*Total a pagar: ${clp(totalPedido)}*`,
     envio && envio.otra ? `¿Hacen despacho a ${envio.comuna}? ¿Qué valor tendría?` : "",
@@ -1306,15 +1360,17 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
   registrarPedidoWeb({
     cliente: nombre,
     telefono,
-    producto: resumen,
-    detalle: items.map(it => `${it.qty} × ${it.name} (${it.label}) — ${clp(it.price * it.qty)}`).join("\n"),
+    producto: resumen + (placa ? `, 1x Placa “${placa.texto}”` : ""),
+    detalle: items.map(it => `${it.qty} × ${it.name} (${it.label}) — ${clp(it.price * it.qty)}`)
+      .concat(placa ? `1 × ${PLACA.nombre} “${placa.texto}” — ${clp(placa.precio)}` : []).join("\n"),
     fecha,
     entrega,
     direccion,
     total: totalPedido,
     costo_despacho: costoEnvio,
     notas: [promoTxt, cuponTxt, envio && envio.otra ? `Despacho a ${envio.comuna} por evaluar: el total no lo incluye.` : ""].filter(Boolean).map(t => t.replace(/^ — /, "")).join("\n"),
-    items: items.map(it => ({ slug: it.id, nombre: it.name, opcion: it.label, precio: it.price, cantidad: it.qty })),
+    items: items.map(it => ({ slug: it.id, nombre: it.name, opcion: it.label, precio: it.price, cantidad: it.qty }))
+      .concat(placa ? { slug: "placa", nombre: PLACA.nombre, opcion: "", precio: placa.precio, cantidad: 1, nota: placa.texto } : []),
     cupon: descuento ? cuponCarrito.codigo : "",
     descuento,
   });
@@ -1386,6 +1442,7 @@ document.getElementById("cartPagar").addEventListener("click", async () => {
   const subtotal = items.reduce((s, it) => s + it.price * it.qty, 0);
   const descuento = descuentoCupon(subtotal);
   const envio = despachoCarrito();
+  const placa = placaCarrito();
   const btn = document.getElementById("cartPagar");
   const txt = document.getElementById("cartPagarTxt");
   const antes = txt.textContent;
@@ -1402,12 +1459,13 @@ document.getElementById("cartPagar").addEventListener("click", async () => {
       ...(envio && { comuna: envio.comuna, calle: campoCarrito("calle").value, numero: campoCarrito("numero").value, info: campoCarrito("info").value }),
       items: items.map((it) => ({ slug: it.id, nombre: it.name, opcion: it.label, cantidad: it.qty })),
       cupon: descuento ? cuponCarrito.codigo : "",
-      esperado: subtotal - descuento + (envio ? envio.costo : 0),
+      ...(placa && { placa: placa.texto }),
+      esperado: subtotal - descuento + (placa ? placa.precio : 0) + (envio ? envio.costo : 0),
     });
     if (!r.url) return errorCarrito(r.error || "No pudimos preparar el pago. Intenta de nuevo o escríbenos por WhatsApp.", r.campo && campoCarrito(r.campo));
     if (!pagoEnLinea.prueba) trackEvent("begin_checkout", { currency: "CLP", value: r.total, items: items.map(analyticsItem) });
     // La boleta se recupera si la persona vuelve sin pagar.
-    try { sessionStorage.setItem(CARRITO_GUARDADO, JSON.stringify(items.map((it) => [it.id, it.label, it.qty]))); } catch (e) { /* modo privado */ }
+    try { sessionStorage.setItem(CARRITO_GUARDADO, JSON.stringify(items.map((it) => [it.id, it.label, it.qty]).concat(placa ? [["placa", placa.texto, 1]] : []))); } catch (e) { /* modo privado */ }
     location.href = r.url;
   } catch (e) {
     errorCarrito("No pudimos conectar con el pago. Revisa tu conexión o escríbenos por WhatsApp.");
@@ -1424,6 +1482,11 @@ function recuperarCarrito() {
     sessionStorage.removeItem(CARRITO_GUARDADO);
     if (Object.keys(cart).length) return;
     guardado.forEach(([id, label, qty]) => {
+      if (id === "placa" && campoCarrito("placa")) {
+        campoCarrito("placa").checked = true;
+        campoCarrito("placa_texto").value = label;
+        return mostrarPlaca();
+      }
       const p = PRODUCTS.find((x) => x.id === id);
       const o = p && !p.tagVariant?.match(/agotado|encargo/) && p.prices.find((x) => x.label === label);
       if (o) cart[`${id}::${label}`] = { id, name: p.name, label, price: o.price, emoji: p.emoji, category: p.category, qty };

@@ -45,6 +45,9 @@ const ARMA_TORTA_AJUSTES = {
   mensajeMax: 28,          // largo máximo del mensaje escrito en la torta
   anticipacionDias: 2,     // fecha más próxima que se puede elegir (48 horas)
   whatsapp: "56920679622",
+  // Extra "Placa con mensaje". El mismo precio está en script.js y en
+  // administracion/funcion-pagos.ts (PLACA): si lo cambias, cámbialo en los tres.
+  placa: { precio: 1000, palabras: 3, nombre: "Placa con mensaje" },
 };
 
 // ---------- Lista de respaldo (misma estructura que la planilla) ----------
@@ -229,7 +232,7 @@ const TORTA_RESPALDO = [
     ];
 
     // Nada parte elegido: el precio aparece solo cuando están todos los pasos.
-    const state = { tamano: null, bizcocho: null, relleno: null, cobertura: null, extras: new Set(), mensaje: "", fecha: "",
+    const state = { tamano: null, bizcocho: null, relleno: null, cobertura: null, extras: new Set(), mensaje: "", placa: { on: false, texto: "" }, fecha: "",
       cliente: { nombre: "", telefono: "", entrega: "retiro", direccion: "" } };
     // Datos de contacto: se recuerdan en este navegador (los comparte con la boleta de la portada).
     const DATOS_CLIENTE = "gc_datos_cliente";
@@ -237,6 +240,9 @@ const TORTA_RESPALDO = [
     if (state.cliente.entrega !== "delivery") state.cliente.entrega = "retiro";
     const contactoOk = () => state.cliente.nombre.trim().length >= 2 &&
       (state.cliente.entrega !== "delivery" || state.cliente.direccion.trim().length >= 5);
+    // La placa es opcional, pero si se marca hay que escribir su mensaje.
+    const placaOk = () => !state.placa.on || /[\p{L}\p{N}]/u.test(state.placa.texto);
+    const placaPrecio = () => (state.placa.on ? A.placa.precio : 0);
     let step = 0;
 
     const round500 = (n) => Math.round(n / 500) * 500;
@@ -251,7 +257,7 @@ const TORTA_RESPALDO = [
     function total() {
       let t = state.tamano.precio + surcharge(state.bizcocho) + surcharge(state.relleno) + surcharge(state.cobertura);
       C.extras.forEach(e => { if (state.extras.has(e.id)) t += e.extra; });
-      return t;
+      return t + placaPrecio();
     }
 
     // ---------- Fechas ----------
@@ -320,6 +326,11 @@ const TORTA_RESPALDO = [
               <rect x="241" y="40" width="2.4" height="62" fill="#B98935"/>
               <path d="M242 52c-12-14-30 2-12 16l12 10 12-10c18-14 0-30-12-16z" fill="#D9A94F" stroke="#B98935" stroke-width="1.5"/>
             </g>
+            <g class="at-deco at-deco--placa">
+              <rect x="157.5" y="70" width="5" height="32" rx="1.5" fill="#B98935"/>
+              <rect x="86" y="42" width="148" height="34" rx="9" fill="#FFFDF6" stroke="#D9A94F" stroke-width="2.5"/>
+              <text class="at-placa-text" x="160" y="65" text-anchor="middle"></text>
+            </g>
             <g class="at-plaque">
               <rect class="at-plaque-bg" x="92" y="158" width="136" height="34" rx="7"/>
               <text class="at-plaque-text" x="160" y="182" text-anchor="middle"></text>
@@ -352,10 +363,20 @@ const TORTA_RESPALDO = [
               <small class="at-hint" id="atFechaHint">Pide con al menos 48 horas de anticipación. Entregamos de lunes a sábado.</small>
             </label>
             <label class="at-field">
-              <span>Mensaje en la torta <small>(opcional)</small></span>
+              <span>Mensaje escrito en la torta <small>(opcional, sin costo)</small></span>
               <input type="text" id="atMensaje" maxlength="${A.mensajeMax}" placeholder="Ej: ¡Feliz cumple, Sofi!" autocomplete="off">
               <small class="at-counter" id="atCounter">0/${A.mensajeMax}</small>
             </label>
+            <div class="cart-placa at-placa" id="atPlaca">
+              <label class="cart-placa-op"><input type="checkbox" name="placa" id="atPlacaMarca" aria-controls="atPlacaCaja"><svg class="cart-placa-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="10" rx="3"/><path d="M7 9h10M12 14v7"/></svg><span>${A.placa.nombre}<small>Personalizada, hasta ${A.placa.palabras} palabras</small></span><b>+${money(A.placa.precio)}</b><i class="cart-placa-check" aria-hidden="true"></i></label>
+              <div class="cart-placa-caja" id="atPlacaCaja" hidden>
+                <label class="at-field">
+                  <span>¿Qué escribimos en la placa? <small class="at-required">(obligatorio)</small></span>
+                  <input type="text" id="atPlacaTexto" maxlength="30" autocomplete="off" placeholder="Ej.: Feliz cumpleaños Ana" aria-describedby="atPlacaCuenta">
+                </label>
+                <p class="cart-placa-cuenta" id="atPlacaCuenta" aria-live="polite"></p>
+              </div>
+            </div>
             <div class="at-contacto" id="atContacto">
               <p class="at-contacto-titulo">Tus datos para agendar el pedido</p>
               <div class="at-contacto-grid">
@@ -431,6 +452,7 @@ const TORTA_RESPALDO = [
     const cakeBody = $(".at-cake-body");
     const plaque = $(".at-plaque");
     const plaqueText = $(".at-plaque-text");
+    const placaDibujo = $(".at-placa-text");
     const totalBox = $("#atTotalBox");
     const totalEl = $("#atTotal");
     const totalLabel = $("#atTotalLabel");
@@ -489,6 +511,17 @@ const TORTA_RESPALDO = [
       cakeBody.classList.add("is-bump");
     }
 
+    // Los mensajes largos se comprimen para que no se salgan del dibujo
+    function ajustarTexto(el, texto, largo, ancho) {
+      if (texto.length > largo) {
+        el.setAttribute("textLength", ancho);
+        el.setAttribute("lengthAdjust", "spacingAndGlyphs");
+      } else {
+        el.removeAttribute("textLength");
+        el.removeAttribute("lengthAdjust");
+      }
+    }
+
     function render() {
       const { tamano, bizcocho, relleno, cobertura } = state;
       cakeScale.style.transform = `scale(${tamano ? tamano.escala : 0.88})`;
@@ -510,13 +543,11 @@ const TORTA_RESPALDO = [
       plaque.classList.toggle("is-on", !!msg);
       plaque.classList.toggle("is-light", isDark(coverColor));
       plaqueText.textContent = msg;
-      if (msg.length > 14) {
-        plaqueText.setAttribute("textLength", "124");
-        plaqueText.setAttribute("lengthAdjust", "spacingAndGlyphs");
-      } else {
-        plaqueText.removeAttribute("textLength");
-        plaqueText.removeAttribute("lengthAdjust");
-      }
+      ajustarTexto(plaqueText, msg, 14, "124");
+      const { placa } = state;
+      root.querySelector(".at-deco--placa").classList.toggle("is-on", placa.on);
+      placaDibujo.textContent = placa.texto;
+      ajustarTexto(placaDibujo, placa.texto, 14, "132");
       sizeBadge.hidden = !tamano;
       sizeBadge.textContent = tamano ? tamano.label : "";
 
@@ -533,7 +564,8 @@ const TORTA_RESPALDO = [
         line("Cobertura", cobertura && esc(cobertura.label), plus(cobertura)) +
         line("Fecha", state.fecha && fechaLarga(state.fecha), "") +
         (msg ? line("Mensaje", `“${esc(msg)}”`, "") : "") +
-        extras.map(e => line("Extra", esc(e.label), e.extra ? "+ " + money(e.extra) : "")).join("");
+        extras.map(e => line("Extra", esc(e.label), e.extra ? "+ " + money(e.extra) : "")).join("") +
+        (placa.on ? line("Placa", placa.texto ? `“${esc(placa.texto)}”` : "Falta el mensaje", "+ " + money(A.placa.precio)) : "");
 
       // Total
       totalBox.classList.toggle("is-ready", done);
@@ -549,7 +581,7 @@ const TORTA_RESPALDO = [
         totalEl.textContent = "Completa los pasos";
         noteEl.textContent = `Te mostramos el precio cuando completes: ${falta.join(", ")}.`;
       }
-      sendBtn.disabled = !done || !contactoOk();
+      sendBtn.disabled = !done || !placaOk() || !contactoOk();
       updateStepsUI();
     }
 
@@ -574,6 +606,7 @@ const TORTA_RESPALDO = [
       nextBtn.disabled = !last && !stepDone(step);
       stepHint.textContent = !last && !stepDone(step) ? "Elige una opción para continuar."
         : last && !state.fecha ? "Elige la fecha de entrega para ver tu precio."
+        : last && !placaOk() ? "Escribe el mensaje de la placa, o desmárcala si no la quieres."
         : last && !contactoOk() ? (state.cliente.entrega === "delivery" && state.cliente.nombre.trim().length >= 2
             ? "Escribe la dirección de despacho para enviar tu pedido."
             : "Escribe tu nombre para enviar tu pedido.")
@@ -632,6 +665,40 @@ const TORTA_RESPALDO = [
       state.mensaje = mensajeInput.value;
       counter.textContent = `${mensajeInput.value.length}/${A.mensajeMax}`;
       render();
+    });
+
+    // ---------- Placa con mensaje (máximo 3 palabras) ----------
+    const placaMarca = $("#atPlacaMarca");
+    const placaCampo = $("#atPlacaTexto");
+    const placaCuenta = $("#atPlacaCuenta");
+    let placaAnterior = "";
+    function leerPlaca() {
+      const max = A.placa.palabras;
+      const palabras = placaCampo.value.trim().split(/\s+/).filter(Boolean);
+      if (palabras.length > max) {
+        // Al final se corta lo que sobra; en medio del texto se deja como estaba.
+        const alFinal = placaCampo.selectionStart === placaCampo.value.length;
+        placaCampo.value = alFinal || !placaAnterior ? palabras.slice(0, max).join(" ") : placaAnterior;
+      } else if (palabras.length === max && /\s$/.test(placaCampo.value)) {
+        placaCampo.value = placaCampo.value.trimEnd();   // no deja empezar una cuarta palabra
+      }
+      placaAnterior = placaCampo.value;
+      const n = Math.min(palabras.length, max);
+      placaCuenta.textContent = n ? `${n} de ${max} palabras` : `Máximo ${max} palabras`;
+      placaCuenta.classList.toggle("is-tope", n >= max);
+      state.placa = { on: placaMarca.checked, texto: placaCampo.value.replace(/\s+/g, " ").trim() };
+      $("#atPlacaCaja").hidden = !placaMarca.checked;
+      render();
+    }
+    placaCampo.addEventListener("input", (e) => { if (!e.isComposing) leerPlaca(); });
+    placaCampo.addEventListener("compositionend", leerPlaca);
+    $("#atPlaca").addEventListener("change", (e) => {
+      e.stopPropagation(); // que no se tome como uno de los extras del panel
+      leerPlaca();
+      if (e.target === placaMarca) {
+        bump();
+        if (placaMarca.checked) placaCampo.focus();
+      }
     });
 
     // ---------- Datos de contacto ----------
@@ -710,7 +777,7 @@ const TORTA_RESPALDO = [
     });
 
     sendBtn.addEventListener("click", () => {
-      if (!complete() || !contactoOk()) return;
+      if (!complete() || !placaOk() || !contactoOk()) return;
       guardarCliente();
       const { tamano, bizcocho, relleno, cobertura } = state;
       const msg = state.mensaje.trim();
@@ -719,6 +786,7 @@ const TORTA_RESPALDO = [
       const entrega = state.cliente.entrega;
       const direccion = entrega === "delivery" ? state.cliente.direccion.trim() : "";
       const extras = C.extras.filter(e => state.extras.has(e.id));
+      const placa = state.placa.on ? state.placa.texto : "";
       const lineas = [
         "¡Hola GusCake! Armé mi torta en la página web 🎂",
         "",
@@ -728,6 +796,7 @@ const TORTA_RESPALDO = [
         `• Cobertura: ${cobertura.label}`,
         `• Mensaje: ${msg ? `"${msg}"` : "sin mensaje"}`,
         ...(extras.length ? [`• Extras: ${extras.map(e => e.label).join(", ")}`] : []),
+        ...(placa ? [`• ${A.placa.nombre}: "${placa}" (+${money(A.placa.precio)})`] : []),
         `• Fecha: ${fechaLarga(state.fecha)}`,
         `• Entrega: ${entrega === "delivery" ? `despacho a ${direccion}` : "retiro en tienda"}`,
         "",
@@ -740,7 +809,7 @@ const TORTA_RESPALDO = [
       registrarPedidoWeb({
         cliente: nombre,
         telefono,
-        producto: `Torta armada en la web (${tamano.label})`,
+        producto: `Torta armada en la web (${tamano.label})${placa ? `, 1x Placa “${placa}”` : ""}`,
         detalle: [
           `Tamaño: ${tamano.label}`,
           `Bizcocho: ${bizcocho.label}`,
@@ -748,19 +817,22 @@ const TORTA_RESPALDO = [
           `Cobertura: ${cobertura.label}`,
           ...(extras.length ? [`Extras: ${extras.map(e => e.label).join(", ")}`] : []),
           `Mensaje en la torta: ${msg ? `"${msg}"` : "sin mensaje"}`,
+          ...(placa ? [`1 × ${A.placa.nombre} “${placa}” — ${money(A.placa.precio)}`] : []),
         ].join("\n"),
         fecha: state.fecha,
         entrega,
         direccion,
         total: total(),
         notas: "Precio estimado por la página; confirmar con el cliente.",
-        items: [{ slug: "arma-tu-torta", nombre: "Torta armada en la web", opcion: tamano.label, precio: total(), cantidad: 1 }],
+        // La placa va como un producto aparte, igual que en la boleta de la portada
+        items: [{ slug: "arma-tu-torta", nombre: "Torta armada en la web", opcion: tamano.label, precio: total() - placaPrecio(), cantidad: 1 }]
+          .concat(placa ? { slug: "placa", nombre: A.placa.nombre, opcion: "", precio: A.placa.precio, cantidad: 1, nota: placa } : []),
       });
       track("arma_torta_enviar", { currency: "CLP", value: total(), tamano: tamano.label });
       window.open(`https://wa.me/${A.whatsapp}?text=${encodeURIComponent(lineas.join("\n"))}`, "_blank", "noopener");
     });
 
     goTo(0);
-    render();
+    leerPlaca();
   }
 })();

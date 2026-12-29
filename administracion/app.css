@@ -2397,3 +2397,21 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-elim-btn:hover{border-color:var(--oro); color:var(--texto);}
 .tl-elim-btn:focus-visible{outline:2px solid var(--oro); outline-offset:2px;}
 .tl-elim-btn svg{width:14px; height:14px;}
+
+/* Ficha del pedido: link de pago como ícono, boleta en botón pequeño y «Editar» en azul */
+.tl-ver-fila{display:flex; gap:10px; margin-top:10px;}
+.tl-ver-fila .tl-btn--full{flex:1; min-width:0; width:auto;}
+.tl-btn.tl-ver-link{flex:none; width:44px; min-height:44px; padding:0; border-radius:12px; justify-content:center; color:var(--azul);}
+.tl-ver-link svg{width:19px; height:19px;}
+.tl-ver-boleta{margin:10px 0 0; text-align:center;}
+.tl-estados .tl-btn{justify-content:center; gap:6px;}
+.tl-estados .tl-btn svg{flex:none; width:17px; height:17px;}
+.tl-modal-acciones.tl-ver-acc{grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:8px; margin-top:16px;}
+.tl-ver-acc .tl-btn{padding-left:6px; padding-right:6px; gap:6px; white-space:nowrap;}
+.tl-ver-acc .tl-btn svg{flex:none;}
+.tl-btn--editar{background:var(--azul); color:#fff;}
+.tl-btn--editar:hover{background:#244E73; box-shadow:0 6px 18px rgba(45,95,139,0.3);}
+@media (max-width:400px){
+  .tl-estados .tl-btn, .tl-modal .tl-modal-acciones.tl-ver-acc .tl-btn{padding-left:3px; padding-right:3px; gap:4px; font-size:0.8rem;}
+  .tl-estados .tl-btn svg, .tl-ver-acc .tl-btn svg{width:15px; height:15px;}
+}

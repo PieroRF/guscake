@@ -119,6 +119,7 @@
   from{transform:scale(1, 1) rotate(-3deg);}
   to{transform:scale(0.85, 1.12) rotate(3deg);}
 }
+.at-placa-text{font-family:"Great Vibes", cursive; font-size:22px; fill:#3A2015;}
 .at-plaque{opacity:0; transition:opacity 0.3s var(--ease);}
 .at-plaque.is-on{opacity:1;}
 .at-plaque-bg{
@@ -524,6 +525,10 @@
 }
 .at-check:has(input:checked){border-color:var(--gold-deep); background:#FFF8E8;}
 .at-check:focus-within{outline:2px solid var(--gold-deep); outline-offset:2px;}
+
+/* Placa con mensaje: usa el mismo diseño de «Tu boleta» (.cart-placa, en style.css) */
+.at-placa{margin:0 0 18px;}
+.at-placa .at-field{margin:0;}
 
 /* Botones de navegación */
 .at-nav{

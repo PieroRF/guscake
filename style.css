@@ -2911,6 +2911,25 @@ a.resena-autor:hover{color:var(--gold-deep);}
 }
 .cart-dir-nota{grid-column:1 / -1; margin:0; padding:11px 13px; border-radius:12px; background:#FFFBF0; border-left:4px solid var(--gold); color:var(--espresso); font-size:0.82rem; line-height:1.45;}
 
+/* Extra: placa con mensaje */
+.cart-placa{grid-column:1 / -1; border:1.5px solid #E3D6BA; border-radius:16px; background:#fff; overflow:hidden; transition:border-color 0.25s var(--ease);}
+.cart-placa:hover{border-color:var(--gold);}
+.cart-placa:has([name=placa]:checked){border-color:var(--gold-deep); background:#FFFBF0;}
+.cart-placa:has([name=placa]:focus-visible){outline:3px solid var(--gold); outline-offset:2px;}
+.cart-placa-op{position:relative; display:flex; align-items:center; gap:10px; min-height:62px; padding:10px 12px; color:var(--espresso); font-size:0.93rem; font-weight:600; cursor:pointer;}
+.cart-placa-op input{position:absolute; opacity:0; width:1px; height:1px;}
+.cart-placa-ico{flex:none; width:25px; height:25px; color:var(--gold-deep);}
+.cart-placa-op span{flex:1; min-width:0;}
+.cart-placa-op small{display:block; margin-top:1px; font-size:0.73rem; font-weight:400; opacity:0.78;}
+.cart-placa-op b{flex:none; font-weight:700;}
+.cart-placa-check{flex:none; width:22px; height:22px; display:grid; place-items:center; border:1.5px solid #CDBB93; border-radius:7px; background:#fff;}
+.cart-placa-op input:checked ~ .cart-placa-check{background:#28110A; border-color:#28110A;}
+.cart-placa-op input:checked ~ .cart-placa-check::after{content:""; width:6px; height:11px; margin-top:-3px; border:solid #FFE38A; border-width:0 2.2px 2.2px 0; transform:rotate(45deg);}
+.cart-placa-caja{padding:2px 12px 12px; animation:cardIn 0.3s var(--ease) both;}
+.cart-placa-caja[hidden]{display:none;}
+.cart-placa-cuenta{margin:6px 2px 0; font-size:0.76rem; color:var(--espresso-soft);}
+.cart-placa-cuenta.is-tope{color:#1F7A45; font-weight:600;}
+
 /* Cupón: enlace discreto que abre el cuadro */
 .cart-cupon{grid-column:1 / -1; display:flex; flex-direction:column; gap:8px;}
 .cart-cupon-abrir{

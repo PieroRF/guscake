@@ -22,7 +22,7 @@
     const abono = r.enlace && r.abono;
     const l = (a, b, c) => `<div${c ? ` class="${c}"` : ""}><span>${a}</span><span>${b}</span></div>`;
     return '<div class="pago-detalle">' +
-      r.items.map((it) => l(`${it.cantidad} × ${esc(it.nombre)}${!it.opcion || /^precio único$/i.test(it.opcion) ? "" : " · " + esc(it.opcion)}`, precio(it))).join("") +
+      r.items.map((it) => l(`${it.cantidad} × ${esc(it.nombre)}${!it.opcion || /^precio único$/i.test(it.opcion) ? "" : " · " + esc(it.opcion)}${it.nota ? ` “${esc(it.nota)}”` : ""}`, precio(it))).join("") +
       (r.descuento ? l("Cupón de descuento", "−" + clp(r.descuento)) : "") + (r.costo_despacho ? l("Despacho", clp(r.costo_despacho)) : "") +
       l(r.entrega === "delivery" ? "Entrega a domicilio" : "Retiro en tienda", dia(r.fecha)) +
       (abono ? l("Total del pedido", clp(r.total + r.abono)) + l("Abono recibido", "−" + clp(r.abono)) : "") +

@@ -548,6 +548,15 @@
       <p class="cart-dir-nota" id="cartDirNota" role="status" hidden></p>
       <label class="cart-campo cart-campo--ancho"><span>Más información (opcional)</span><input type="text" name="info" maxlength="70" autocomplete="off" placeholder="Depto., torre, block, referencia…"></label>
     </div>
+    <p class="cart-datos-titulo"><b>3</b>¿Le agregamos un mensaje?</p>
+    <!-- Extra: placa con mensaje. El precio está en script.js (PLACA) y en la función «pagos» -->
+    <div class="cart-placa">
+      <label class="cart-placa-op"><input type="checkbox" name="placa" aria-controls="cartPlacaCaja"><svg class="cart-placa-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="10" rx="3"/><path d="M7 9h10M12 14v7"/></svg><span>Placa con mensaje<small>Personalizada, hasta 3 palabras</small></span><b id="cartPlacaPrecio">+$1.000</b><i class="cart-placa-check" aria-hidden="true"></i></label>
+      <div class="cart-placa-caja" id="cartPlacaCaja" hidden>
+        <label class="cart-campo"><span>¿Qué escribimos en la placa? *</span><input type="text" name="placa_texto" maxlength="30" autocomplete="off" placeholder="Ej.: Feliz cumpleaños Ana" aria-describedby="cartPlacaCuenta"></label>
+        <p class="cart-placa-cuenta" id="cartPlacaCuenta" aria-live="polite">Máximo 3 palabras</p>
+      </div>
+    </div>
     <div class="cart-cupon">
       <button type="button" class="cart-cupon-abrir" id="cartCuponAbrir" aria-expanded="false" aria-controls="cartCuponFila"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4zM14 6v12"/></svg>¿Tienes un cupón?</button>
       <div class="cart-cupon-fila" id="cartCuponFila" hidden><input type="text" id="cartCupon" aria-label="Cupón de descuento" name="cupon" maxlength="30" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ej.: VERANO10"><button type="button" id="cartCuponBtn">Aplicar</button></div>
@@ -566,6 +575,7 @@
         <div class="cart-desglose">
           <span id="cartSubtotal" hidden></span>
           <span class="cart-descuento" id="cartDescuento" hidden></span>
+          <span id="cartPlaca" hidden></span>
           <span id="cartDespacho" hidden></span>
         </div>
       </div>

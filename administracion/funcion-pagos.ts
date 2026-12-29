@@ -53,6 +53,8 @@ const DESPACHO: Record<string, number> = {
   "San Pedro de la Paz": 3000,
   "Chiguayante": 5000,
 };
+// Extra «Placa con mensaje» de la boleta: el mismo precio que PLACA en script.js y en encargos/arma-tu-torta.js.
+const PLACA = { precio: 1000, palabras: 3, nombre: "Placa con mensaje" };
 // Igual que SEASON_DEADLINES de script.js: último día de venta de una categoría.
 const TEMPORADA: Record<string, string> = { navidad: "2026-12-24" };
 
@@ -179,7 +181,7 @@ function porcentajes(c: Record<string, Fila[]>, hoy: string) {
   return (slug: string, categoria: string) => ofertas[slug] ?? (categorias.includes(categoria) ? pctPromo : 0);
 }
 
-type Item = { slug: string; nombre: string; opcion: string; precio: number; cantidad: number };
+type Item = { slug: string; nombre: string; opcion: string; precio: number; cantidad: number; nota?: string };
 
 async function calcularItems(db: Db, pedidos: unknown, c: Record<string, Fila[]>): Promise<Item[]> {
   if (!Array.isArray(pedidos) || !pedidos.length) throw new Aviso("Tu boleta está vacía.");
@@ -271,7 +273,14 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
       descuento = v.tipo === "monto" ? Math.min(v.valor, subtotal) : Math.round(subtotal * v.valor / 100);
     }
   }
-  const total = subtotal - descuento + envio;
+  // Placa con mensaje (extra): no entra en el cupón y su precio lo pone la función.
+  if (d.placa !== undefined && d.placa !== null) {
+    const mensaje = texto(d.placa, 60);
+    if (!/[\p{L}\p{N}]/u.test(mensaje)) throw new Aviso("Escribe el mensaje de la placa.", "placa_texto");
+    if (mensaje.length > 30 || mensaje.split(" ").length > PLACA.palabras) throw new Aviso(`El mensaje de la placa puede tener hasta ${PLACA.palabras} palabras (30 letras en total).`, "placa_texto");
+    items.push({ slug: "placa", nombre: PLACA.nombre, opcion: "", precio: PLACA.precio, cantidad: 1, nota: mensaje });
+  }
+  const total = items.reduce((s, it) => s + it.precio * it.cantidad, 0) - descuento + envio;
   if (total <= 0 || total > 10000000) throw new Aviso("Este pedido no se puede pagar en línea. Escríbenos por WhatsApp.");
   // El cliente siempre paga lo que vio en pantalla: si cambió algo, se le avisa.
   if (Number(d.esperado) !== total) {
@@ -290,10 +299,10 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
   // Se guarda el pedido calculado; los intentos sin pago se borran solos a los 30 días.
   await db.from("pagos_web").delete().eq("pago_id", "").in("estado", ["creado", "pendiente", "rechazado"]).lt("creado", desde(30 * 24 * 60));
   const vence = new Date(Date.now() + MINUTOS_PARA_PAGAR * 60e3);
-  const linea = (it: Item) => `${it.nombre}${/^precio único$/i.test(it.opcion) ? "" : ` (${it.opcion})`}`;
+  const linea = (it: Item) => `${it.nombre}${!it.opcion || /^precio único$/i.test(it.opcion) ? "" : ` (${it.opcion})`}${it.nota ? ` “${it.nota}”` : ""}`;
   const datos = {
     cliente, telefono, fecha, entrega, direccion, items, cupon, descuento, costo_despacho: envio, total,
-    producto: items.map((it) => `${it.cantidad}x ${it.nombre} (${it.opcion})`).join(", ").slice(0, 200),
+    producto: items.map((it) => it.slug === "placa" ? `1x Placa “${it.nota}”` : `${it.cantidad}x ${it.nombre} (${it.opcion})`).join(", ").slice(0, 200),
     detalle: items.map((it) => `${it.cantidad} × ${linea(it)} — ${plata(it.precio * it.cantidad)}`).join("\n").slice(0, 2000),
   };
   const { data: fila, error: errFila } = await db.from("pagos_web").insert({ pasarela: con, modo: m, telefono, datos, total, vence: vence.toISOString() }).select("ref").single();
@@ -615,6 +624,7 @@ async function link(db: Db, d: Record<string, unknown>, req: Request) {
   const lista: Item[] = (Array.isArray(p.items) ? p.items : []).map((it: Record<string, unknown>) => ({
     slug: String(it.slug ?? ""), nombre: texto(it.nombre, 120), opcion: texto(it.opcion, 60),
     precio: Math.round(Number(it.precio) || 0), cantidad: Math.max(1, Math.round(Number(it.cantidad) || 1)),
+    ...(it.slug === "placa" && it.nota ? { nota: texto(it.nota, 60) } : {}),
   })).filter((it: Item) => it.nombre);
   const cuadra = lista.length > 0 && lista.every((it) => it.precio > 0) &&
     lista.reduce((s, it) => s + it.precio * it.cantidad, 0) - (p.descuento || 0) + (p.costo_despacho || 0) === p.total;
@@ -716,7 +726,7 @@ async function estado(db: Db, d: Record<string, unknown>) {
   return {
     estado: f.estado, pasarela: NOMBRE[f.pasarela], prueba: f.modo !== "real", total: f.total, pedido: f.pedido_id,
     fecha: f.datos.fecha, entrega: f.datos.entrega, costo_despacho: f.datos.costo_despacho, descuento: f.datos.descuento,
-    items: f.datos.items.map((it: Item) => ({ nombre: it.nombre, opcion: it.opcion, cantidad: it.cantidad, precio: it.precio })),
+    items: f.datos.items.map((it: Item) => ({ nombre: it.nombre, opcion: it.opcion, cantidad: it.cantidad, precio: it.precio, ...(it.slug === "placa" && { nota: it.nota }) })),
     url: porPagar ? f.url : "",
     // Link de pago: «motivo» dice por qué no se puede pagar ("" = se puede).
     ...(f.enlace && { enlace: true, abono: f.datos.abono || 0, motivo: motivoLink(f, await leerPedido(db, f.pedido_id)) }),

@@ -171,6 +171,12 @@
     whatsapp: svg('<path d="M4 20l1.3-3.9A8 8 0 1112 20a8 8 0 01-4-1.1L4 20z"/><path d="M9 9.5c.3 1.8 1.8 3.8 3.9 4.6.6.2 1.3-.2 1.6-.7l.3-.5-1.6-1-.7.6c-.8-.3-1.6-1.1-1.9-1.9l.6-.7-1-1.6-.5.3c-.5.3-.8.9-.7 1.4z"/>'),
     copiar: svg('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>'),
     reportes: svg('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
+    enlace: svg('<path d="M10 14a4.5 4.5 0 006.4 0l3.2-3.2a4.5 4.5 0 00-6.4-6.4L11.800 5.800"/><path d="M14 10a4.5 4.5 0 00-6.4 0l-3.200 3.200a4.500 4.500 0 006.400 6.400l1.400-1.400"/>'),
+    lapiz: svg('<path d="M4 20l1-4.500L16.500 4a2.100 2.100 0 013 0l.500.500a2.100 2.100 0 010 3L8.500 19z"/><path d="M14.500 6l3.500 3.500"/>'),
+    // Estados del pedido: reloj, visto bueno y camión
+    reloj: svg('<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2"/>'),
+    listo: svg('<circle cx="12" cy="12" r="8.500"/><path d="M8 12.300l2.800 2.800L16 9.500"/>'),
+    entregado: svg('<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.500" r="1.800"/><circle cx="17.500" cy="17.500" r="1.800"/>'),
     tel: svg('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/>'),
   };
 
@@ -1187,6 +1193,7 @@
   /* ------------------------------------------------------------------
      Pedidos: datos compartidos
      ------------------------------------------------------------------ */
+  const ICONO_ESTADO = { pendiente: IC.reloj, listo: IC.listo, entregado: IC.entregado };
   const ESTADOS = {
     pendiente: "Pendiente",
     listo: "Listo",
@@ -1541,14 +1548,14 @@
           ? '<div class="tl-aviso tl-aviso-envio"><strong>🚚 Despacho por evaluar.</strong> ' + (DESP.comunaDe(p.direccion)
             ? "La tarifa a " + esc(DESP.comunaDe(p.direccion)) + " es " + plata(DESP.tarifa(DESP.comunaDe(p.direccion))) + "."
             : "Esta comuna no tiene tarifa: acuerda el valor con el cliente.") + ' Pulsa <strong>Editar</strong> y agrégalo para que se sume al total.</div>' : "") +
-        '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" style="margin-top:10px" data-acc="comprobante">Comprobante</button>' +
-        (!eliminado(p) && saldo(p) && puedeEditar("pedidos") ? '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--pri" style="margin-top:10px" data-acc="link">Enviar link de pago</button>' : "") +
+        '<div class="tl-ver-fila"><button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" data-acc="comprobante">Comprobante</button>' +
+        (!eliminado(p) && saldo(p) && puedeEditar("pedidos") ? '<button type="button" class="tl-btn tl-btn--sec tl-ver-link" data-acc="link" title="Enviar link de pago" aria-label="Enviar link de pago">' + IC.enlace + "</button>" : "") + "</div>" +
         (eliminado(p) ? "" : '<button type="button" class="tl-btn tl-btn--full tl-btn--sm ' + (pagado(p) ? "tl-btn--sec" : "tl-btn--oro") + '" style="margin-top:10px" data-acc="pago">' +
         (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>") +
         (eliminado(p) || !puedeEditar("pedidos") ? ""
-          : p.boleta_enviada ? '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" style="margin-top:10px" data-acc="boleta">Quitar marca de boleta enviada</button>'
+          : p.boleta_enviada ? '<p class="tl-ver-boleta"><button type="button" class="tl-elim-btn" data-acc="boleta">' + IC.boleta + "Quitar marca de boleta</button></p>"
             : boletaEnLinea(p) ? '<p class="tl-bol-nota">La boleta es el comprobante que ' + pasarelaDe(p) + " envió al correo del cliente.</p>"
-              : '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" style="margin-top:10px" data-acc="boleta">' + IC.boleta + "Marcar boleta enviada</button>") +
+              : '<p class="tl-ver-boleta"><button type="button" class="tl-elim-btn" data-acc="boleta">' + IC.boleta + "Marcar boleta enviada</button></p>") +
         (esDespacho && (p.direccion || p.lat != null)
           ? (p.lat != null ? '<div class="tl-mapa" id="pd-ver-mapa"></div>' : '<div class="tl-aviso" style="margin-top:12px">Esta dirección no tiene pin en el mapa. Edita el pedido y pulsa «Ubicar».</div>') +
             '<div class="tl-modal-acciones" style="margin-top:10px"><a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceGoogleMaps(p)) + '">Google Maps</a>' +
@@ -1558,15 +1565,14 @@
         detallePago(pagoWeb, p) +
         (notas ? '<div class="tl-aviso" style="margin-top:8px;white-space:pre-line"><strong>Notas internas:</strong> ' + esc(notas) + "</div>" : "") +
         (eliminado(p) ? "" : '<div class="tl-campo" style="margin-top:16px"><span>Cambiar estado</span><div class="tl-estados">' +
-        Object.keys(ESTADOS).map((e) => '<button type="button" class="tl-btn tl-btn--sm ' + (ESTADOS[e] === estadoTxt(p) ? "tl-btn--pri" : "tl-btn--sec") + '" data-estado="' + e + '">' + ESTADOS[e] + "</button>").join("") +
+        Object.keys(ESTADOS).map((e) => '<button type="button" class="tl-btn tl-btn--sm ' + (ESTADOS[e] === estadoTxt(p) ? "tl-btn--pri" : "tl-btn--sec") + '" data-estado="' + e + '" aria-pressed="' + (ESTADOS[e] === estadoTxt(p)) + '">' + (ICONO_ESTADO[e] || "") + ESTADOS[e] + "</button>").join("") +
         "</div></div>") +
-        (wa ? '<div class="tl-modal-acciones" style="margin-top:16px">' +
-          '<a class="tl-btn tl-btn--sec" target="_blank" rel="noopener" href="https://wa.me/' + wa + "?text=" + encodeURIComponent(msg) + '">' + IC.whatsapp + "WhatsApp</a>" +
-          '<a class="tl-btn tl-btn--sec" href="tel:+' + wa + '">' + IC.tel + "Llamar</a></div>" : "") +
-        '<div class="tl-modal-acciones">' +
+        '<div class="tl-modal-acciones tl-ver-acc">' +
+        (wa ? 
+          '<a class="tl-btn tl-btn--sec" target="_blank" rel="noopener" href="https://wa.me/' + wa + "?text=" + encodeURIComponent(msg) + '">' + IC.whatsapp + "WhatsApp</a>" : "") +
         (eliminado(p) ? '<button type="button" class="tl-btn tl-btn--pri" data-acc="restaurar">↩ Restaurar pedido</button></div>'
           : '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" +
-            '<button type="button" class="tl-btn tl-btn--pri" data-acc="editar">Editar</button></div>'),
+            '<button type="button" class="tl-btn tl-btn--editar" data-acc="editar">' + IC.lapiz + "Editar</button></div>"),
     });
     const $mapa = m.el.querySelector("#pd-ver-mapa");
     if ($mapa) crearMapa($mapa, p.lat, p.lng, false);
@@ -1772,7 +1778,7 @@
       return '<div class="tl-it' + (it.nuevo ? " tl-it--nuevo" : "") + '" data-k="' + k + '">' +
         '<div class="tl-it-fila">' +
         (it.nuevo
-          ? '<span class="tl-it-badge">' + (it.legado ? "Producto" : "Nuevo") + '</span><input class="tl-it-nombre" data-f="nombre" placeholder="Nombre del producto" value="' + esc(it.nombre || "") + '" aria-label="Nombre del producto">'
+          ? '<span class="tl-it-badge">' + (it.legado ? "Producto" : it.slug === "placa" ? "Extra" : "Nuevo") + '</span><input class="tl-it-nombre" data-f="nombre" placeholder="Nombre del producto" value="' + esc(it.nombre || "") + '" aria-label="Nombre del producto">'
           : '<select class="tl-it-sel" data-f="sel" aria-label="Producto">' + opcionesCat(i) + (perdido ? '<option value="x" selected>' + esc(it.nombre + (it.opcion ? " · " + it.opcion : "") + " (ya no está en la vitrina)") + "</option>" : "") + "</select>") +
         '<div class="tl-cant" role="group" aria-label="Cantidad">' +
         '<button type="button" data-acc="it-menos" aria-label="Uno menos"' + (it.cantidad <= 1 ? " disabled" : "") + ">−</button>" +
@@ -1783,7 +1789,7 @@
         '<input class="tl-it-nota" data-f="nota" placeholder="Observación (sabor, mensaje…)" value="' + esc(it.nota || "") + '" aria-label="Observación">' +
         '<strong class="tl-it-sub tl-num" data-sub>' + (it.precio ? plata(it.precio * (it.cantidad || 1)) : "") + "</strong>" +
         '<button type="button" class="tl-icono-btn tl-it-quitar" data-acc="it-quitar" aria-label="Quitar producto" title="Quitar">' + IC.basura + "</button></div>" +
-        (it.nuevo && !it.legado
+        (it.nuevo && !it.legado && it.slug !== "placa"
           ? '<div class="tl-it-guardar"><label><input type="checkbox" data-f="guardar"' + (it.guardar ? " checked" : "") + '> Guardarlo también en Productos (queda oculto en la vitrina)</label>' +
             '<select data-f="categoria" aria-label="Categoría"' + (it.guardar ? "" : " hidden") + ">" + catsSelect(it.categoria || "tortas") + "</select></div>"
           : "") +
@@ -1894,7 +1900,9 @@
     const subtotal = () => items.reduce((s, it) => s + (it.precio || 0) * (it.cantidad || 1), 0);
     const esDespacho = () => f.entrega.value === "delivery";
     const costoDespacho = () => (esDespacho() ? Math.max(0, Math.round(num(f.costo_despacho.value))) : 0);
-    const calculado = () => subtotal() - descuentoDe(cuponSel(), subtotal()) + costoDespacho();
+    // El cupón se calcula sobre los productos, sin la placa con mensaje (es un extra).
+    const descuento = () => descuentoDe(cuponSel(), subtotal() - items.reduce((s, it) => s + (it.slug === "placa" ? (it.precio || 0) * (it.cantidad || 1) : 0), 0));
+    const calculado = () => subtotal() - descuento() + costoDespacho();
     // El total se calcula solo. Si lo cambias a mano y no coincide, se pide una observación.
     let totalManual = !!p && Math.round(num(p.total)) !== calculado();
     const calcInicial = calculado();
@@ -1904,7 +1912,7 @@
     const exigeMotivo = () => totalManual && totalFinal() !== calculado() && !(p && totalFinal() === Math.round(num(p.total)) && calculado() === calcInicial && p.motivo_total);
     function pintarItems() { $items.innerHTML = items.map(filaItem).join(""); pintarTotal(); }
     function pintarTotal() {
-      const sub = subtotal(), c = cuponSel(), desc = descuentoDe(c, sub), unidades = items.reduce((s, it) => s + (it.nombre ? it.cantidad || 1 : 0), 0);
+      const sub = subtotal(), c = cuponSel(), desc = descuento(), unidades = items.reduce((s, it) => s + (it.nombre ? it.cantidad || 1 : 0), 0);
       const calc = calculado(), envio = costoDespacho();
       if (!totalManual) f.total.value = calc || "";
       const fin = totalFinal(), distinto = totalManual && fin !== calc;
@@ -2050,7 +2058,7 @@
       if (fila.abono > fila.total && fila.total > 0) { err.textContent = "El abono no puede ser mayor que el total."; err.hidden = false; return; }
       const c = cuponSel();
       fila.cupon = c ? c.codigo : "";
-      fila.descuento = descuentoDe(c, subtotal());
+      fila.descuento = descuento();
       try {
         const guardado = await conBoton(f.querySelector("[type=submit]"), async () => {
           // Productos nuevos que se pidieron guardar en la vitrina (ocultos).
