@@ -146,6 +146,7 @@
   const IC = {
     inicio: svg('<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>'),
     pedidos: svg('<rect x="3" y="4.5" width="18" height="16" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="M8 14h3M8 17h6"/>'),
+    boleta: svg('<path d="M5 2.5h14v19l-3.5-2.3-3.5 2.3-3.5-2.3L5 21.5z"/><path d="M9 8h6M9 12.5h6"/>'),
     cobro: svg('<rect x="4" y="2.5" width="16" height="19" rx="2.5"/><path d="M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18.5h2M12 18.5h4M16 15v0"/>'),
     gastos: svg('<path d="M3 7h18v12H3z"/><path d="M3 7l3-3h12l3 3"/><circle cx="12" cy="13" r="2.5"/>'),
     perfil: svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
@@ -872,6 +873,7 @@
     }
     if (accion === "actualizar" && tabla === "pedidos") {
       if (solo("pago")) return d.pago === "pagado" ? "marcó un pedido como pagado" : "marcó un pedido como no pagado";
+      if (solo("boleta_enviada")) return d.boleta_enviada ? "marcó la boleta de un pedido como enviada" : "quitó la marca de boleta enviada de un pedido";
       if (d.eliminado_motivo) return "eliminó un pedido (" + motivoEliminado(d).toLowerCase() + ")";
       if (d.eliminado_motivo === "") return "restauró un pedido eliminado";
       if (solo("estado")) return "marcó un pedido como «" + estadoTxt(d) + "»";
@@ -1223,6 +1225,11 @@
       (p.pago_estado === "disputa" || p.pago_estado === "contracargo" ? " El cliente desconoció el pago: responde en " + pasarelaDe(p) + " lo antes posible." : "") +
       (eliminado(p) && !dev && !p.pago_prueba ? " El pedido está eliminado: si corresponde, haz la devolución desde " + pasarelaDe(p) + "." : "") + "</div>";
   }
+  // Boleta: se marca a mano en el pedido. Si se pagó completo en línea, el
+  // comprobante que la pasarela manda al correo del cliente ya vale como boleta.
+  const boletaEnLinea = (p) => !!p.pago_id && !p.pago_prueba && pagado(p) && !p.abono && p.pago_estado === "aprobado";
+  const boletaEnviada = (p) => !!p.boleta_enviada || boletaEnLinea(p);
+  const iconoBoleta = (p) => (boletaEnviada(p) ? '<i class="tl-bol" role="img" aria-label="Boleta enviada" title="Boleta enviada">' + IC.boleta + "</i>" : "");
   const modalidad = (p) => (p.entrega === "delivery" ? "Despacho" : "Retiro");
   // Estado del pago para el ícono: pagado, abonado (pagó una parte) o no pagado.
   const estadoPago = (p) => (pagado(p) ? "pagado" : (p.abono || 0) > 0 ? "abonado" : "nopagado");
@@ -1241,7 +1248,7 @@
       (p.origen === "web" ? ' <span class="tl-web' + (p.web_revisado === false ? " tl-web--nuevo" : "") + '">' + (p.web_revisado === false ? "Nuevo · web" : "Web") + "</span>" : "") +
       '</span><span class="tl-item-sub">' + esc(sub) + "</span></span>" +
       '<span class="tl-item-der">' + chipEstado(p.estado) +
-      (p.estado !== "cancelado" ? '<small class="tl-item-sub tl-item-pago">' + iconoPago(p) + (PAGO_WEB[p.pago_estado] ? esc(PAGO_WEB[p.pago_estado]) : pagado(p) ? '<span class="tl-pos">Pagado</span>' : saldo(p) ? "Debe " + plata(saldo(p)) : "Pago pendiente") + "</small>" : "") +
+      (p.estado !== "cancelado" ? '<small class="tl-item-sub tl-item-pago">' + iconoPago(p) + (PAGO_WEB[p.pago_estado] ? esc(PAGO_WEB[p.pago_estado]) : pagado(p) ? '<span class="tl-pos">Pagado</span>' : saldo(p) ? "Debe " + plata(saldo(p)) : "Pago pendiente") + iconoBoleta(p) + "</small>" : "") +
       "</span></button></li>";
   }
 
@@ -1469,7 +1476,7 @@
     const m = abrirModal({
       titulo: p.cliente,
       html:
-        '<div style="margin:-6px 0 14px;display:flex;gap:6px;flex-wrap:wrap">' + chipEstado(p.estado) + chipPago(p) + (p.origen === "web" ? '<span class="tl-web">Pedido web</span>' : "") + "</div>" +
+        '<div style="margin:-6px 0 14px;display:flex;gap:6px;flex-wrap:wrap">' + chipEstado(p.estado) + chipPago(p) + (boletaEnviada(p) ? '<span class="tl-pago tl-bol-chip">' + iconoBoleta(p) + "Boleta enviada</span>" : "") + (p.origen === "web" ? '<span class="tl-web">Pedido web</span>' : "") + "</div>" +
         '<div class="tl-cli-conocido" data-cli-hist hidden></div>' +
         (eliminado(p)
           ? '<div class="tl-aviso tl-elim-aviso"><strong>🗂️ Pedido eliminado: ' + esc(motivoEliminado(p)) + ".</strong> " +
@@ -1506,6 +1513,10 @@
         (!eliminado(p) && saldo(p) && puedeEditar("pedidos") ? '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--pri" style="margin-top:10px" data-acc="link">Enviar link de pago</button>' : "") +
         (eliminado(p) ? "" : '<button type="button" class="tl-btn tl-btn--full tl-btn--sm ' + (pagado(p) ? "tl-btn--sec" : "tl-btn--oro") + '" style="margin-top:10px" data-acc="pago">' +
         (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>") +
+        (eliminado(p) || !puedeEditar("pedidos") ? ""
+          : p.boleta_enviada ? '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" style="margin-top:10px" data-acc="boleta">Quitar marca de boleta enviada</button>'
+            : boletaEnLinea(p) ? '<p class="tl-bol-nota">La boleta es el comprobante que ' + pasarelaDe(p) + " envió al correo del cliente.</p>"
+              : '<button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" style="margin-top:10px" data-acc="boleta">' + IC.boleta + "Marcar boleta enviada</button>") +
         (esDespacho && (p.direccion || p.lat != null)
           ? (p.lat != null ? '<div class="tl-mapa" id="pd-ver-mapa"></div>' : '<div class="tl-aviso" style="margin-top:12px">Esta dirección no tiene pin en el mapa. Edita el pedido y pulsa «Ubicar».</div>') +
             '<div class="tl-modal-acciones" style="margin-top:10px"><a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceGoogleMaps(p)) + '">Google Maps</a>' +
@@ -1552,6 +1563,14 @@
           toast(nuevo === "pagado" ? "Pedido pagado" : "Pago pendiente");
           m.cerrar(); alCambiar();
         } catch (ex) { toast(errMsg(ex), true); }
+      }
+      if (b.dataset.acc === "boleta") {
+        try {
+          await conBoton(b, () => api.actualizar("pedidos", p.id, { boleta_enviada: p.boleta_enviada ? null : new Date().toISOString() }));
+          toast(p.boleta_enviada ? "Marca de boleta quitada" : "Boleta enviada");
+          m.cerrar(); alCambiar();
+        } catch (ex) { toast(/boleta_enviada/.test((ex && ex.message) || "") ? "Falta ejecutar el supabase.sql actualizado en Supabase para marcar las boletas." : errMsg(ex), true); }
+        return;
       }
       if (b.dataset.acc === "revisado") {
         try {
@@ -2044,7 +2063,7 @@
     return '<li><button type="button" class="tl-mini ' + (completo(p) ? "is-completo" : "is-pendiente") + '" data-acc="ver-pedido" data-id="' + p.id + '"' + (completo(p) ? ' title="Pagado y entregado"' : "") + ">" +
       '<span class="tl-mini-cuando">' + esc(cuando) + "</span>" +
       '<span class="tl-mini-txt"><strong>' + esc(p.cliente) + "</strong><small>" + esc([completo(p) ? "Completado" : "", p.producto, modalidad(p)].filter(Boolean).join(" · ")) + "</small></span>" +
-      iconoPago(p) + "</button></li>";
+      '<span class="tl-mini-ico">' + iconoBoleta(p) + iconoPago(p) + "</span></button></li>";
   }
 
   async function vistaInicio(main, vigente) {
@@ -2119,7 +2138,7 @@
           "<b>" + d + "</b>" +
           (lista.length ? '<span class="tl-dia-n">' + lista.length + "</span>" : "") +
           (lista.length ? '<span class="tl-dia-pagos" aria-hidden="true">' + lista.slice(0, 4).map(iconoPago).join("") + "</span>" : "") +
-          '<span class="tl-dia-chips' + (lista.length < 3 ? " tl-dia-chips--amplio" : "") + '">' + lista.slice(0, tope).map((p) => '<span title="' + esc([hora(p.hora_entrega), p.cliente, p.producto].filter(Boolean).join(" · ")) + '">' + iconoPago(p) + '<span class="tl-chip-nom">' + (p.hora_entrega ? '<small class="tl-chip-hora">' + esc(hora(p.hora_entrega)) + "</small> " : "") + esc(p.cliente) + "</span></span>").join("") +
+          '<span class="tl-dia-chips' + (lista.length < 3 ? " tl-dia-chips--amplio" : "") + '">' + lista.slice(0, tope).map((p) => '<span title="' + esc([hora(p.hora_entrega), p.cliente, p.producto, boletaEnviada(p) ? "Boleta enviada" : ""].filter(Boolean).join(" · ")) + '">' + iconoPago(p) + '<span class="tl-chip-nom">' + (p.hora_entrega ? '<small class="tl-chip-hora">' + esc(hora(p.hora_entrega)) + "</small> " : "") + esc(p.cliente) + "</span>" + iconoBoleta(p) + "</span>").join("") +
           (lista.length > tope ? '<span class="tl-chip-mas">+' + (lista.length - tope) + " más</span>" : "") + "</span></button>";
       }
       const resto = (7 - ((offset + dias) % 7)) % 7;
@@ -2129,7 +2148,7 @@
         '<div class="tl-cal">' + celdas + "</div>" +
         '<div class="tl-cal-leyenda">' +
         '<span class="tl-cal-escala" title="Cantidad de pedidos del día"><small>Menos</small><i class="tl-dia--n1"></i><i class="tl-dia--n2"></i><i class="tl-dia--n3"></i><i class="tl-dia--n4"></i><i class="tl-dia--n5"></i><small>Más pedidos</small></span>' +
-        '<span class="tl-cal-pagos"><span><i class="tl-pi tl-pi--pagado"></i>Pagado</span><span><i class="tl-pi tl-pi--abonado"></i>Abonado</span><span><i class="tl-pi tl-pi--nopagado"></i>No pagado</span></span></div>' +
+        '<span class="tl-cal-pagos"><span><i class="tl-pi tl-pi--pagado"></i>Pagado</span><span><i class="tl-pi tl-pi--abonado"></i>Abonado</span><span><i class="tl-pi tl-pi--nopagado"></i>No pagado</span><span><i class="tl-bol" aria-hidden="true">' + IC.boleta + '</i>Boleta enviada</span></span></div>' +
         '<div class="tl-cal-pie"><span>' + vivos.length + " pedidos en el mes · " + plata(vivos.reduce((s, p) => s + (p.total || 0), 0)) + "</span>" +
         '<button type="button" class="tl-link" data-acc="hoy">Ir a hoy</button></div>';
     }

@@ -158,6 +158,8 @@ alter table public.pedidos add column if not exists cupon text not null default 
 alter table public.pedidos add column if not exists descuento int not null default 0;
 alter table public.pedidos add column if not exists costo_despacho int not null default 0;
 alter table public.pedidos add column if not exists motivo_total text not null default '';
+-- Cuándo se marcó como enviada la boleta al cliente (vacío = falta enviarla).
+alter table public.pedidos add column if not exists boleta_enviada timestamptz;
 -- Pedidos eliminados: no se borran, quedan de respaldo con estado «cancelado».
 --   eliminado_motivo = 'error' (error de ingreso) | 'cancelado' (pedido cancelado)
 --   eliminado_estado = estado que tenía, para poder restaurarlo

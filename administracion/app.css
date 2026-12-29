@@ -2281,3 +2281,14 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
   .tl-rep-mes-tit strong{font-size:1.45rem;}
 }
 @media (max-width:359px){ .tl-dia-pagos{gap:1px;} .tl-dia-pagos .tl-pi{width:6px; height:6px;} }
+
+/* Boleta enviada: ícono pequeño junto al pago */
+.tl-bol{flex:none; display:inline-block; width:13px; height:13px; margin-left:6px; color:var(--azul); vertical-align:-2px; line-height:0;}
+.tl-bol svg{display:block; width:100%; height:100%; stroke-width:2.2;}
+.tl-mini-ico{display:inline-flex; align-items:center; gap:5px;}
+.tl-mini-ico .tl-bol, .tl-cal-pagos .tl-bol, .tl-bol-chip .tl-bol{margin-left:0;}
+.tl-cal-pagos .tl-bol{margin-right:4px;}
+.tl-dia-chips .tl-bol{width:11px; height:11px; margin:2px 0 0 auto; padding-left:2px; box-sizing:content-box;}
+.tl-dia.is-sel .tl-bol{color:#fff;}
+.tl-bol-chip{display:inline-flex; align-items:center; gap:4px; background:#E6EEF6; color:var(--azul);}
+.tl-bol-nota{margin:10px 0 0; text-align:center; font-size:0.8rem; color:var(--suave);}
