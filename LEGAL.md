@@ -32,10 +32,10 @@ de la Paz · guscakepasteleria@gmail.com · +56 9 2067 9622 · Representante
 legal: Gustavo Jesús Riquelme Flores. Si cambia alguno, búscalo y reemplázalo
 en todos los `.html` (y en el JSON-LD de `index.html`).
 
-**Medios de pago:** `terminos.html` (sección 4) nombra Flow y transferencia
+**Medios de pago:** `terminos.html` (sección 4) nombra Mercado Pago y transferencia
 bancaria. El pago en línea está descrito en `terminos.html` (secciones 4, 5 y
 7), `privacidad.html` (secciones 3, 6 y 8), `cookies.html` y las preguntas
-frecuentes. Si cambias de pasarela (por ejemplo, a Mercado Pago) o agregas otro
+frecuentes. Si cambias de pasarela (por ejemplo, a Flow) o agregas otro
 medio de pago, actualiza esos textos y la fecha de «Última actualización».
 
 ## Ventanas emergentes

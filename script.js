@@ -1370,7 +1370,7 @@ function mostrarPagoEnLinea() {
   document.getElementById("cartCheckoutTxt").textContent = "WhatsApp";
   wsp.setAttribute("aria-label", "Pedir por WhatsApp");
   document.getElementById("cartPagoNota").innerHTML = (pagoEnLinea.prueba ? "<b>MODO PRUEBA: no se cobra dinero.</b>" : "") +
-    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Al pagar con ${escapeHTML(pagoEnLinea.pasarela || "Mercado Pago")} aceptas los <a href="terminos.html">términos</a>.</span>`;
+    `<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg> Al pagar con ${escapeHTML(pagoEnLinea.pasarela || "Mercado Pago")} aceptas los <a href="terminos.html">términos</a>.</span>`;
 }
 document.getElementById("cartPagar").addEventListener("click", async () => {
   const items = Object.values(cart);

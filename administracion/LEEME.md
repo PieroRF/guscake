@@ -152,52 +152,47 @@ En **Página web → Ajustes → Avisos de entregas → Enviar los correos de av
 - Las notificaciones en el celular no cambian: llegan a cada celular donde se activaron.
 - **Mi perfil → Enviar un aviso de prueba** manda la prueba a los correos de la lista.
 
-### 16. Pago en línea con Flow
-El cliente paga el 100% en la boleta de la página, para entregas con 48 horas de anticipación o más. El pedido entra al panel, ya pagado, solo cuando Flow confirma el pago. Otras comunas, productos «Por encargo», Arma tu torta y Banquetería siguen por WhatsApp.
+### 16. Pago en línea con Mercado Pago
+El cliente paga el 100% en la boleta de la página, para entregas con 48 horas de anticipación o más. El pedido entra al panel, ya pagado, solo cuando Mercado Pago confirma el pago. Otras comunas, productos «Por encargo», Arma tu torta y Banquetería siguen por WhatsApp.
 
-> ⚠️ La **Secret Key** va solo en los secretos de Supabase. Nunca en un archivo de la página, un correo o un chat.
+> ⚠️ El **Access Token** y la **clave secreta** van solo en los secretos de Supabase. Nunca en un archivo de la página, un correo o un chat.
 
-**A. Instalar en modo prueba (los clientes no ven nada)**
-1. Supabase → **SQL Editor**: vuelve a ejecutar **todo** `supabase.sql` (paso 2). Va antes que lo demás.
-2. Publica los archivos de la página.
-3. Crea una cuenta en **sandbox.flow.cl**. Es el Flow de pruebas: es otra cuenta, distinta de la de flow.cl, con sus propias claves.
-4. En esa cuenta de pruebas entra a `https://sandbox.flow.cl/app/web/misDatos.php` y copia la **API Key** y la **Secret Key**.
-5. Supabase → **Edge Functions → Deploy a new function → Via Editor**. Nombre: `pagos`. Pega **todo** `funcion-pagos.ts`, pulsa **Deploy** y desactiva **Verify JWT**. Si ya existía, ábrela, reemplaza todo su código y pulsa **Deploy**.
-6. Supabase → **Edge Functions → Secrets**:
+**A. Preparar Mercado Pago**
+1. Entra a `https://www.mercadopago.cl/developers` → **Tus integraciones → Crear aplicación**. Solución: **Checkout Pro**. Tipo de API: **API de Orders** (la de Preferences será descontinuada y esta función ya no la usa).
+2. En la aplicación → **Configuración de Webhooks**: pega `https://qnouwlstcidixjdqzbpk.supabase.co/functions/v1/pagos`, marca el evento **Order (Mercado Pago)** y guarda. Hazlo con el selector en **Prueba** y otra vez en **Producción**. Copia la **firma secreta**.
+3. Si es una instalación nueva: ejecuta `supabase.sql` (paso 2) y, en Supabase → **Edge Functions**, crea la función `pagos` pegando **todo** `funcion-pagos.ts`, con **Verify JWT** desactivado. Si ya existía, reemplaza su código y pulsa **Deploy**.
+
+**B. Probar (los clientes no ven el botón)**
+1. Supabase → **Edge Functions → Secrets**, en este orden:
 
 | Secreto | Valor |
 |---|---|
-| `FLOW_API_KEY` | API Key de **sandbox.flow.cl** |
-| `FLOW_SECRET_KEY` | Secret Key de **sandbox.flow.cl** |
 | `PAGO_MODO` | `prueba` |
 | `PAGO_CODIGO_PRUEBA` | Un código inventado por ti, de 12 letras o números o más, sin espacios |
+| `MP_ACCESS_TOKEN` | Access Token con el selector en **Prueba** (también empieza con `APP_USR`) |
+| `MP_WEBHOOK_SECRET` | Firma secreta de los Webhooks (la de Prueba, si son distintas) |
+| `PAGO_PASARELA` | `mercadopago` |
 
-En Flow no hay que configurar ninguna dirección de aviso: la página se la envía en cada pago.
-
-**B. Probar**
-1. En una ventana de incógnito abre `https://guscake.cl/?pago=TU_CODIGO`, agrega un producto y pulsa **Pagar ahora**. Debe decir «MODO PRUEBA».
-2. En Flow elige tarjeta y usa estos datos: `4051 8856 0044 6623`, vencimiento `11/27`, código `123`. Si aparece un banco simulado: RUT `11111111-1`, clave `123`.
-3. Revisa que el pedido llegue al panel como «Pagado en línea» y «PRUEBA».
-4. Prueba también a rechazar un pago y a volver sin pagar: no debe aparecer nada en el panel.
-5. Elimina los pedidos de prueba del panel (**Eliminar → Error de ingreso**): mientras existan, se suman en los reportes.
+2. Abre una ventana de incógnito, **sin** iniciar sesión en Mercado Pago.
+3. Ahí abre `https://www.guscake.cl/?pago=TU_CODIGO`, agrega un producto y pulsa **Pagar ahora**. Debe decir «MODO PRUEBA».
+4. Tarjeta de prueba: `5416 7526 0258 2580`, código `123`, vencimiento `11/30`, titular `APRO`, documento «otro» `123456789`. Con el titular `OTHE` el pago se rechaza.
+5. Revisa que el pedido llegue al panel como «Pagado en línea» y «PRUEBA», y después elimínalo (**Error de ingreso**).
 
 **C. Abrirlo a los clientes**
-1. En tu cuenta de **flow.cl** (la real), revisa que esté validada, con tu cuenta bancaria y los medios de pago activos.
-2. Copia sus claves desde `https://www.flow.cl/app/web/misDatos.php` y reemplaza `FLOW_API_KEY` y `FLOW_SECRET_KEY`.
-3. Cambia `PAGO_MODO` a `real`. El botón aparece de inmediato para todos.
-4. Haz una compra chica con una tarjeta tuya y revisa que llegue al panel y a Flow.
+1. Activa el ambiente de **producción** de la aplicación y reemplaza `MP_ACCESS_TOKEN` por el Access Token **de producción**. Si la firma secreta de producción es distinta, reemplaza también `MP_WEBHOOK_SECRET`.
+2. Cambia `PAGO_MODO` a `real`. El botón aparece de inmediato para todos.
+3. Haz una compra chica con una tarjeta tuya y revisa el panel, Mercado Pago y el comprobante.
 
 **Uso diario**
-- **Activarlo o desactivarlo:** panel → **Página web → Ajustes → Pago en línea**. Desactivado, queda solo WhatsApp. Quien ya estaba en la página de pago puede terminar (tiene hasta 60 minutos) y su pedido entra igual al panel. Si el panel avisa que falta actualizar la función, vuelve a pegar `funcion-pagos.ts` (parte A, paso 5). `PAGO_MODO` en `apagado` también lo apaga, y manda sobre el panel.
+- **Activarlo o desactivarlo:** panel → **Página web → Ajustes → Pago en línea**. Desactivado, queda solo WhatsApp. Quien ya estaba en la página de pago puede terminar (tiene hasta 60 minutos) y su pedido entra igual al panel. Si el panel avisa que falta actualizar la función, vuelve a pegar `funcion-pagos.ts` (parte A, paso 3). `PAGO_MODO` en `apagado` también lo apaga, y manda sobre el panel.
 - **Días sin entregas** (feriados, vacaciones): agrégalos en **Días bloqueados**; si no, alguien puede pagar para ese día. Los domingos ya están cerrados.
-- **Devoluciones:** se hacen en Flow (total o parcial, por ejemplo el 85%). Flow **no le avisa al panel**: después de devolver, elimina el pedido (**Pedido cancelado**) para que salga de los totales. Eliminarlo en el panel **no** devuelve el dinero.
-- **Correo del cliente:** Flow lo exige y le manda ahí el comprobante. GusCake no lo guarda en el pedido.
+- **Devoluciones:** se hacen en Mercado Pago (total o parcial, por ejemplo el 85%) y el panel se entera solo. Eliminar un pedido en el panel **no** devuelve el dinero.
+- **Correo del cliente:** Mercado Pago lo exige y ahí llega el comprobante. GusCake no lo guarda en el pedido.
 - **Tarifas de despacho:** están en `despacho.js` y en `funcion-pagos.ts`. Si cambias una, cambia las dos y vuelve a pegar la función en Supabase.
-- **Correo de Flow «Problema de integración»:** significa que el aviso de un pago no se pudo entregar. El panel lo recupera solo cuando alguien abre su boleta en la página; si no aparece, búscalo en Flow.
-- **El botón no aparece:** revisa que el código sea idéntico, que tenga 12 caracteres o más y que **Verify JWT** esté desactivado.
-- **«Flow no respondió»:** casi siempre son claves cruzadas. Con `PAGO_MODO` en `prueba` van las de sandbox.flow.cl; en `real`, las de flow.cl. El detalle queda en Supabase → Edge Functions → `pagos` → **Logs**.
+- **El botón no aparece:** revisa el interruptor del panel, que `PAGO_MODO` diga `real` y que **Verify JWT** esté desactivado. En prueba, que el código sea idéntico y tenga 12 caracteres o más.
+- **«Mercado Pago no respondió»:** casi siempre es el Access Token mal copiado. El detalle queda en Supabase → Edge Functions → `pagos` → **Logs**.
 
-**Alternativa: Mercado Pago.** La función también lo soporta, uno a la vez. Se activa con `PAGO_PASARELA` = `mercadopago`, `MP_ACCESS_TOKEN` (aplicación **Checkout Pro**, **API de Preferencias**) y `MP_WEBHOOK_SECRET` (Webhooks → evento **Pagos** → `https://qnouwlstcidixjdqzbpk.supabase.co/functions/v1/pagos`). Mercado Pago sí informa al panel las devoluciones.
+**Volver a Flow.** La función también lo soporta, uno a la vez: `PAGO_PASARELA` = `flow`, con `FLOW_API_KEY` y `FLOW_SECRET_KEY` de flow.cl. **No borres esas claves** aunque uses Mercado Pago: sirven para registrar pagos de Flow que quedaron en curso. Flow no informa las devoluciones al panel. Los textos legales y las preguntas frecuentes nombran la pasarela: hay que cambiarlos también.
 
 ---
 
