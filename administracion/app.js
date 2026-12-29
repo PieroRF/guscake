@@ -2272,13 +2272,13 @@
       (tienePermiso("reportes") || tienePermiso("gastos") ? '<div class="tl-botones-2">' + (tienePermiso("reportes") ? '<a class="tl-btn tl-btn--oro tl-rep-link" href="#/reportes/mes">' + IC.reportes + "Reporte del mes</a>" : "") + (tienePermiso("gastos") ? '<a class="tl-btn tl-btn--sec" href="#/costos/gastos">Ver gastos</a>' : "") + "</div>" : "") +
       "</section></div></div>" +
       '<div class="tl-proximas-cab"><h2 class="tl-seccion">Próximas entregas</h2><span class="tl-completo-ley"><span><i class="es-pendiente"></i>Pendiente</span><span><i></i>Pagado y entregado</span></span></div>' +
-      '<div class="tl-proximas">' +
+      '<div class="tl-proximas tl-proximas--' + (atrasados.length ? 4 : 3) + '">' +
       mini("Hoy", deHoy, "No hay entregas hoy.") +
       mini("Mañana", deManana, "No hay entregas mañana.") +
       mini("Resto de la semana", proximos, "Nada más esta semana.", true) +
       (atrasados.length ? mini("Atrasados", atrasados, "", true, " tl-card--atrasado") : "") +
       "</div>" +
-      '<p class="tl-elim-link"><button type="button" class="tl-link" data-acc="eliminados">🗂️ Ver pedidos eliminados</button></p>';
+      '<p class="tl-elim-link"><button type="button" class="tl-elim-btn" data-acc="eliminados" title="Ver pedidos eliminados" aria-label="Ver pedidos eliminados">' + IC.basura + 'Eliminados</button></p>';
 
     if (esAdmin()) {
       const pintarChip = () => {

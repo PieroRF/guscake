@@ -2351,7 +2351,6 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
   .tl-dia-chips .tl-bol{margin-top:0;}
   .tl-dia.is-bloqueado::after{top:8px; right:8px; bottom:auto; font-size:0.75rem;}
   .tl-dia.is-bloqueado[class*="tl-dia--n"]::after{right:32px;}
-  .tl-proximas > .tl-card--mini:last-child:nth-child(odd){grid-column:1 / -1;}
 }
 @media (min-width:600px) and (max-width:1339px){
   .tl-agenda{grid-template-columns:minmax(0, 1fr);}
@@ -2360,11 +2359,8 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 }
 @media (min-width:600px){
   .tl-metricas--ini{grid-template-columns:repeat(4, minmax(0, 1fr));}
-  .tl-proximas{grid-template-columns:repeat(2, minmax(0, 1fr)); grid-auto-flow:row;}
 }
 @media (min-width:1340px){
-  .tl-proximas{grid-template-columns:repeat(4, minmax(0, 1fr));}
-  .tl-proximas > .tl-card--mini:last-child:nth-child(odd){grid-column:span 2;}
   .tl-agenda{grid-template-columns:repeat(4, minmax(0, 1fr));}
   .tl-cal-card{grid-column:span 3; min-height:690px;}
   /* La columna del día mide lo mismo que el calendario; si hay muchos pedidos, su lista se desliza. */
@@ -2372,7 +2368,7 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
   .tl-agenda-lado > #dia-card{flex:1; min-height:0;}
   .tl-agenda-lado > #dia-card > .tl-lista{flex:1; min-height:0; margin-bottom:0; align-content:start; overflow-y:auto;}
 }
-.tl-agenda-lado > #dia-card > .tl-lista{scrollbar-width:thin;}
+.tl-agenda-lado > #dia-card > .tl-lista{scrollbar-width:thin; padding-bottom:4px;}
 @media (min-width:1340px) and (max-width:1699px){
   /* Columna angosta: botones compactos y el estado del pedido debajo del nombre */
   .tl-agenda-lado > #dia-card h2{font-size:1.1rem;}
@@ -2383,3 +2379,21 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
   .tl-agenda-lado #dia-card .tl-item-cuerpo{flex:1 1 100%;}
   .tl-agenda-lado #dia-card .tl-item-der{flex:1 1 100%; flex-direction:row; align-items:center; justify-content:space-between;}
 }
+
+/* Próximas entregas: cuadros siempre del mismo ancho y alto */
+.tl-proximas{grid-template-columns:minmax(0, 1fr); grid-auto-flow:row;}
+.tl-proximas > .tl-card--mini:last-child:nth-child(odd){grid-column:auto;}
+@media (max-width:899px){ .tl-proximas > .tl-card--mini{min-height:0;} }
+@media (min-width:900px){
+  .tl-proximas--3{grid-template-columns:repeat(3, minmax(0, 1fr));}
+  .tl-proximas--4{grid-template-columns:repeat(2, minmax(0, 1fr));}
+}
+@media (min-width:1340px){ .tl-proximas--4{grid-template-columns:repeat(4, minmax(0, 1fr));} }
+@media (min-width:900px) and (max-width:1339px){ .tl-proximas--3 .tl-mini{grid-template-columns:60px minmax(0, 1fr) auto; gap:6px;} }
+.tl-proximas-cab{margin:20px 0 10px;}
+.tl-proximas-cab .tl-seccion, .tl-proximas-cab .tl-completo-ley{margin:0;}
+/* Pedidos eliminados: botón pequeño */
+.tl-elim-btn{display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:0 12px; border:1px solid var(--linea); border-radius:10px; background:#fff; color:var(--suave); font:inherit; font-size:0.8rem; font-weight:600; cursor:pointer;}
+.tl-elim-btn:hover{border-color:var(--oro); color:var(--texto);}
+.tl-elim-btn:focus-visible{outline:2px solid var(--oro); outline-offset:2px;}
+.tl-elim-btn svg{width:14px; height:14px;}
