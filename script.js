@@ -960,7 +960,7 @@ function renderCart() {
   const totalFinal = total - desc + (envio ? envio.costo : 0);
   document.getElementById("cartTotalTxt").textContent = envio && !envio.costo ? "Total sin despacho" : "Total";
   document.getElementById("cartCheckoutTxt").textContent = envio && envio.otra ? "Consultar por WhatsApp" : "Confirmar por WhatsApp";
-  mostrarPagoEnLinea(totalFinal);
+  mostrarPagoEnLinea();
   if (cuponCarrito && !desc && total < (cuponCarrito.minimo || 0)) mensajeCupon(`El cupón ${cuponCarrito.codigo} aplica en compras desde ${clp(cuponCarrito.minimo)}.`);
   else if (cuponCarrito && desc) mensajeCupon(`Cupón ${cuponCarrito.codigo} aplicado: ${cuponCarrito.tipo === "monto" ? clp(cuponCarrito.valor) : cuponCarrito.valor + "%"} de descuento.`, true);
   // La nota aparece solo si la boleta tiene algún producto con descuento.
@@ -1111,6 +1111,7 @@ function fechaTexto(iso) {
   const t = new Date(a, m - 1, d).toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
+const fechaCorta = (iso) => { const [a, m, d] = iso.split("-").map(Number); return new Date(a, m - 1, d).toLocaleDateString("es-CL", { day: "numeric", month: "long" }); };
 function campoCarrito(nombre) { return cartDatos.elements[nombre]; }
 function entregaCarrito() { return cartDatos.querySelector("[name=entrega]:checked").value; }
 function nombreCarrito() {
@@ -1353,16 +1354,19 @@ async function revisarPagoEnLinea() {
   try { pagoEnLinea = await llamarPagos({ accion: "config" }); } catch (e) { pagoEnLinea = null; return; }
   if (pagoEnLinea.activo) renderCart();
 }
-function mostrarPagoEnLinea(total) {
+function mostrarPagoEnLinea() {
   const envio = despachoCarrito();
   const ver = !!(pagoEnLinea && pagoEnLinea.activo && pagoEnLinea.desde && !(envio && envio.otra));
   document.getElementById("cartPago").hidden = !ver;
   document.getElementById("cartCheckout").classList.toggle("is-segundo", ver);
+  document.getElementById("cartPagoNota").hidden = !ver;
   document.getElementById("cartCorreo").hidden = !(ver && pagoEnLinea.correo);   // solo lo pide la pasarela
   if (!ver) return;
-  document.getElementById("cartPagarTxt").textContent = `Pagar ${clp(total)} ahora`;
-  document.getElementById("cartPagoNota").innerHTML = (pagoEnLinea.prueba ? "<b>MODO PRUEBA: no se cobra dinero.</b> " : "") +
-    `Pago seguro con ${escapeHTML(pagoEnLinea.pasarela || "Mercado Pago")} · entregas desde el ${escapeHTML(fechaTexto(pagoEnLinea.desde).toLowerCase())}. Al pagar aceptas los <a href="terminos.html">términos</a>.`;
+  document.getElementById("cartCheckoutTxt").textContent = "Pedir por WhatsApp";
+  document.getElementById("cartPagoNota").innerHTML = (pagoEnLinea.prueba ? "<b>MODO PRUEBA: no se cobra dinero.</b>" : "") +
+    `<span class="cart-pago-seguro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Pago seguro con ${escapeHTML(pagoEnLinea.pasarela || "Mercado Pago")}</span>` +
+    `<span>Entregas desde el ${escapeHTML(fechaCorta(pagoEnLinea.desde))}</span>` +
+    `<span>Al pagar aceptas los <a href="terminos.html">términos y condiciones</a>.</span>`;
 }
 document.getElementById("cartPagar").addEventListener("click", async () => {
   const items = Object.values(cart);
