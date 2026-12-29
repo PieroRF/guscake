@@ -2107,6 +2107,7 @@
       for (let d = 1; d <= dias; d++) {
         const f = iso(new Date(EP.y, EP.m, d));
         const lista = (porDia[f] || []).filter((p) => p.estado !== "cancelado");
+        const tope = lista.length > 12 ? 11 : 12;   // se ven todos; solo un día enorme se resume
         const nivel = Math.min(lista.length, 5); // 0 = sin pedidos … 5 = 5 o más (color más intenso)
         const bloq = bloqueoDe(f, bloqueosIni);
         const cls = ["tl-dia", nivel ? "tl-dia--n" + nivel : "", f === hIso ? "is-hoy" : "", f === EP.sel ? "is-sel" : "", bloq ? "is-bloqueado" : ""].join(" ");
@@ -2116,9 +2117,9 @@
         celdas += '<button type="button" class="' + cls + '" data-dia="' + f + '"' + (bloq ? ' title="' + esc("Día bloqueado" + (bloq.motivo ? ": " + bloq.motivo : "")) + '"' : "") + ' aria-label="' + esc(fechaLarga(f)) + (bloq ? ", día bloqueado" : "") + (lista.length ? ", " + lista.length + " pedido(s): " + resumenPago : "") + '">' +
           "<b>" + d + "</b>" +
           (lista.length ? '<span class="tl-dia-n">' + lista.length + "</span>" : "") +
-          (lista.length ? '<span class="tl-dia-pagos" aria-hidden="true">' + lista.slice(0, 4).map(iconoPago).join("") + "</span>" : "") +
-          '<span class="tl-dia-chips">' + lista.slice(0, 3).map((p) => '<span title="' + esc((hora(p.hora_entrega) ? hora(p.hora_entrega) + " · " : "") + p.cliente) + '">' + iconoPago(p) + esc(p.cliente) + "</span>").join("") +
-          (lista.length > 3 ? "<span>+" + (lista.length - 3) + " más</span>" : "") + "</span></button>";
+          (lista.length ? '<span class="tl-dia-pagos" aria-hidden="true">' + lista.slice(0, 8).map(iconoPago).join("") + "</span>" : "") +
+          '<span class="tl-dia-chips">' + lista.slice(0, tope).map((p) => '<span title="' + esc([hora(p.hora_entrega), p.cliente, p.producto].filter(Boolean).join(" · ")) + '">' + iconoPago(p) + '<span class="tl-chip-nom">' + (p.hora_entrega ? '<small class="tl-chip-hora">' + esc(hora(p.hora_entrega)) + "</small> " : "") + esc(p.cliente) + "</span></span>").join("") +
+          (lista.length > tope ? '<span class="tl-chip-mas">+' + (lista.length - tope) + " más</span>" : "") + "</span></button>";
       }
       const resto = (7 - ((offset + dias) % 7)) % 7;
       for (let i = 0; i < resto; i++) celdas += '<div class="tl-dia is-fuera"></div>';

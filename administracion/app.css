@@ -2228,3 +2228,50 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-link-monto span, .tl-link-monto small{font-size:0.86rem; opacity:0.8;}
 .tl-link-monto strong{font-size:2rem; line-height:1.1; font-variant-numeric:tabular-nums;}
 .tl-link-nota{margin:14px 0 0; font-size:0.84rem; line-height:1.45; text-align:center; opacity:0.85;}
+
+/* =====================================================================
+   Más espacio: el contenido usa casi todo el ancho de la pantalla, con
+   márgenes laterales angostos, y el calendario muestra todos los pedidos.
+   ===================================================================== */
+.tl-main{max-width:1840px;}
+.tl-agenda{grid-template-columns:minmax(0, 1fr);}
+.tl-main .tl-card + .tl-dos, .tl-main #aj-pago + .tl-dos, .tl-main .tl-card + .tl-rep-dos{margin-top:14px;}
+.tl-cal{grid-template-columns:repeat(7, minmax(0, 1fr));}
+.tl-chip-hora{display:none; font-family:var(--f-num); font-size:0.92em; font-weight:700; opacity:0.75;}
+@media (max-width:599px){
+  .tl-main{padding-left:12px; padding-right:12px;}
+  .tl-cal-card{padding:12px 10px;}
+}
+@media (min-width:600px){
+  .tl-main{padding-left:18px; padding-right:18px;}
+  .tl-cal{gap:5px;}
+  .tl-dia{min-height:84px; align-items:stretch; padding:6px 5px;}
+  .tl-dia b{align-self:flex-start;}
+  .tl-dia .tl-dia-n, .tl-dia-pagos{display:none;}
+  .tl-dia-chips{display:grid; gap:3px; min-width:0;}
+  .tl-dia-chips > span{display:flex; align-items:flex-start; min-width:0; padding:3px 5px; border-radius:6px; background:var(--crema-2); font-size:0.7rem; line-height:1.25; text-align:left; white-space:normal;}
+  .tl-dia-chips .tl-pi{flex:none; margin:2px 4px 0 0;}
+  .tl-cal .tl-dia .tl-dia-chips span.tl-chip-nom{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; min-width:0; padding:0; background:none; overflow:hidden; overflow-wrap:anywhere; font-size:inherit; line-height:inherit; white-space:normal;}
+  .tl-cal .tl-dia.is-sel .tl-dia-chips > span{background:rgba(255,255,255,0.16); color:#fff;}
+  .tl-dia-chips > span.tl-chip-mas{justify-content:center; font-weight:700;}
+}
+@media (min-width:900px){
+  :root{--lateral:212px;}
+  .tl-nav{padding:18px 10px;}
+  .tl-main{padding:22px 22px 40px;}
+}
+@media (min-width:1180px){
+  .tl-agenda{grid-template-columns:minmax(0, 1fr) clamp(320px, 24vw, 440px);}
+  .tl-dia{min-height:104px;}
+}
+@media (min-width:1500px){
+  .tl-dia{min-height:112px; padding:8px 7px;}
+  .tl-dia-chips > span{font-size:0.76rem; padding:3px 6px;}
+}
+@media (min-width:1700px){ .tl-chip-hora{display:inline;} }
+@media (max-width:599px){ .tl-agenda-lado{grid-template-columns:minmax(0, 1fr);} }
+@media (max-width:379px){
+  .tl-prod-ctrl{padding-left:0; flex-wrap:wrap; gap:8px;}
+  .tl-rep-mes-tit{min-width:0;}
+  .tl-rep-mes-tit strong{font-size:1.45rem;}
+}
