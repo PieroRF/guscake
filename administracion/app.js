@@ -1225,6 +1225,37 @@
       (p.pago_estado === "disputa" || p.pago_estado === "contracargo" ? " El cliente desconoció el pago: responde en " + pasarelaDe(p) + " lo antes posible." : "") +
       (eliminado(p) && !dev && !p.pago_prueba ? " El pedido está eliminado: si corresponde, haz la devolución desde " + pasarelaDe(p) + "." : "") + "</div>";
   }
+  // La función «pagos» deja en las notas una línea con el pago. Como la pasarela y
+  // el N.° de operación ya salen en avisoPagoWeb, de esa línea solo se muestra lo
+  // que agrega (medio de pago, etc.). Las advertencias y otros pagos quedan tal cual.
+  const LINEA_PAGO = /^(?:PEDIDO DE PRUEBA: no es una venta real, no lo prepares\. )?(?:Pagado en línea con (?:Flow|Mercado Pago)\.|Pagó (\$[\d.]+) con el link de pago \((?:Flow|Mercado Pago)\)\.) (?:Operación Nº|Orden) ([^\s().]+)(?: \((.+)\))?\.$/;
+  const TIPOS_PAGO = { debit_card: "Tarjeta de débito", credit_card: "Tarjeta de crédito", prepaid_card: "Tarjeta de prepago", account_money: "Dinero en cuenta de Mercado Pago", bank_transfer: "Transferencia bancaria", ticket: "Pago en efectivo" };
+  const MARCAS_PAGO = { master: "Mastercard", debmaster: "Mastercard", visa: "Visa", debvisa: "Visa", amex: "American Express", diners: "Diners Club", magna: "Magna", redcompra: "Redcompra", webpay: "Webpay" };
+  function medioDePago(t) {
+    const [tipo, ...resto] = String(t || "").trim().split(/\s+/);
+    if (!TIPOS_PAGO[tipo]) return String(t || "").trim();   // Flow ya manda el nombre
+    const id = resto.join(" ");
+    return TIPOS_PAGO[tipo] + (/_card$/.test(tipo) && id ? " " + (MARCAS_PAGO[id] || id) : "");
+  }
+  function notasDe(p) {
+    let pago = null;
+    const notas = String(p.notas || "").split(/\r?\n/).filter((l) => {
+      const x = p.pago_id && !pago ? LINEA_PAGO.exec(l.trim()) : null;
+      if (!x || (x[2] !== p.pago_id && x[2] !== operacionDe(p))) return true;
+      pago = { link: x[1] || "", medio: medioDePago(x[3]) };
+      return false;
+    }).join("\n").trim();
+    return { pago, notas };
+  }
+  // Datos del pago que no están en el cuadro de arriba.
+  function detallePago(pago, p) {
+    if (!pago) return "";
+    const f = (k, v) => (v ? "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>" : "");
+    return '<dl class="tl-aviso tl-desglose tl-pago-det">' + f("Medio de pago", esc(pago.medio)) +
+      f("Cómo pagó", pago.link ? "Con link de pago" : "En la página web") + f("Monto del pago", esc(pago.link)) +
+      // En la página, el pedido se crea justo cuando se aprueba el pago.
+      f("Fecha del pago", !pago.link && p.creado ? esc(new Date(p.creado).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })) : "") + "</dl>";
+  }
   // Boleta: se marca a mano en el pedido. Si se pagó completo en línea, el
   // comprobante que la pasarela manda al correo del cliente ya vale como boleta.
   const boletaEnLinea = (p) => !!p.pago_id && !p.pago_prueba && pagado(p) && !p.abono && p.pago_estado === "aprobado";
@@ -1473,6 +1504,7 @@
     const msg = "Hola " + p.cliente + ", te escribimos de Gus Cake por tu pedido de " + p.producto + " para el " + fechaLarga(p.fecha_entrega) + (p.hora_entrega ? " a las " + hora(p.hora_entrega) : "") + ".";
     const fila = (k, v) => (v ? "<div><dt>" + k + "</dt><dd style=\"font-family:var(--f-texto);font-weight:600;text-align:right\">" + v + "</dd></div>" : "");
     const esDespacho = p.entrega === "delivery";
+    const { pago: pagoWeb, notas } = notasDe(p);
     const m = abrirModal({
       titulo: p.cliente,
       html:
@@ -1523,7 +1555,8 @@
             '<a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceWaze(p)) + '">Waze</a></div>'
           : "") +
         (p.detalle ? '<div class="tl-aviso" style="margin-top:12px"><strong>Detalle:</strong> ' + esc(p.detalle) + "</div>" : "") +
-        (p.notas ? '<div class="tl-aviso" style="margin-top:8px"><strong>Notas internas:</strong> ' + esc(p.notas) + "</div>" : "") +
+        detallePago(pagoWeb, p) +
+        (notas ? '<div class="tl-aviso" style="margin-top:8px;white-space:pre-line"><strong>Notas internas:</strong> ' + esc(notas) + "</div>" : "") +
         (eliminado(p) ? "" : '<div class="tl-campo" style="margin-top:16px"><span>Cambiar estado</span><div class="tl-estados">' +
         Object.keys(ESTADOS).map((e) => '<button type="button" class="tl-btn tl-btn--sm ' + (ESTADOS[e] === estadoTxt(p) ? "tl-btn--pri" : "tl-btn--sec") + '" data-estado="' + e + '">' + ESTADOS[e] + "</button>").join("") +
         "</div></div>") +

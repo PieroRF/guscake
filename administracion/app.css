@@ -2292,3 +2292,7 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-dia.is-sel .tl-bol{color:#fff;}
 .tl-bol-chip{display:inline-flex; align-items:center; gap:4px; background:#E6EEF6; color:var(--azul);}
 .tl-bol-nota{margin:10px 0 0; text-align:center; font-size:0.8rem; color:var(--suave);}
+
+/* Datos del pago en línea, en la ficha del pedido */
+.tl-pago-det{margin:8px 0 0; padding:6px 14px; font-size:0.88rem;}
+.tl-pago-det dd{font-family:var(--f-texto); font-weight:600; color:var(--texto); text-align:right;}
