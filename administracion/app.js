@@ -917,6 +917,7 @@
     };
     const anotar = (texto) => {
       ultimaEscritura = Date.now();
+      cacheCatalogo = null;   // el próximo «Nuevo pedido» lee productos y categorías de nuevo
       if (!texto || !base.anotar || !S.user) return;
       const nombre = String((S.perfil && S.perfil.nombre) || S.user.email || "").slice(0, 80);
       Promise.resolve().then(() => base.anotar(nombre, texto)).catch(() => { /* sin tabla aún: no molesta */ });
@@ -975,6 +976,7 @@
     const todas = Array.from(new Set([].concat.apply([], Object.keys(TABLAS_DE).map((k) => TABLAS_DE[k]))));
     try {
       canalCambios = api.escucharCambios(todas, (t) => {
+        cacheCatalogo = null;
         // Lo que acaba de guardar esta misma pantalla ya se ve: no hace falta recargar.
         if (Date.now() - ultimaEscritura < 2500) return;
         pedirRefresco(t);
@@ -1514,9 +1516,9 @@
     const { pago: pagoWeb, notas } = notasDe(p);
     const m = abrirModal({
       titulo: p.cliente,
+      clase: "tl-ver-sec",
       html:
         '<div style="margin:-6px 0 14px;display:flex;gap:6px;flex-wrap:wrap">' + chipEstado(p.estado) + chipPago(p) + (boletaEnviada(p) ? '<span class="tl-pago tl-bol-chip">' + iconoBoleta(p) + "Boleta enviada</span>" : "") + (p.origen === "web" ? '<span class="tl-web">Pedido web</span>' : "") + "</div>" +
-        '<div class="tl-cli-conocido" data-cli-hist hidden></div>' +
         (eliminado(p)
           ? '<div class="tl-aviso tl-elim-aviso"><strong>🗂️ Pedido eliminado: ' + esc(motivoEliminado(p)) + ".</strong> " +
             (p.eliminado_en ? "Lo eliminó " + esc(p.eliminado_por || "el equipo") + " el " + esc(new Date(p.eliminado_en).toLocaleString("es-CL", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })) + ". " : "") +
@@ -1526,52 +1528,56 @@
           ? '<div class="tl-web-aviso"><strong>🛒 Pedido recibido desde la página web.</strong> ' + (p.pago_id ? "Revisa el pago, acuerda la hora con el cliente por WhatsApp y márcalo como revisado." : "Confírmalo con el cliente por WhatsApp, completa lo que falte (hora, abono) y márcalo como revisado.") +
             '<button type="button" class="tl-btn tl-btn--oro tl-btn--sm tl-btn--full" data-acc="revisado" style="margin-top:10px">✓ Marcar como revisado</button></div>'
           : "") +
-        '<dl class="tl-desglose">' +
-        (Array.isArray(p.items) && p.items.length
-          ? '<div class="tl-ver-items"><span class="tl-ver-items-tit">Productos</span><ul>' + p.items.map((it) =>
-              '<li><span class="tl-ver-cant">' + (it.cantidad || 1) + '×</span><span class="tl-ver-nom">' + esc(it.nombre) + (it.opcion && !/^precio único$/i.test(it.opcion) ? " <small>" + esc(it.opcion) + "</small>" : "") +
-              (it.nota ? '<em>' + esc(it.nota) + "</em>" : "") + "</span>" + '<span class="tl-ver-precio tl-num">' + (it.precio ? plata(it.precio * (it.cantidad || 1)) : "") + "</span></li>").join("") + "</ul></div>"
-          : fila("Producto", esc(p.producto))) +
-        (p.cupon ? fila("Cupón", esc(p.cupon) + (p.descuento ? " · −" + plata(p.descuento) : "")) : "") +
-        fila("Entrega", esc(fechaLarga(p.fecha_entrega)) + (p.hora_entrega ? " · " + esc(hora(p.hora_entrega)) : "")) +
-        fila("Modalidad", esDespacho ? "Despacho a domicilio" : "Retiro en tienda") +
-        fila("Dirección", esc(p.direccion)) +
-        fila("Teléfono", esc(p.telefono)) +
-        (esDespacho ? "<div><dt>Despacho</dt><dd>" + (costoDespachoDe(p) ? plata(costoDespachoDe(p)) : "Por evaluar") + "</dd></div>" : "") +
-        "<div><dt>Total</dt><dd>" + plata(p.total) + "</dd></div>" +
-        (p.motivo_total ? '<div class="tl-ver-motivo"><dt>Total cambiado a mano</dt><dd>' + esc(p.motivo_total) + "</dd></div>" : "") +
-        (p.abono && !pagado(p) ? "<div><dt>Abono</dt><dd>" + plata(p.abono) + "</dd></div>" : "") +
-        "<div><dt>Por cobrar</dt><dd class=\"" + (saldo(p) ? "tl-neg" : "tl-pos") + "\">" + (pagado(p) ? "Pagado" : plata(saldo(p))) + "</dd></div>" +
-        // La boleta va como un dato más del pedido, con su botón pequeño al lado
-        (eliminado(p) || !puedeEditar("pedidos") ? ""
-          : '<div class="tl-ver-boleta"><dt>Boleta</dt><dd>' +
-            (p.boleta_enviada ? '<span class="tl-pos">Enviada</span><button type="button" class="tl-bol-btn" data-acc="boleta" aria-label="Quitar marca de boleta enviada">Quitar</button>'
-              : boletaEnLinea(p) ? '<span class="tl-pos">La envió ' + pasarelaDe(p) + "</span>"
-                : '<button type="button" class="tl-bol-btn" data-acc="boleta" aria-label="Marcar boleta enviada">' + IC.boleta + "Marcar enviada</button>") + "</dd></div>") +
-        "</dl>" +
-        avisoPagoWeb(p) +
-        (esDespacho && !costoDespachoDe(p) && !pagado(p) && abierto(p)
-          ? '<div class="tl-aviso tl-aviso-envio"><strong>🚚 Despacho por evaluar.</strong> ' + (DESP.comunaDe(p.direccion)
-            ? "La tarifa a " + esc(DESP.comunaDe(p.direccion)) + " es " + plata(DESP.tarifa(DESP.comunaDe(p.direccion))) + "."
-            : "Esta comuna no tiene tarifa: acuerda el valor con el cliente.") + ' Pulsa <strong>Editar</strong> y agrégalo para que se sume al total.</div>' : "") +
-        '<div class="tl-ver-fila"><button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" data-acc="comprobante">Comprobante</button>' +
-        (!eliminado(p) && saldo(p) && puedeEditar("pedidos") ? '<button type="button" class="tl-btn tl-btn--sec tl-ver-link" data-acc="link" title="Enviar link de pago" aria-label="Enviar link de pago">' + IC.enlace + "</button>" : "") + "</div>" +
-        (eliminado(p) ? "" : '<button type="button" class="tl-btn tl-btn--full tl-btn--sm ' + (pagado(p) ? "tl-btn--sec" : "tl-btn--oro") + '" style="margin-top:10px" data-acc="pago">' +
-        (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>") +
-        (esDespacho && (p.direccion || p.lat != null)
-          ? (p.lat != null ? '<div class="tl-mapa" id="pd-ver-mapa"></div>' : '<div class="tl-aviso" style="margin-top:12px">Esta dirección no tiene pin en el mapa. Edita el pedido y pulsa «Ubicar».</div>') +
-            '<div class="tl-modal-acciones" style="margin-top:10px"><a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceGoogleMaps(p)) + '">Google Maps</a>' +
-            '<a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceWaze(p)) + '">Waze</a></div>'
-          : "") +
-        (p.detalle ? '<div class="tl-aviso" style="margin-top:12px"><strong>Detalle:</strong> ' + esc(p.detalle) + "</div>" : "") +
-        detallePago(pagoWeb, p) +
-        (notas ? '<div class="tl-aviso" style="margin-top:8px;white-space:pre-line"><strong>Notas internas:</strong> ' + esc(notas) + "</div>" : "") +
-        (eliminado(p) ? "" : '<div class="tl-campo" style="margin-top:16px"><span>Cambiar estado</span><div class="tl-estados">' +
-        Object.keys(ESTADOS).map((e) => '<button type="button" class="tl-btn tl-btn--sm tl-est--' + e + '" data-estado="' + e + '" aria-pressed="' + (ESTADOS[e] === estadoTxt(p)) + '">' + (ICONO_ESTADO[e] || "") + ESTADOS[e] + "</button>").join("") +
-        "</div></div>") +
+        seccion(IC.perfil, "Cliente",
+          '<dl class="tl-desglose">' + fila("Teléfono", esc(p.telefono) || "Sin teléfono") + "</dl>" +
+          '<div class="tl-cli-conocido" data-cli-hist hidden></div>',
+          wa ? '<a class="tl-sec-btn tl-sec-btn--wa" target="_blank" rel="noopener" href="https://wa.me/' + wa + "?text=" + encodeURIComponent(msg) + '">' + IC.whatsapp + "WhatsApp</a>" : "") +
+        seccion(IC.inventario, "Productos",
+          (Array.isArray(p.items) && p.items.length
+            ? '<div class="tl-ver-items"><ul>' + p.items.map((it) =>
+                '<li><span class="tl-ver-cant">' + (it.cantidad || 1) + '×</span><span class="tl-ver-nom">' + esc(it.nombre) + (it.opcion && !/^precio único$/i.test(it.opcion) ? " <small>" + esc(it.opcion) + "</small>" : "") +
+                (it.nota ? '<em>' + esc(it.nota) + "</em>" : "") + "</span>" + '<span class="tl-ver-precio tl-num">' + (it.precio ? plata(it.precio * (it.cantidad || 1)) : "") + "</span></li>").join("") + "</ul></div>"
+            : '<p class="tl-ver-texto">' + esc(p.producto) + "</p>") +
+          (p.detalle ? '<div class="tl-aviso"><strong>Detalle:</strong> ' + esc(p.detalle) + "</div>" : "")) +
+        seccion(IC.entregado, "Entrega",
+          '<dl class="tl-desglose">' +
+          fila("Fecha", esc(fechaLarga(p.fecha_entrega)) + (p.hora_entrega ? " · " + esc(hora(p.hora_entrega)) : "")) +
+          fila("Modalidad", esDespacho ? "Despacho a domicilio" : "Retiro en tienda") +
+          fila("Dirección", esc(p.direccion)) + "</dl>" +
+          (esDespacho && (p.direccion || p.lat != null)
+            ? (p.lat != null ? '<div class="tl-mapa" id="pd-ver-mapa"></div>' : '<div class="tl-aviso">Esta dirección no tiene pin en el mapa. Edita el pedido y pulsa «Ubicar».</div>') +
+              '<div class="tl-modal-acciones"><a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceGoogleMaps(p)) + '">Google Maps</a>' +
+              '<a class="tl-btn tl-btn--sec tl-btn--sm" target="_blank" rel="noopener" href="' + esc(enlaceWaze(p)) + '">Waze</a></div>'
+            : "") +
+          (eliminado(p) ? "" : '<div class="tl-campo"><span>Cambiar estado</span><div class="tl-estados">' +
+            Object.keys(ESTADOS).map((e) => '<button type="button" class="tl-btn tl-btn--sm tl-est--' + e + '" data-estado="' + e + '" aria-pressed="' + (ESTADOS[e] === estadoTxt(p)) + '">' + (ICONO_ESTADO[e] || "") + ESTADOS[e] + "</button>").join("") +
+            "</div></div>")) +
+        seccion(IC.cobro, "Pago",
+          '<dl class="tl-desglose">' +
+          (p.cupon ? fila("Cupón", esc(p.cupon) + (p.descuento ? " · −" + plata(p.descuento) : "")) : "") +
+          (esDespacho ? "<div><dt>Despacho</dt><dd>" + (costoDespachoDe(p) ? plata(costoDespachoDe(p)) : "Por evaluar") + "</dd></div>" : "") +
+          "<div><dt>Total</dt><dd>" + plata(p.total) + "</dd></div>" +
+          (p.motivo_total ? '<div class="tl-ver-motivo"><dt>Total cambiado a mano</dt><dd>' + esc(p.motivo_total) + "</dd></div>" : "") +
+          (p.abono && !pagado(p) ? "<div><dt>Abono</dt><dd>" + plata(p.abono) + "</dd></div>" : "") +
+          "<div><dt>Por cobrar</dt><dd class=\"" + (saldo(p) ? "tl-neg" : "tl-pos") + "\">" + (pagado(p) ? "Pagado" : plata(saldo(p))) + "</dd></div>" +
+          // La boleta va como un dato más del pedido, con su botón pequeño al lado
+          (eliminado(p) || !puedeEditar("pedidos") ? ""
+            : '<div class="tl-ver-boleta"><dt>Boleta</dt><dd>' +
+              (p.boleta_enviada ? '<span class="tl-pos">Enviada</span><button type="button" class="tl-bol-btn" data-acc="boleta" aria-label="Quitar marca de boleta enviada">Quitar</button>'
+                : boletaEnLinea(p) ? '<span class="tl-pos">La envió ' + pasarelaDe(p) + "</span>"
+                  : '<button type="button" class="tl-bol-btn" data-acc="boleta" aria-label="Marcar boleta enviada">' + IC.boleta + "Marcar enviada</button>") + "</dd></div>") +
+          "</dl>" +
+          avisoPagoWeb(p) + detallePago(pagoWeb, p) +
+          (esDespacho && !costoDespachoDe(p) && !pagado(p) && abierto(p)
+            ? '<div class="tl-aviso tl-aviso-envio"><strong>🚚 Despacho por evaluar.</strong> ' + (DESP.comunaDe(p.direccion)
+              ? "La tarifa a " + esc(DESP.comunaDe(p.direccion)) + " es " + plata(DESP.tarifa(DESP.comunaDe(p.direccion))) + "."
+              : "Esta comuna no tiene tarifa: acuerda el valor con el cliente.") + ' Pulsa <strong>Editar</strong> y agrégalo para que se sume al total.</div>' : "") +
+          '<div class="tl-ver-fila"><button type="button" class="tl-btn tl-btn--full tl-btn--sm tl-btn--sec" data-acc="comprobante">Comprobante</button>' +
+          (!eliminado(p) && saldo(p) && puedeEditar("pedidos") ? '<button type="button" class="tl-btn tl-btn--sec tl-ver-link" data-acc="link" title="Enviar link de pago" aria-label="Enviar link de pago">' + IC.enlace + "</button>" : "") + "</div>" +
+          (eliminado(p) ? "" : '<button type="button" class="tl-btn tl-btn--full tl-btn--sm ' + (pagado(p) ? "tl-btn--sec" : "tl-btn--oro") + '" data-acc="pago">' +
+          (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>")) +
+        (notas ? seccion(IC.lapiz, "Notas internas", '<p class="tl-ver-texto">' + esc(notas) + "</p>") : "") +
         '<div class="tl-modal-acciones tl-ver-acc">' +
-        (wa ? 
-          '<a class="tl-btn tl-btn--sec" target="_blank" rel="noopener" href="https://wa.me/' + wa + "?text=" + encodeURIComponent(msg) + '">' + IC.whatsapp + "WhatsApp</a>" : "") +
         (eliminado(p) ? '<button type="button" class="tl-btn tl-btn--pri" data-acc="restaurar">↩ Restaurar pedido</button></div>'
           : '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" +
             '<button type="button" class="tl-btn tl-btn--editar" data-acc="editar">' + IC.lapiz + "Editar</button></div>"),
@@ -1724,16 +1730,37 @@
   let cacheCatalogo = null;
   async function cargarCatalogo(forzar) {
     if (!forzar && cacheCatalogo && Date.now() - cacheCatalogo.t < 30000) return cacheCatalogo;
-    const [productos, categorias, cupones, bloqueos] = await Promise.all([
+    const [productos, categorias, cupones, bloqueos, ocultas, vitrina] = await Promise.all([
       api.listar("productos", { orden: ["orden", "id"] }).catch(() => []),
       api.listar("categorias", { orden: ["orden", "creado"] }).catch(() => null),
       api.listar("cupones").catch(() => null),
       api.leerContenido ? api.leerContenido("bloqueos").catch(() => null) : null,
+      api.listar("categorias_ocultas").catch(() => null),
+      api.leerContenido ? api.leerContenido("vitrina").catch(() => null) : null,
     ]);
     cargarCategorias(categorias);
-    cacheCatalogo = { t: Date.now(), productos, cupones, bloqueos: bloqueos || [] };
+    cacheCatalogo = { t: Date.now(), productos, cupones, bloqueos: bloqueos || [], apagadas: new Set((ocultas || []).map((c) => c.categoria)), vitrina: vitrina || [] };
     return cacheCatalogo;
   }
+  // Lo que se puede vender al anotar un pedido, igual que en la vitrina: solo las
+  // categorías encendidas y en temporada, en el mismo orden de la página. Las
+  // categorías y productos nuevos aparecen solos. Devuelve [{ slug, nombre, productos }].
+  const TEMPORADA_CAT = { navidad: "2026-12-24" };   // misma fecha que SEASON_DEADLINES en script.js
+  function catalogoVenta(cat) {
+    const filas = cat.vitrina || [], base = Object.keys(CATEGORIAS_VITRINA), hoy = hoyIso();
+    const lugar = (c) => { const k = filas.findIndex((x) => x.categoria === c); return k > -1 ? k : 1000 + base.indexOf(c); };
+    const manual = (c) => filas.some((x) => x.categoria === c && /^s[ií]$/i.test(x.manual || ""));
+    const minimo = (pr) => { const l = (pr.opciones || []).map((o) => num(o.price)).filter((n) => n > 0); return l.length ? Math.min.apply(null, l) : Infinity; };
+    const vigente = (pr) => { const h = pr.hasta || TEMPORADA_CAT[pr.categoria]; return !h || hoy <= h; };
+    return base.filter((c) => !(cat.apagadas && cat.apagadas.has(c))).sort((a, b) => lugar(a) - lugar(b))
+      .map((c) => ({
+        slug: c, nombre: CATEGORIAS_VITRINA[c],
+        productos: cat.productos.filter((pr) => pr.categoria === c && vigente(pr))
+          .sort((a, b) => (manual(c) ? 0 : minimo(a) - minimo(b) || 0) || (a.orden || 0) - (b.orden || 0)),
+      })).filter((g) => g.productos.length);
+  }
+  // Sección de un pedido (formulario y detalle): título con ícono, línea divisoria y su botón.
+  const seccion = (icono, titulo, cuerpo, boton) => '<section class="tl-sec"><div class="tl-sec-cab"><h3>' + icono + titulo + "</h3>" + (boton || "") + "</div>" + cuerpo + "</section>";
   // ¿Ese día está bloqueado? Devuelve la fila del bloqueo o null.
   function bloqueoDe(fecha, bloqueos) {
     return (bloqueos || []).find((b) => esIso(b.desde) && !/^no$/i.test(b.activo || "") && fecha >= b.desde && fecha <= (esIso(b.hasta) ? b.hasta : b.desde)) || null;
@@ -1753,35 +1780,34 @@
     try { cat = await cargarCatalogo(); } catch (e) { cat = { productos: [], cupones: null, bloqueos: [] }; }
     const v = p || { fecha_entrega: fechaPorDefecto || hoyIso(), entrega: "retiro", estado: "pendiente", pago: "pendiente" };
     // Catálogo: cada producto con cada uno de sus tamaños.
-    const ordenCats = Object.keys(CATEGORIAS_VITRINA);
+    const grupos = catalogoVenta(cat);
     const CAT = [];
-    cat.productos.slice().sort((a, b) => (ordenCats.indexOf(a.categoria) - ordenCats.indexOf(b.categoria)) || ((a.orden || 0) - (b.orden || 0)))
-      .forEach((pr) => (pr.opciones && pr.opciones.length ? pr.opciones : [{ label: "", price: 0 }]).forEach((o) => {
-        CAT.push({ pid: pr.id, slug: pr.slug, nombre: pr.nombre, opcion: o.label || "", precio: num(o.price) || 0, categoria: pr.categoria, oculto: !pr.visible, unica: (pr.opciones || []).length <= 1 });
-      }));
+    grupos.forEach((g) => g.productos.forEach((pr) => (pr.opciones && pr.opciones.length ? pr.opciones : [{ label: "", price: 0 }]).forEach((o) => {
+      CAT.push({ pid: pr.id, slug: pr.slug, nombre: pr.nombre, opcion: o.label || "", precio: num(o.price) || 0, categoria: g.slug, oculto: !pr.visible, agotado: !!pr.agotado || /^agotado$/i.test(pr.etiqueta || "") });
+    })));
+    // Los pedidos de la página traen el producto por su código: aquí se une con el del inventario.
+    const pidDe = (it) => { if (it.pid != null || !it.slug) return it.pid; const pr = cat.productos.find((x) => x.slug === it.slug); return pr ? pr.id : null; };
     const idxDe = (it) => CAT.findIndex((c) => it.pid != null && String(c.pid) === String(it.pid) && c.opcion === (it.opcion || ""));
     let items = Array.isArray(v.items) && v.items.length
-      ? v.items.map((it) => Object.assign({}, it, { cantidad: Math.max(1, Math.round(num(it.cantidad)) || 1), precio: Math.round(num(it.precio)) || 0, nuevo: it.pid == null }))
-      : v.producto ? [{ nombre: v.producto, precio: v.total || 0, cantidad: 1, nuevo: true, legado: true }] : [{ cantidad: 1 }];
+      ? v.items.map((it) => Object.assign({}, it, { pid: pidDe(it), cantidad: Math.max(1, Math.round(num(it.cantidad)) || 1), precio: Math.round(num(it.precio)) || 0, nuevo: pidDe(it) == null }))
+      : v.producto ? [{ nombre: v.producto, precio: v.total || 0, cantidad: 1, nuevo: true, legado: true }] : [];
     const cupones = (cat.cupones || []).filter((c) => cuponVigente(c) || c.codigo === v.cupon);
-    const opcionesCat = (sel) => {
-      let html = '<option value="">Elige un producto…</option>', grupo = null;
-      CAT.forEach((c, i) => {
-        if (c.categoria !== grupo) { if (grupo !== null) html += "</optgroup>"; grupo = c.categoria; html += '<optgroup label="' + esc(CATEGORIAS_VITRINA[c.categoria] || c.categoria) + '">'; }
-        const tam = c.unica && /^(precio único)?$/i.test(c.opcion) ? "" : " · " + c.opcion;
-        html += '<option value="' + i + '"' + (i === sel ? " selected" : "") + ">" + esc(c.nombre + tam + (c.precio ? " — " + plata(c.precio) : "") + (c.oculto ? " (oculto)" : "")) + "</option>";
-      });
-      return html + (grupo !== null ? "</optgroup>" : "");
+    const tamano = (o) => (/^(precio único)?$/i.test(o || "") ? "" : o);
+    // Producto elegido: su nombre y, si tiene varios tamaños, la lista para cambiarlo.
+    const nombreItem = (it, i) => {
+      const tams = i > -1 ? CAT.map((c, k) => [c, k]).filter(([c]) => String(c.pid) === String(it.pid)) : [];
+      return '<span class="tl-it-titulo"><strong>' + esc(it.nombre) + "</strong>" +
+        (tams.length > 1 ? "" : tamano(it.opcion) ? "<small>" + esc(it.opcion) + "</small>" : "") + (i === -1 ? "<small>(no está en la vitrina)</small>" : "") + "</span>" +
+        (tams.length > 1 ? '<select class="tl-it-sel" data-f="sel" aria-label="Tamaño de ' + esc(it.nombre) + '">' + tams.map(([c, k]) => '<option value="' + k + '"' + (k === i ? " selected" : "") + ">" + esc((tamano(c.opcion) || "Único") + (c.precio ? " — " + plata(c.precio) : "")) + "</option>").join("") + "</select>" : "");
     };
     const catsSelect = (actual) => Object.keys(CATEGORIAS_VITRINA).map((k) => '<option value="' + esc(k) + '"' + (k === actual ? " selected" : "") + ">" + esc(CATEGORIAS_VITRINA[k]) + "</option>").join("");
     function filaItem(it, k) {
       const i = it.nuevo ? -1 : idxDe(it);
-      const perdido = !it.nuevo && i === -1 && it.nombre;   // producto que ya no está en la vitrina
       return '<div class="tl-it' + (it.nuevo ? " tl-it--nuevo" : "") + '" data-k="' + k + '">' +
         '<div class="tl-it-fila">' +
         (it.nuevo
           ? '<span class="tl-it-badge">' + (it.legado ? "Producto" : it.slug === "placa" ? "Extra" : "Nuevo") + '</span><input class="tl-it-nombre" data-f="nombre" placeholder="Nombre del producto" value="' + esc(it.nombre || "") + '" aria-label="Nombre del producto">'
-          : '<select class="tl-it-sel" data-f="sel" aria-label="Producto">' + opcionesCat(i) + (perdido ? '<option value="x" selected>' + esc(it.nombre + (it.opcion ? " · " + it.opcion : "") + " (ya no está en la vitrina)") + "</option>" : "") + "</select>") +
+          : nombreItem(it, i)) +
         '<div class="tl-cant" role="group" aria-label="Cantidad">' +
         '<button type="button" data-acc="it-menos" aria-label="Uno menos"' + (it.cantidad <= 1 ? " disabled" : "") + ">−</button>" +
         '<input data-f="cantidad" type="number" inputmode="numeric" min="1" max="999" value="' + (it.cantidad || 1) + '" aria-label="Cantidad">' +
@@ -1803,16 +1829,15 @@
       titulo: p ? "Editar pedido" : "Nuevo pedido",
       html:
         '<form class="tl-form" novalidate>' +
-        '<label class="tl-campo"><span>Cliente *</span><input name="cliente" value="' + esc(v.cliente) + '" autocomplete="off" required></label>' +
+        seccion(IC.perfil, "Cliente",
+        '<label class="tl-campo"><span>Nombre *</span><input name="cliente" value="' + esc(v.cliente) + '" autocomplete="off" required></label>' +
         '<label class="tl-campo"><span>Teléfono / WhatsApp</span><input name="telefono" type="tel" inputmode="tel" placeholder="9 1234 5678" value="' + esc(v.telefono) + '"></label>' +
-        '<div class="tl-campo tl-items-campo"><span>Productos *</span>' +
-        '<div class="tl-items" data-items></div>' +
-        '<div class="tl-items-acc"><button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="it-agregar">' + IC.mas + "Agregar producto</button>" +
-        '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="it-nuevo">' + IC.mas + "Producto nuevo</button></div>" +
-        '<small class="tl-items-ayuda">Elige de la vitrina para llevar la cuenta de lo vendido. Si no está, usa «Producto nuevo».</small></div>' +
-        (cupones.length ? '<label class="tl-campo"><span>Cupón de descuento</span><select name="cupon"><option value="">Sin cupón</option>' +
-          cupones.map((c) => '<option value="' + esc(c.codigo) + '"' + (c.codigo === v.cupon ? " selected" : "") + ">" + esc(textoCupon(c)) + "</option>").join("") + "</select></label>" : "") +
-        '<label class="tl-campo"><span>Detalle para el cliente</span><textarea name="detalle" placeholder="Sabor, decoración, mensaje…">' + esc(v.detalle) + "</textarea></label>" +
+        "") +
+        seccion(IC.inventario, "Productos",
+        '<div class="tl-pk" data-pk></div>' +
+        '<div class="tl-items" data-items></div>',
+        '<button type="button" class="tl-sec-btn" data-acc="it-nuevo">' + IC.mas + "Producto nuevo</button>") +
+        seccion(IC.entregado, "Entrega",
         '<div class="tl-fila"><label class="tl-campo"><span>Fecha de entrega *</span><input name="fecha_entrega" type="date" value="' + esc(v.fecha_entrega) + '" required></label>' +
         '<label class="tl-campo"><span>Hora</span><input name="hora_entrega" type="time" value="' + esc(hora(v.hora_entrega)) + '"></label></div>' +
         '<p class="tl-fecha-bloqueada" data-bloqueo hidden></p>' +
@@ -1827,7 +1852,13 @@
         '<button type="button" class="tl-btn tl-btn--sec" data-acc="ubicar">Ubicar</button></div>' +
         '<div class="tl-mapa" id="pd-mapa"></div>' +
         '<small id="pd-geo">' + (v.lat != null ? "📍 Ubicación guardada. Arrastra el pin si necesitas corregirla." : "El pin aparece solo al escribir la dirección. También puedes tocar el mapa. Para agregar un depto. o referencia, escríbelo después de « · ».") + "</small>" +
-        '<input type="hidden" name="lat" value="' + (v.lat != null ? v.lat : "") + '"><input type="hidden" name="lng" value="' + (v.lng != null ? v.lng : "") + '"></div>' +
+        '<input type="hidden" name="lat" value="' + (v.lat != null ? v.lat : "") + '"><input type="hidden" name="lng" value="' + (v.lng != null ? v.lng : "") + '"></div>') +
+        seccion(IC.lapiz, "Observaciones",
+        '<label class="tl-campo"><span>Detalle para el cliente</span><textarea name="detalle" placeholder="Sabor, decoración, mensaje…">' + esc(v.detalle) + "</textarea></label>" +
+        '<label class="tl-campo"><span>Notas internas</span><textarea name="notas" placeholder="Solo las ve el equipo">' + esc(v.notas) + "</textarea></label>") +
+        seccion(IC.cobro, "Pago",
+        (cupones.length ? '<label class="tl-campo"><span>Cupón de descuento</span><select name="cupon"><option value="">Sin cupón</option>' +
+          cupones.map((c) => '<option value="' + esc(c.codigo) + '"' + (c.codigo === v.cupon ? " selected" : "") + ">" + esc(textoCupon(c)) + "</option>").join("") + "</select></label>" : "") +
         '<div class="tl-items-total" data-items-total aria-live="polite"></div>' +
         '<div class="tl-total-manual" data-manual hidden>' +
         '<label class="tl-campo"><span>Total que vas a cobrar ($)</span><input name="total" type="number" inputmode="numeric" min="0" step="1" value="' + (v.total || "") + '"></label>' +
@@ -1835,8 +1866,7 @@
         '<label class="tl-campo" data-motivo hidden><span>Observación del cambio de precio *</span><textarea name="motivo_total" rows="2" placeholder="Ej.: precio especial por cliente frecuente, incluye vela…">' + esc(v.motivo_total) + "</textarea></label></div>" +
         '<div class="tl-fila"><label class="tl-campo"><span>Estado de pago</span>' + sel("pago", PAGOS, v.pago || "pendiente") + "</label>" +
         '<label class="tl-campo" data-abono><span>Abono recibido ($)</span><input name="abono" type="number" inputmode="numeric" min="0" step="1" placeholder="Opcional" value="' + (v.abono || "") + '"></label></div>' +
-        '<p class="tl-saldo-vivo" data-saldo aria-live="polite"></p>' +
-        '<label class="tl-campo"><span>Notas internas</span><textarea name="notas" placeholder="Solo las ve el equipo">' + esc(v.notas) + "</textarea></label>" +
+        '<p class="tl-saldo-vivo" data-saldo aria-live="polite"></p>') +
         '<div class="tl-error" hidden></div>' +
         '<div class="tl-modal-acciones"><button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button><button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div>' +
         "</form>",
@@ -1912,7 +1942,57 @@
     const $manual = f.querySelector("[data-manual]"), $aviso = f.querySelector("[data-aviso-total]"), $motivo = f.querySelector("[data-motivo]");
     // ¿Hay que exigir la observación? Solo si el total no coincide y algo cambió respecto de lo guardado.
     const exigeMotivo = () => totalManual && totalFinal() !== calculado() && !(p && totalFinal() === Math.round(num(p.total)) && calculado() === calcInicial && p.motivo_total);
-    function pintarItems() { $items.innerHTML = items.map(filaItem).join(""); pintarTotal(); }
+    function pintarItems() {
+      $items.innerHTML = items.length ? items.map(filaItem).join("") : '<p class="tl-items-vacio">Aún no agregas productos. Elige una categoría y toca el que quieras.</p>';
+      pintarTotal();
+    }
+    // Botones de categorías: al tocar uno se ven sus productos, y al tocar un producto se agrega.
+    const $pk = f.querySelector("[data-pk]");
+    let pkCat = !p && grupos.length ? grupos[0].slug : "";
+    const enPedido = (k) => items.reduce((s, it) => s + (!it.nuevo && idxDe(it) === k ? it.cantidad || 1 : 0), 0);
+    function pintarPk() {
+      const g = grupos.find((x) => x.slug === pkCat);
+      $pk.innerHTML = (grupos.length ? '<div class="tl-chips tl-chips--envolver" role="group" aria-label="Categorías">' + grupos.map((x) =>
+        '<button type="button" class="tl-chip' + (x === g ? " is-activo" : "") + '" data-pk-cat="' + esc(x.slug) + '" aria-pressed="' + (x === g) + '">' + esc(x.nombre) + "</button>").join("") + "</div>"
+        : '<p class="tl-items-vacio">No hay categorías encendidas con productos. Usa «Producto nuevo».</p>') +
+        (g ? '<ul class="tl-pk-lista" aria-label="' + esc(g.nombre) + '">' + g.productos.map((pr) => {
+          const ops = CAT.map((c, k) => [c, k]).filter(([c]) => c.pid === pr.id);
+          if (!ops.length) return "";
+          const marca = ops[0][0].agotado ? "agotado" : ops[0][0].oculto ? "oculto en la página" : "";
+          return '<li class="' + (ops.length === 1 ? "is-uno" : "") + '"><span class="tl-pk-nom">' + esc(pr.nombre) + (marca ? " <em>" + marca + "</em>" : "") + '</span><span class="tl-pk-ops">' + ops.map(([c, k]) =>
+            '<button type="button" class="tl-pk-op" data-pk-add="' + k + '" aria-label="Agregar ' + esc(pr.nombre + " " + tamano(c.opcion)) + '"><span>' + (tamano(c.opcion) ? "<small>" + esc(c.opcion) + "</small>" : "") +
+            '<b class="tl-num">' + (c.precio ? plata(c.precio) : "Sin precio") + '</b></span><i data-pk-n="' + k + '"></i></button>').join("") + "</span></li>";
+        }).join("") + "</ul>" : "");
+      marcarPk();
+    }
+    // Cada botón muestra cuántos van en el pedido (o un + si aún no se agrega).
+    function marcarPk() {
+      $pk.querySelectorAll("[data-pk-n]").forEach((el) => {
+        const n = enPedido(+el.dataset.pkN);
+        el.textContent = n || "+";
+        el.closest(".tl-pk-op").classList.toggle("is-elegido", n > 0);
+      });
+    }
+    $pk.addEventListener("click", (e) => {
+      const bc = e.target.closest("[data-pk-cat]");
+      if (bc) {
+        pkCat = pkCat === bc.dataset.pkCat ? "" : bc.dataset.pkCat;
+        const slug = bc.dataset.pkCat;
+        pintarPk();
+        const b = [...$pk.querySelectorAll("[data-pk-cat]")].find((x) => x.dataset.pkCat === slug);
+        if (b) b.focus({ preventScroll: true });
+        return;
+      }
+      const ba = e.target.closest("[data-pk-add]");
+      if (!ba) return;
+      const k = +ba.dataset.pkAdd, c = CAT[k];
+      const ya = items.find((it) => !it.nuevo && idxDe(it) === k && !it.nota && it.precio === c.precio);
+      if (ya) ya.cantidad = Math.min(999, (ya.cantidad || 1) + 1);
+      else items.push({ pid: c.pid, slug: c.slug, nombre: c.nombre, opcion: c.opcion, precio: c.precio, cantidad: 1 });
+      pintarItems();
+      const fila = $items.querySelector('[data-k="' + (ya ? items.indexOf(ya) : items.length - 1) + '"]');
+      if (fila) fila.classList.add("is-nueva");
+    });
     function pintarTotal() {
       const sub = subtotal(), c = cuponSel(), desc = descuento(), unidades = items.reduce((s, it) => s + (it.nombre ? it.cantidad || 1 : 0), 0);
       const calc = calculado(), envio = costoDespacho();
@@ -1933,6 +2013,7 @@
       if (distinto) $aviso.innerHTML = "⚠️ <strong>Los valores no coinciden.</strong> La página calculó " + plata(calc) + " y tú escribiste " + plata(fin) +
         " (" + (fin > calc ? "+" : "−") + plata(Math.abs(fin - calc)) + "). Puedes mantener tu precio, pero debes dejar una observación.";
       $motivo.hidden = !distinto;
+      marcarPk();
       verSaldo();
     }
     function leerFila(el) {
@@ -1959,8 +2040,7 @@
       const it = leerFila(e.target);
       if (fld === "sel") {
         const c = CAT[+e.target.value];
-        if (!c) { if (e.target.value === "") Object.assign(it, { pid: null, slug: "", nombre: "", opcion: "", precio: 0 }); }
-        else Object.assign(it, { pid: c.pid, slug: c.slug, nombre: c.nombre, opcion: c.opcion, precio: c.precio });
+        if (c) Object.assign(it, { pid: c.pid, slug: c.slug, nombre: c.nombre, opcion: c.opcion, precio: c.precio });
         pintarItems();
         const fila = $items.querySelector('[data-k="' + items.indexOf(it) + '"] [data-f="nota"]');
         if (fila && c && window.matchMedia("(min-width: 900px)").matches) fila.focus();
@@ -1985,17 +2065,15 @@
       }
       if (b.dataset.acc === "it-quitar") {
         items.splice(items.indexOf(it), 1);
-        if (!items.length) items.push({ cantidad: 1 });
         pintarItems();
       }
     });
-    f.querySelector(".tl-items-acc").addEventListener("click", (e) => {
-      const b = e.target.closest("[data-acc]");
-      if (!b) return;
-      items.push(b.dataset.acc === "it-nuevo" ? { cantidad: 1, nuevo: true } : { cantidad: 1 });
+    f.querySelector("[data-acc=it-nuevo]").addEventListener("click", () => {
+      items.push({ cantidad: 1, nuevo: true });
       pintarItems();
       const ult = $items.lastElementChild;
-      if (ult) { ult.classList.add("is-nueva"); const c = ult.querySelector(b.dataset.acc === "it-nuevo" ? "[data-f=nombre]" : "[data-f=sel]"); if (c) c.focus(); }
+      ult.classList.add("is-nueva");
+      ult.querySelector("[data-f=nombre]").focus();
     });
     $tot.addEventListener("click", (e) => {
       if (e.target.closest("[data-acc=it-auto]")) { totalManual = false; pintarTotal(); }
@@ -2012,7 +2090,7 @@
       if (b) $bloq.textContent = "⚠️ Este día está bloqueado" + (b.motivo ? " (" + b.motivo + ")" : "") + ": la página no recibe pedidos. Puedes guardarlo igual.";
     };
     f.fecha_entrega.addEventListener("change", verBloqueo);
-    pintarItems(); verDir(); verAbono(); verBloqueo();
+    pintarPk(); pintarItems(); verDir(); verAbono(); verBloqueo();
 
     // Geocodificación automática: al terminar de escribir la dirección (o con «Ubicar»).
     async function ubicar(forzar) {
@@ -2037,7 +2115,7 @@
       const err = f.querySelector(".tl-error");
       err.hidden = true;
       const lista = items.filter((it) => String(it.nombre || "").trim()).map((it) => Object.assign({}, it, { nombre: String(it.nombre).trim(), nota: String(it.nota || "").trim() }));
-      if (!d.cliente || !lista.length || !d.fecha_entrega) { err.textContent = !lista.length ? "Agrega al menos un producto (elígelo de la lista o usa «Producto nuevo»)." : "Completa cliente y fecha de entrega."; err.hidden = false; return; }
+      if (!d.cliente || !lista.length || !d.fecha_entrega) { err.textContent = !lista.length ? "Agrega al menos un producto (tócalo en su categoría o usa «Producto nuevo»)." : "Completa cliente y fecha de entrega."; err.hidden = false; return; }
       if (items.some((it) => it.nuevo && !String(it.nombre || "").trim() && (it.precio || it.nota))) { err.textContent = "Escribe el nombre del producto nuevo."; err.hidden = false; return; }
       const despacho = d.entrega === "delivery";
       if (despacho && !d.direccion) { err.textContent = "Escribe la dirección de despacho."; err.hidden = false; return; }
