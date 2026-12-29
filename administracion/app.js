@@ -1084,9 +1084,10 @@
       '<span class="tl-top-avatar" title="' + esc(nombre) + '" aria-hidden="true">' + esc(inicialTop()) + "</span>" +
       '<button type="button" class="tl-icono-btn" id="btn-salir" aria-label="Cerrar sesión" title="Cerrar sesión">' + IC.salir + "</button></div></header>" +
       '<nav class="tl-nav" aria-label="Secciones">' +
-      (puedeEditar("pedidos") ? '<button type="button" class="tl-nav-nuevo" data-nuevo-pedido aria-label="Nuevo pedido"><i aria-hidden="true">' + IC.mas + '</i><span>Nuevo pedido</span></button>' : "") +
       enlaces + "</nav>" +
-      '<main class="tl-main" id="main" tabindex="-1"></main></div>';
+      '<main class="tl-main" id="main" tabindex="-1"></main>' +
+      (puedeEditar("pedidos") ? '<button type="button" class="tl-nav-nuevo" data-nuevo-pedido aria-label="Nuevo pedido"><i aria-hidden="true">' + IC.mas + '</i><span>Nuevo pedido</span></button>' : "") +
+      "</div>";
     document.getElementById("btn-salir").onclick = async () => {
       if (await confirmar("Cerrar sesión", "¿Quieres cerrar sesión en este dispositivo?", "Cerrar sesión")) salir();
     };
@@ -1101,7 +1102,7 @@
     shellPintado = true;
   }
 
-  // «Nuevo pedido» siempre a mano: botón del menú (y atajo del Resumen), desde cualquier sección.
+  // «Nuevo pedido» siempre a mano: botón flotante (y atajo del Resumen), desde cualquier sección.
   let abriendoPedido = false;
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-nuevo-pedido]");
@@ -1120,7 +1121,7 @@
     } finally { abriendoPedido = false; }
   });
 
-  // En el celular, al bajar por la página el botón se encoge a un «+» para no tapar; al subir vuelve completo.
+  // Al bajar por la página el botón se encoge a un «+» para no tapar; al subir vuelve completo.
   let scrollAntes = 0;
   window.addEventListener("scroll", () => {
     const yy = Math.max(0, window.scrollY), b = document.querySelector(".tl-nav-nuevo");
@@ -2107,7 +2108,7 @@
       for (let d = 1; d <= dias; d++) {
         const f = iso(new Date(EP.y, EP.m, d));
         const lista = (porDia[f] || []).filter((p) => p.estado !== "cancelado");
-        const tope = lista.length > 12 ? 11 : 12;   // se ven todos; solo un día enorme se resume
+        const tope = lista.length > 4 ? 3 : 4;   // caben 4 líneas: el resto se ve al tocar el día
         const nivel = Math.min(lista.length, 5); // 0 = sin pedidos … 5 = 5 o más (color más intenso)
         const bloq = bloqueoDe(f, bloqueosIni);
         const cls = ["tl-dia", nivel ? "tl-dia--n" + nivel : "", f === hIso ? "is-hoy" : "", f === EP.sel ? "is-sel" : "", bloq ? "is-bloqueado" : ""].join(" ");
@@ -2117,8 +2118,8 @@
         celdas += '<button type="button" class="' + cls + '" data-dia="' + f + '"' + (bloq ? ' title="' + esc("Día bloqueado" + (bloq.motivo ? ": " + bloq.motivo : "")) + '"' : "") + ' aria-label="' + esc(fechaLarga(f)) + (bloq ? ", día bloqueado" : "") + (lista.length ? ", " + lista.length + " pedido(s): " + resumenPago : "") + '">' +
           "<b>" + d + "</b>" +
           (lista.length ? '<span class="tl-dia-n">' + lista.length + "</span>" : "") +
-          (lista.length ? '<span class="tl-dia-pagos" aria-hidden="true">' + lista.slice(0, 8).map(iconoPago).join("") + "</span>" : "") +
-          '<span class="tl-dia-chips">' + lista.slice(0, tope).map((p) => '<span title="' + esc([hora(p.hora_entrega), p.cliente, p.producto].filter(Boolean).join(" · ")) + '">' + iconoPago(p) + '<span class="tl-chip-nom">' + (p.hora_entrega ? '<small class="tl-chip-hora">' + esc(hora(p.hora_entrega)) + "</small> " : "") + esc(p.cliente) + "</span></span>").join("") +
+          (lista.length ? '<span class="tl-dia-pagos" aria-hidden="true">' + lista.slice(0, 4).map(iconoPago).join("") + "</span>" : "") +
+          '<span class="tl-dia-chips' + (lista.length < 3 ? " tl-dia-chips--amplio" : "") + '">' + lista.slice(0, tope).map((p) => '<span title="' + esc([hora(p.hora_entrega), p.cliente, p.producto].filter(Boolean).join(" · ")) + '">' + iconoPago(p) + '<span class="tl-chip-nom">' + (p.hora_entrega ? '<small class="tl-chip-hora">' + esc(hora(p.hora_entrega)) + "</small> " : "") + esc(p.cliente) + "</span></span>").join("") +
           (lista.length > tope ? '<span class="tl-chip-mas">+' + (lista.length - tope) + " más</span>" : "") + "</span></button>";
       }
       const resto = (7 - ((offset + dias) % 7)) % 7;
@@ -2153,6 +2154,27 @@
           "<small>" + esc(finBloq(bq) === bq.desde ? "No se reciben pedidos en guscake.cl este día." : "Bloqueado del " + fechaCorta(bq.desde) + " al " + fechaCorta(finBloq(bq)) + ".") + "</small></span>" +
           '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="editar-bloq" data-i="' + ib + '">Editar</button></div>' : "") +
         (lista.length ? '<ul class="tl-lista">' + lista.map((p) => itemPedido(p)).join("") + "</ul>" : '<div class="tl-vacio">Sin pedidos este día.</div>');
+    }
+    // Ventana con todos los pedidos del día (al tocar su cuadro en el calendario).
+    function abrirDia(f) {
+      const lista = activos.filter((p) => p.fecha_entrega === f);
+      if (!lista.length) return false;
+      const debe = lista.reduce((s, p) => s + saldo(p), 0), t = fechaLarga(f);
+      const m = abrirModal({
+        titulo: t.charAt(0).toUpperCase() + t.slice(1),
+        html: '<p class="tl-dia-resumen">' + lista.length + (lista.length === 1 ? " pedido" : " pedidos") + " · " + plata(lista.reduce((s, p) => s + (p.total || 0), 0)) +
+          (debe ? ' · <span class="tl-neg">por cobrar ' + plata(debe) + "</span>" : "") + "</p>" +
+          '<ul class="tl-lista">' + lista.map((p) => itemPedido(p)).join("") + "</ul>" +
+          (puedeEditar("pedidos") ? '<button type="button" class="tl-btn tl-btn--oro tl-btn--full" style="margin-top:14px" data-acc="nuevo-dia">' + IC.mas + "Nuevo pedido</button>" : ""),
+      });
+      m.el.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-acc]");
+        if (!b) return;
+        if (b.dataset.acc === "nuevo-dia") { m.cerrar(); return formPedido(null, f, recargar); }
+        const p = b.dataset.acc === "ver-pedido" && lista.find((x) => String(x.id) === b.dataset.id);
+        if (p) verPedido(p, () => { m.cerrar(); navegar(); });
+      });
+      return true;
     }
     // ----- Cuadros pequeños de próximas entregas -----
     const MAX_MINI = 5;
@@ -2227,7 +2249,7 @@
         dia.classList.add("is-sel");
         const card = document.getElementById("dia-card");
         card.innerHTML = htmlDia();
-        if (!window.matchMedia("(min-width: 900px)").matches) card.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (!abrirDia(EP.sel) && !window.matchMedia("(min-width: 900px)").matches) card.scrollIntoView({ behavior: "smooth", block: "start" });
         return;
       }
       const b = e.target.closest("[data-acc]");

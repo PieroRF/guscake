@@ -2069,11 +2069,11 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-rinde-ctl input::-webkit-inner-spin-button, .tl-rinde-ctl input::-webkit-outer-spin-button{-webkit-appearance:none; margin:0;}
 
 /* =====================================================================
-   «Nuevo pedido» siempre a mano: botón flotante sobre la barra en celular
-   y tablet; primero del menú lateral en el computador. Café del logo.
+   «Nuevo pedido» siempre a mano: botón flotante abajo a la derecha en todos
+   los equipos (sobre la barra en celular y tablet). Café del logo.
    ===================================================================== */
 .tl-nav-nuevo{
-  position:absolute; right:16px; bottom:calc(100% + 14px);
+  position:fixed; z-index:31; right:calc(16px + env(safe-area-inset-right)); bottom:calc(var(--barra) + 14px + env(safe-area-inset-bottom));
   display:flex; align-items:center; height:52px; padding:0 20px 0 8px; border:0; border-radius:18px;
   background:linear-gradient(135deg, #3A1A0C, #28110A); color:#FFF6E0;
   font-size:0.95rem; font-weight:600; white-space:nowrap;
@@ -2089,17 +2089,17 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-nav-nuevo span{max-width:130px; margin-left:12px; overflow:hidden; transition:max-width 0.25s ease, margin 0.25s ease, opacity 0.2s ease;}
 .tl-nav-nuevo:active{transform:scale(0.96);}
 .tl-nav-nuevo:focus-visible{outline:3px solid var(--oro); outline-offset:3px;}
-@media (max-width:899px){
-  .tl-nav-nuevo.is-mini{padding-right:8px;}
-  .tl-nav-nuevo.is-mini span{max-width:0; margin-left:0; opacity:0;}
-}
+.tl-nav-nuevo.is-mini:not(:hover, :focus-visible){padding-right:8px;}
+.tl-nav-nuevo.is-mini:not(:hover, :focus-visible) span{max-width:0; margin-left:0; opacity:0;}
+.tl-shell--entra .tl-nav-nuevo{animation:tlTextoSube 0.5s 0.6s ease both;}
+.tl-shell--sale .tl-nav-nuevo{visibility:hidden;}
 @media (min-width:900px){
-  .tl-nav-nuevo{
-    position:static; flex:none; width:100%; height:54px; margin:0 0 14px; padding:0 14px 0 9px; border-radius:16px;
-    box-shadow:0 8px 20px -8px rgba(40,17,10,0.5);
-  }
-  .tl-nav-nuevo:hover{transform:translateY(-1px); box-shadow:0 12px 24px -8px rgba(40,17,10,0.6);}
+  .tl-nav-nuevo{right:28px; bottom:28px; height:56px;}
 }
+@media (hover:hover){
+  .tl-nav-nuevo:hover{transform:translateY(-2px); box-shadow:0 14px 28px -8px rgba(40,17,10,0.65);}
+}
+@media print{ .tl-nav-nuevo{display:none !important;} }
 
 /* =====================================================================
    Comprobante del pedido (imagen o PDF) y despacho por comuna
@@ -2188,7 +2188,6 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-dia-acc--arriba .tl-dia-dom{max-width:none; text-align:center;}
 .tl-qz-asignar .tl-btn{justify-content:center;}
 .tl-nav-nuevo{padding:0 14px 0 8px;}
-@media (min-width:900px){ .tl-nav-nuevo{justify-content:center; padding:0 14px 0 9px;} }
 .tl-botones-2{grid-template-columns:repeat(2, minmax(0, 1fr));}
 .tl-mini.is-pendiente, .tl-mini.is-completo{padding-left:11px;}
 @media (min-width:521px){ .tl-it-precio{flex-basis:146px;} }
@@ -2231,7 +2230,8 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 
 /* =====================================================================
    Más espacio: el contenido usa casi todo el ancho de la pantalla, con
-   márgenes laterales angostos, y el calendario muestra todos los pedidos.
+   márgenes laterales angostos. Los cuadros del calendario miden siempre lo
+   mismo: al tocar uno se abre la ventana con todos los pedidos del día.
    ===================================================================== */
 .tl-main{max-width:1840px;}
 .tl-agenda{grid-template-columns:minmax(0, 1fr);}
@@ -2241,33 +2241,38 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 @media (max-width:599px){
   .tl-main{padding-left:12px; padding-right:12px;}
   .tl-cal-card{padding:12px 10px;}
+  .tl-cal .tl-dia{height:62px; min-height:0; overflow:hidden;}
+  .tl-dia-pagos{flex-wrap:nowrap;}
+  .tl-dia-pagos .tl-pi{width:7px; height:7px;}
 }
 @media (min-width:600px){
   .tl-main{padding-left:18px; padding-right:18px;}
   .tl-cal{gap:5px;}
-  .tl-dia{min-height:84px; align-items:stretch; padding:6px 5px;}
+  .tl-cal .tl-dia{height:126px; min-height:0; overflow:hidden; align-items:stretch; padding:6px 5px;}
   .tl-dia b{align-self:flex-start;}
   .tl-dia .tl-dia-n, .tl-dia-pagos{display:none;}
   .tl-dia-chips{display:grid; gap:3px; min-width:0;}
   .tl-dia-chips > span{display:flex; align-items:flex-start; min-width:0; padding:3px 5px; border-radius:6px; background:var(--crema-2); font-size:0.7rem; line-height:1.25; text-align:left; white-space:normal;}
   .tl-dia-chips .tl-pi{flex:none; margin:2px 4px 0 0;}
-  .tl-cal .tl-dia .tl-dia-chips span.tl-chip-nom{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; min-width:0; padding:0; background:none; overflow:hidden; overflow-wrap:anywhere; font-size:inherit; line-height:inherit; white-space:normal;}
+  .tl-cal .tl-dia .tl-dia-chips span.tl-chip-nom{display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:1; min-width:0; padding:0; background:none; overflow:hidden; word-break:break-all; font-size:inherit; line-height:inherit; white-space:normal;}
+  .tl-cal .tl-dia .tl-dia-chips--amplio span.tl-chip-nom{-webkit-line-clamp:2; word-break:normal; overflow-wrap:anywhere;}
   .tl-cal .tl-dia.is-sel .tl-dia-chips > span{background:rgba(255,255,255,0.16); color:#fff;}
   .tl-dia-chips > span.tl-chip-mas{justify-content:center; font-weight:700;}
 }
 @media (min-width:900px){
   :root{--lateral:212px;}
   .tl-nav{padding:18px 10px;}
-  .tl-main{padding:22px 22px 40px;}
+  .tl-main{padding:22px 22px 104px;}   /* abajo queda sitio para el botón flotante */
 }
 @media (min-width:1180px){
   .tl-agenda{grid-template-columns:minmax(0, 1fr) clamp(320px, 24vw, 440px);}
-  .tl-dia{min-height:104px;}
 }
 @media (min-width:1500px){
-  .tl-dia{min-height:112px; padding:8px 7px;}
+  .tl-cal .tl-dia{height:136px; padding:8px 7px;}
   .tl-dia-chips > span{font-size:0.76rem; padding:3px 6px;}
 }
+/* Ventana con los pedidos de un día */
+.tl-dia-resumen{margin:-6px 0 14px; font-size:0.9rem; color:var(--suave);}
 @media (min-width:1700px){ .tl-chip-hora{display:inline;} }
 @media (max-width:599px){ .tl-agenda-lado{grid-template-columns:minmax(0, 1fr);} }
 @media (max-width:379px){
@@ -2275,3 +2280,4 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
   .tl-rep-mes-tit{min-width:0;}
   .tl-rep-mes-tit strong{font-size:1.45rem;}
 }
+@media (max-width:359px){ .tl-dia-pagos{gap:1px;} .tl-dia-pagos .tl-pi{width:6px; height:6px;} }
