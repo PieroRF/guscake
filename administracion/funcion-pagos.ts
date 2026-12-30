@@ -716,7 +716,9 @@ async function pagar(db: Db, d: Record<string, unknown>, origen: string) {
   const ordenes = f.datos.ordenes ?? [];
   if (ordenes.length >= 20) throw new Aviso("Hay muchos intentos con este link. Pídenos ayuda por WhatsApp.");
 
-  const nombre = `Pedido GusCake Nº ${f.pedido_id}${f.datos.abono ? " (saldo)" : ""}`;
+  // El cliente ve este título en Mercado Pago: va la fecha y no el número interno del pedido.
+  const digital = f.datos.items.length > 0 && f.datos.items.every((it: Item) => esCurso(it.slug));
+  const nombre = (digital ? "Curso online GusCake" : `Pedido GusCake para el ${String(f.datos.fecha).slice(0, 10).split("-").reverse().join("-")}`) + (f.datos.abono ? " (saldo)" : "");
   const cobro = await ordenMP(ref, [{ title: nombre, quantity: 1, unit_price: String(f.total) }], f.total, nombre, correo, origen, f.modo, crypto.randomUUID());
   if (!cobro.url) {
     if (cobro.correoMalo) throw new Aviso("Mercado Pago no aceptó ese correo. Revísalo e intenta de nuevo.", "correo");
