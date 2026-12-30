@@ -12,6 +12,8 @@
   --oro-hi:#FBEFC8; --oro:#E0BC6B; --oro-mid:#C49A48; --oro-lo:#8A6424;
   --oro-metal:linear-gradient(135deg, var(--oro-lo) 0%, var(--oro) 18%, var(--oro-hi) 34%, var(--oro-mid) 52%, #F3DC9C 70%, var(--oro-lo) 100%);
   --gca-ease:cubic-bezier(0.45, 0, 0.25, 1);
+  -webkit-text-size-adjust:100%;     /* iPhone y iPad no agrandan el texto por su cuenta */
+  text-size-adjust:100%;
   position:fixed;
   inset:0;
   z-index:90;
@@ -343,18 +345,18 @@
 
 /* Celular y iPad: letrero más compacto, con la escala de letra de la página */
 @media (max-width:1180px), (pointer:coarse){
-  .gca{width:min(330px, 100%);}
+  .gca{width:min(300px, 100%);}
   .gca-swing{padding-top:24px;}
   .gca-cuerda{height:30px;}
-  .gca-cartel{padding:72px 22px 34px; border-width:2px; border-radius:20px;}
+  .gca-cartel{padding:66px 20px 32px; border-width:2px; border-radius:20px;}
   .gca-cartel::before{inset:7px; border-radius:14px;}
-  .gca-sello{top:13px; width:50px; height:50px; margin-left:-25px; padding:2px;}
-  .gca-cerrar{top:13px; right:13px; font-size:1.15rem;}
-  .gca-titulo{margin-bottom:6px; font-size:1.4rem;}
-  .gca-texto{margin-bottom:10px; font-size:0.92rem; line-height:1.5;}
-  .gca-detalle{margin-bottom:12px; font-size:0.84rem;}
-  .gca-cta{min-width:160px; padding:10px 20px; font-size:0.9rem;}
-  .gca-luego{margin-top:4px; font-size:0.82rem;}
+  .gca-sello{top:13px; width:44px; height:44px; margin-left:-22px; padding:2px;}
+  .gca-cerrar{top:12px; right:12px; width:32px; height:32px; font-size:1.05rem;}
+  .gca-titulo{margin-bottom:5px; font-size:1.2rem;}
+  .gca-texto{margin-bottom:10px; font-size:0.82rem; line-height:1.5;}
+  .gca-detalle{margin-bottom:12px; font-size:0.78rem;}
+  .gca-cta{min-width:140px; padding:9px 18px; font-size:0.8rem;}
+  .gca-luego{margin-top:3px; font-size:0.76rem;}
   .gca-focos{bottom:12px;}
   .gca-focos i{width:5px; height:5px;}
   .gca-reloj{gap:6px; margin-bottom:14px;}

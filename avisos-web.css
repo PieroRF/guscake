@@ -3,6 +3,8 @@
   --av:#5A351C; --av-2:#2E1A0E; --av-luz:#F3DC9C;              /* dorado = chocolate con oro */
   position:relative;
   box-sizing:border-box;
+  -webkit-text-size-adjust:100%;     /* iPhone y iPad no agrandan el texto por su cuenta */
+  text-size-adjust:100%;
   background:linear-gradient(100deg, var(--av-2), var(--av) 50%, var(--av-2));
   color:#fff;
   font-family:"Work Sans", system-ui, sans-serif;
@@ -35,28 +37,28 @@
 .gcav :focus-visible{outline:2px solid #fff; outline-offset:2px;}
 
 /* ---------- Franja y cinta (arriba de la página) ---------- */
-.gcav-franja, .gcav-cinta{z-index:41; font-size:0.92rem; line-height:1.35; animation:gcavBaja 0.35s ease;}
+.gcav-franja, .gcav-cinta{z-index:41; font-size:0.82rem; line-height:1.4; letter-spacing:0.01em; background:var(--av-2); border-bottom:1px solid rgba(217,169,79,0.55); animation:gcavBaja 0.35s ease;}
 @keyframes gcavBaja{from{opacity:0; transform:translateY(-100%);}}
-.gcav-franja{padding:10px 48px; text-align:center;}
+.gcav-franja{padding:7px 48px; text-align:center;}
 .gcav-franja p{max-width:110ch; margin:0 auto; text-wrap:pretty;}
 .gcav-franja .gcav-x, .gcav-cinta .gcav-x{top:50%; right:6px; transform:translateY(-50%);}
 .gcav-link{
   display:inline-block;
   margin-left:12px;
-  padding:3px 13px;
+  padding:2px 11px;
   border-radius:999px;
   background:var(--av-luz);
   color:var(--av-2);
-  font-size:0.84rem;
-  font-weight:700;
+  font-size:0.76rem;
+  font-weight:600;
   text-decoration:none;
   white-space:nowrap;
 }
 .gcav-link:hover{background:#fff;}
-.gcav-cinta{display:flex; align-items:center; min-height:42px; padding-right:48px; overflow:hidden;}
+.gcav-cinta{display:flex; align-items:center; min-height:34px; padding-right:48px; overflow:hidden;}
 .gcav-pista{display:flex; flex:1 1 0; min-width:0; animation:gcavCinta 40s linear infinite;}
 .gcav-tira, .gcav-rep{display:flex; flex:none; align-items:center; white-space:nowrap;}
-.gcav-tira i{margin:0 22px; font-style:normal; font-size:0.7rem; color:var(--av-luz);}
+.gcav-tira i{margin:0 20px; font-style:normal; font-size:0.6rem; color:var(--av-luz);}
 @keyframes gcavCinta{to{transform:translateX(calc(-1 * var(--tira, 50%)));}}
 .gcav-cinta:hover .gcav-pista, .gcav-cinta:focus-within .gcav-pista{animation-play-state:paused;}
 /* El texto se pierde antes del botón de cerrar, no por debajo. */
@@ -126,26 +128,27 @@ body:has(.cookie-banner) .gcav-flotante, html.carrito-abierto .gcav-flotante{dis
 
 /* Celular y iPad: la misma escala de letra que el resto de la página */
 @media (max-width:1180px), (pointer:coarse){
-  .gcav-franja, .gcav-cinta{font-size:0.85rem;}
-  .gcav-franja{padding-top:8px; padding-bottom:8px;}
-  .gcav-cinta{min-height:36px;}
-  .gcav-link{padding:3px 12px; font-size:0.82rem; font-weight:600;}
-  .gcav-flotante{width:min(290px, calc(100vw - 32px)); padding:13px 40px 14px 15px; border-radius:14px; font-size:0.86rem;}
-  .gcav-flotante strong{font-size:1rem;}
+  .gcav-franja, .gcav-cinta{font-size:0.75rem;}
+  .gcav-franja{padding-top:6px; padding-bottom:6px;}
+  .gcav-cinta{min-height:28px;}
+  .gcav-link{font-size:0.72rem;}
+  .gcav-franja .gcav-x svg, .gcav-cinta .gcav-x svg{width:13px; height:13px;}
+  .gcav-flotante{width:min(260px, calc(100vw - 32px)); padding:12px 36px 12px 14px; border-radius:14px; font-size:0.78rem;}
+  .gcav-flotante strong{margin-bottom:3px; font-size:0.92rem;}
   .gcav-flotante .gcav-x{top:3px; right:3px;}
-  .gcav-btn{margin-top:10px; padding:7px 15px; font-size:0.84rem;}
+  .gcav-btn{margin-top:9px; padding:6px 14px; font-size:0.76rem;}
   .gcav-cartel{padding:18px 16px;}
-  .gcav-cartel-in{padding:24px 48px; border-radius:18px;}
-  .gcav-cartel h2{margin-bottom:6px; font-size:1.35rem;}
-  .gcav-cartel p{font-size:0.92rem; line-height:1.5;}
+  .gcav-cartel-in{padding:20px 46px; border-radius:18px;}
+  .gcav-cartel h2{margin-bottom:5px; font-size:1.15rem;}
+  .gcav-cartel p{font-size:0.82rem; line-height:1.5;}
 }
-@media (max-width:600px){ .gcav-cartel-in{padding:42px 18px 22px;} .gcav-cartel .gcav-x{top:5px; right:5px;} }
+@media (max-width:600px){ .gcav-cartel-in{padding:40px 18px 18px;} .gcav-cartel .gcav-x{top:5px; right:5px;} }
 
 .gcav p, .gcav strong, .gcav h2{overflow-wrap:anywhere;}
 @media (max-width:600px){
-  .gcav-cinta:has(.gcav-link){flex-wrap:wrap; padding:9px 0;}
+  .gcav-cinta:has(.gcav-link){flex-wrap:wrap; padding:6px 0;}
   .gcav-cinta:has(.gcav-link) .gcav-pista{flex:1 0 100%;}
-  .gcav-cinta .gcav-link{margin:8px 60px 0 18px; box-shadow:none;}
+  .gcav-cinta .gcav-link{margin:5px 60px 0 18px; box-shadow:none;}
 }
 @media (prefers-reduced-motion:reduce){
   .gcav{animation:none;}
