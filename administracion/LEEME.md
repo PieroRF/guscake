@@ -3,6 +3,7 @@
 Es la zona de gestión interna de la pastelería. Tiene:
 
 - **Inicio** (incluye los pedidos): resumen del día, el **calendario de pedidos** en grande, el detalle del día elegido, la pestaña **Pendientes** y, abajo, cuadros pequeños con las **próximas entregas** (hoy, mañana, resto de la semana y atrasados). Desde aquí se crean y editan los pedidos. El botón café **Nuevo pedido** está siempre a la vista en todas las secciones: flotando abajo a la derecha en el celular y la tablet (al bajar por la página se encoge a un «+»), y arriba del menú en el computador. (Lo ven quienes pueden modificar pedidos.)
+- **Alerta del IVA:** los días **18, 19 y 20** de cada mes, todos los que se conectan al panel ven una ventana que recuerda pagar el IVA del mes anterior (Formulario 29) y una barra en Inicio. El día 20 sale en rojo. Los días se cambian en `DIAS_IVA`, dentro de `app.js`.
 - **Costos y gastos**, en dos pestañas: **Costos** (insumos con su precio de compra y recetas; calcula el precio sugerido de cada producto) y **Gastos** (gastos por mes y por categoría).
 - **Página web:** todo lo que se ve en guscake.cl, en cinco pestañas: **Secciones** (enciende o apaga cada parte, en el orden de la página), **Productos** (Catálogo, Arma tu torta, Cursos y Banquetería), **Promociones** (Avisos y Cupones y ofertas), **Contenido** (Galería, Quiz y Preguntas frecuentes) y **Ajustes** (valor hora, gastos fijos, ganancia, redondeo, avisos de entregas y partida de la ruta).
 - Las direcciones antiguas (#/cobro, #/gastos, #/ajustes) siguen funcionando: llevan a su nueva pestaña.
@@ -263,6 +264,13 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 - El precio que llega es el estimado de la página. Las cotizaciones de banquetería llegan como «Banquetería: N unidades (cotización)», con el detalle de productos.
 - Si un cliente no termina de enviar el WhatsApp, el pedido igual queda anotado. Si no se concreta, pulsa **Eliminar → Pedido cancelado**.
 - Protección contra abusos: como máximo 40 pedidos web por hora y 3 por teléfono cada 10 minutos. Si alguien pulsa dos veces, no se duplica.
+
+**Pedidos repetidos**
+- Si el cliente paga en la página un pedido que ya está en el panel (misma persona, fecha, monto y productos), el pago se une a ese pedido: queda uno solo, pagado y con la boleta enviada. Si le habías enviado un link de pago, basta con que coincidan la persona, la fecha y el monto.
+- Si la copia de la página todavía no estaba pagada, pasa sola a **Eliminados** cuando se paga el pedido del panel.
+- Si se parecen pero no son idénticos (por ejemplo, otro total), Inicio muestra **Posible pedido repetido**. Elige **Dejar uno solo** (el pago pasa al que se queda) o **Son distintos**.
+- Al agregar un pedido que ya existe para ese cliente y ese día, el panel avisa antes de guardarlo.
+- Necesita el `supabase.sql` actualizado.
 
 ## Estados de un pedido y pedidos eliminados
 - Los estados son **Pendiente**, **Listo** y **Entregado**. Cuando un pedido está **pagado y entregado**, su recuadro se pone verde; mientras siga pendiente, es amarillo crema.

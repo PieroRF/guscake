@@ -626,6 +626,7 @@ declare
   v_desc     int := 0;
   v_envio    int := 0;   -- despacho según la comuna (despacho.js); ya viene sumado en el total
   v_bloqueo  text;
+  v_gemelo   jsonb;
 begin
   begin v_fecha := (datos->>'fecha')::date; exception when others then v_fecha := null; end;
   begin v_total := greatest(0, least(round(coalesce((datos->>'total')::numeric, 0)), 10000000))::int; exception when others then v_total := 0; end;
@@ -680,6 +681,16 @@ begin
      and creado > now() - interval '15 minutes' and estado <> 'cancelado'
    limit 1;
   if v_id is not null then return v_id; end if;
+  -- Si el equipo ya lo ingresó en el panel, tampoco: se deja anotado en ese pedido.
+  v_gemelo := jsonb_build_object('cliente', v_cliente, 'telefono', v_tel, 'producto', v_producto, 'detalle', v_detalle,
+                                 'fecha', v_fecha, 'entrega', v_entrega, 'direccion', v_dir, 'items', v_items);
+  v_id := public.pedido_gemelo(v_gemelo, v_total, true);
+  if v_id is not null then
+    update public.pedidos p
+       set notas = btrim(p.notas || E'\nEl cliente también lo envió desde guscake.cl: no se creó otro pedido.' || public.datos_distintos(p, v_gemelo), E'\n')
+     where p.id = v_id and position('también lo envió desde guscake.cl' in p.notas) = 0;
+    return v_id;
+  end if;
 
   insert into public.pedidos (cliente, telefono, producto, detalle, fecha_entrega, entrega, direccion,
                               total, abono, estado, pago, notas, origen, web_revisado, web_notificado, creado_por,
@@ -1235,6 +1246,157 @@ alter table public.pagos_web enable row level security;
 revoke all on public.pagos_web from anon, authenticated;
 grant all on public.pagos_web to service_role;
 
+-- ---------- Pedidos repetidos ----------
+-- Pedidos que el equipo ya comparó con este y dijo que son distintos.
+alter table public.pedidos add column if not exists no_duplicado bigint[] not null default '{}';
+
+-- Texto sin tildes, mayúsculas ni espacios de más, para comparar.
+create or replace function public.texto_simple(t text) returns text
+language sql immutable set search_path = public as $$
+  select btrim(regexp_replace(translate(lower(coalesce(t, '')), 'áéíóúüñÁÉÍÓÚÜÑ', 'aeiouunaeiouun'), '\s+', ' ', 'g'));
+$$;
+-- Productos de un pedido en un solo texto, sin importar el orden (null = sin productos).
+create or replace function public.productos_clave(items jsonb) returns text
+language sql immutable set search_path = public as $$
+  select string_agg(k || '|' || n, ';' order by k) from (
+    select public.texto_simple(e->>'nombre') || '|' || replace(public.texto_simple(e->>'opcion'), 'precio unico', '') as k,
+           sum(case when e->>'cantidad' ~ '^\d{1,4}$' then (e->>'cantidad')::int else 1 end) as n
+      from jsonb_array_elements(case when jsonb_typeof(items) = 'array' then items else '[]'::jsonb end) e
+     where jsonb_typeof(e) = 'object' and coalesce(e->>'nombre', '') <> ''
+     group by 1) x;
+$$;
+-- ¿Es la misma persona? Por el teléfono; si falta en alguno de los dos, por el nombre.
+create or replace function public.misma_persona(tel1 text, nom1 text, tel2 text, nom2 text) returns boolean
+language sql immutable set search_path = public as $$
+  select case
+    when length(regexp_replace(coalesce(tel1, ''), '\D', '', 'g')) >= 8 and length(regexp_replace(coalesce(tel2, ''), '\D', '', 'g')) >= 8
+      then right(regexp_replace(tel1, '\D', '', 'g'), 8) = right(regexp_replace(tel2, '\D', '', 'g'), 8)
+    else public.texto_simple(nom1) <> '' and public.texto_simple(nom1) = public.texto_simple(nom2) end;
+$$;
+-- Busca el pedido SIN PAGAR que ya está en el panel y es el mismo que llega de la
+-- página: misma persona, misma fecha, mismo monto y mismos productos. Si a ese
+-- pedido se le envió un link de pago, basta con persona, fecha y monto.
+create or replace function public.pedido_gemelo(d jsonb, p_total int, p_solo_panel boolean) returns bigint
+language sql stable security definer set search_path = public as $$
+  select p.id
+    from public.pedidos p
+    cross join lateral (select exists (select 1 from public.pagos_web w where w.pedido_id = p.id and w.enlace) as con_link) l
+   where p.estado <> 'cancelado' and p.pago = 'pendiente' and p.pago_id = '' and not p.pago_prueba
+     and p.creado > now() - interval '30 days'
+     and (not p_solo_panel or p.origen <> 'web')
+     and p_total > 0 and p.total - p.abono = p_total
+     and (p.fecha_entrega::text = left(d->>'fecha', 10) or (public.solo_cursos(p.items) and public.solo_cursos(d->'items')))
+     and public.misma_persona(p.telefono, p.cliente, d->>'telefono', d->>'cliente')
+     and ((public.productos_clave(p.items) = public.productos_clave(d->'items') and p.entrega = coalesce(d->>'entrega', 'retiro'))
+          or (l.con_link and not p_solo_panel))
+   order by l.con_link desc, (p.origen = 'web'), p.id
+   limit 1;
+$$;
+-- Lo que el cliente escribió en la página y no está en el pedido del panel.
+create or replace function public.datos_distintos(p public.pedidos, d jsonb) returns text
+language sql stable set search_path = public as $$
+  select case when public.productos_clave(p.items) is distinct from public.productos_clave(d->'items') or p.entrega <> coalesce(d->>'entrega', 'retiro')
+      then E'\nOJO, compara este pedido: en la página el cliente eligió ' || coalesce(d->>'producto', '') ||
+           case when d->>'entrega' = 'delivery' then ', con despacho a ' || coalesce(d->>'direccion', '') else ', con retiro' end || '.'
+      when p.entrega = 'delivery' and public.texto_simple(p.direccion) <> public.texto_simple(d->>'direccion')
+      then E'\nDirección que escribió en la página: ' || coalesce(d->>'direccion', '') || '.' else '' end ||
+    case when btrim(coalesce(d->>'detalle', '')) <> '' and position(public.texto_simple(d->>'detalle') in public.texto_simple(p.detalle)) = 0
+      then E'\nDetalle que escribió en la página: ' || left(btrim(d->>'detalle'), 600) else '' end;
+$$;
+-- Al pagarse un pedido, su copia web sin pagar pasa a «Pedidos eliminados» (se puede restaurar).
+create or replace function public.quitar_copias_web(p_id bigint) returns void
+language plpgsql security definer set search_path = public as $$
+declare p public.pedidos; c record;
+begin
+  select * into p from public.pedidos where id = p_id;
+  if not found or p.pago <> 'pagado' or p.pago_prueba or p.estado = 'cancelado' then return; end if;
+  for c in
+    select x.id from public.pedidos x
+     where x.id <> p.id and x.origen = 'web' and x.estado = 'pendiente' and x.pago = 'pendiente' and x.pago_id = '' and x.abono = 0
+       and x.creado > now() - interval '30 days' and x.total = p.total and x.entrega = p.entrega
+       and (x.fecha_entrega = p.fecha_entrega or (public.solo_cursos(x.items) and public.solo_cursos(p.items)))
+       and public.misma_persona(x.telefono, x.cliente, p.telefono, p.cliente)
+       and public.productos_clave(x.items) = public.productos_clave(p.items)
+       and not (x.id = any(p.no_duplicado) or p.id = any(x.no_duplicado))
+     order by x.id limit 1
+       for update
+  loop
+    update public.pedidos
+       set estado = 'cancelado', eliminado_motivo = 'error', eliminado_estado = estado, eliminado_en = now(),
+           eliminado_por = 'Revisión automática', web_revisado = true,
+           notas = btrim(notas || E'\nRepetido: el cliente pagó el pedido Nº ' || p.id || '.', E'\n')
+     where id = c.id;
+    update public.pedidos set notas = btrim(notas || E'\nSe quitó la copia que había llegado desde la página web (Nº ' || c.id || ').', E'\n') where id = p.id;
+  end loop;
+end $$;
+revoke all on function public.texto_simple(text), public.productos_clave(jsonb), public.misma_persona(text, text, text, text),
+  public.pedido_gemelo(jsonb, int, boolean), public.datos_distintos(public.pedidos, jsonb), public.quitar_copias_web(bigint) from public, anon, authenticated;
+
+-- Panel: «Dejar uno solo». Pasa el pago, el abono y las notas al pedido que se
+-- queda, y el otro va a «Pedidos eliminados».
+create or replace function public.unir_pedidos(p_deja bigint, p_quita bigint) returns void
+language plpgsql security definer set search_path = public as $$
+declare a public.pedidos; b public.pedidos; v_monto int; v_falta int; v_nota text; v_quien text;
+begin
+  if not public.puede('pedidos') then raise exception 'Tu cuenta no permite cambiar pedidos.' using errcode = '42501'; end if;
+  if p_deja = p_quita then raise exception 'Elige dos pedidos distintos.'; end if;
+  perform 1 from public.pedidos where id in (p_deja, p_quita) order by id for update;
+  select * into a from public.pedidos where id = p_deja;
+  select * into b from public.pedidos where id = p_quita;
+  if a.id is null or b.id is null or a.estado = 'cancelado' or b.estado = 'cancelado' then
+    raise exception 'Uno de los dos pedidos ya se eliminó. Actualiza la página.';
+  end if;
+  if a.pago_prueba or b.pago_prueba then raise exception 'Uno de los pedidos es de prueba: elimínalo directamente.'; end if;
+  select left(coalesce(nullif(nombre, ''), email, 'El equipo'), 80) into v_quien from public.perfiles where id = auth.uid();
+  v_nota := 'Se unió con el pedido Nº ' || b.id || ', que estaba repetido.';
+  -- Lo que ya pagó el cliente en el pedido que se quita.
+  v_monto := case when b.pago = 'pagado' then b.total else b.abono end;
+  v_falta := a.total - a.abono;
+
+  -- El pago en línea no puede estar en dos pedidos a la vez: primero se libera.
+  update public.pedidos
+     set estado = 'cancelado', eliminado_motivo = 'error', eliminado_estado = estado, eliminado_en = now(), eliminado_por = coalesce(v_quien, ''),
+         web_revisado = true, notas = btrim(notas || E'\nRepetido: se unió con el pedido Nº ' || a.id || '.', E'\n'),
+         pago_id      = case when a.pago_id = '' then '' else pago_id end,
+         pago         = case when a.pago_id = '' and b.pago_id <> '' then 'pendiente' else pago end
+   where id = b.id;
+
+  if v_monto > 0 or b.pago_id <> '' then
+    if a.pago = 'pagado' then
+      if a.pago_id = '' and b.pago_id <> '' then
+        v_nota := v_nota || ' El pago en línea quedó en este pedido.';
+      elsif b.pago = 'pagado' and b.pago_id <> '' then
+        v_nota := v_nota || E'\nOJO, PAGO REPETIDO: el otro pedido también estaba pagado en línea (operación ' || coalesce(nullif(b.pago_operacion, ''), b.pago_id) || '). Devuelve uno de los dos.';
+      end if;
+    elsif v_monto > v_falta then
+      v_nota := v_nota || E'\nOJO: el cliente pagó $' || replace(to_char(v_monto, 'FM999,999,999'), ',', '.') || ', más que lo que faltaba en este pedido. Revisa si hay que devolver la diferencia.';
+    elsif v_monto > 0 and v_monto < v_falta then
+      v_nota := v_nota || E'\nOJO: el cliente pagó $' || replace(to_char(v_monto, 'FM999,999,999'), ',', '.') || '. Falta cobrar la diferencia.';
+    end if;
+  end if;
+  update public.pedidos
+     set pago           = case when a.pago = 'pagado' or (v_monto > 0 and v_monto >= v_falta) then 'pagado' else 'pendiente' end,
+         abono          = case when a.pago = 'pagado' or v_monto >= v_falta then abono else abono + v_monto end,
+         pago_id        = case when a.pago_id = '' then b.pago_id else pago_id end,
+         pago_pasarela  = case when a.pago_id = '' then b.pago_pasarela else pago_pasarela end,
+         pago_operacion = case when a.pago_id = '' then b.pago_operacion else pago_operacion end,
+         pago_estado    = case when a.pago_id = '' then b.pago_estado else pago_estado end,
+         pago_devuelto  = case when a.pago_id = '' then b.pago_devuelto else pago_devuelto end,
+         boleta_enviada = coalesce(boleta_enviada, b.boleta_enviada),
+         telefono       = case when telefono = '' then b.telefono else telefono end,
+         detalle        = case when detalle = '' then b.detalle else detalle end,
+         hora_entrega   = coalesce(hora_entrega, b.hora_entrega),
+         web_revisado   = true,
+         notas          = btrim(concat_ws(E'\n', nullif(notas, ''), nullif(b.notas, ''), v_nota), E'\n')
+   where id = a.id;
+  -- Las novedades del pago (N.° de operación, devoluciones) y los links siguen al pedido que queda.
+  update public.pagos_web set pedido_id = a.id where pedido_id = b.id;
+  insert into public.actividad (usuario, nombre, texto)
+  values (auth.uid(), coalesce(v_quien, ''), left('unió dos pedidos repetidos de ' || a.cliente, 200));
+end $$;
+revoke all on function public.unir_pedidos(bigint, bigint) from public, anon;
+grant execute on function public.unir_pedidos(bigint, bigint) to authenticated;
+
 -- Aplica lo que informa la pasarela. Se puede llamar muchas veces con el
 -- mismo pago (los avisos se repiten): el pedido se crea una sola vez.
 create or replace function public.aplicar_pago_web(p_ref uuid, p_pago_id text, p_estado text, p_monto int, p_devuelto int, p_medio text)
@@ -1304,9 +1466,41 @@ begin
            where id = p.id;
         end if;
         update public.pagos_web set estado = 'aprobado', pago_id = p_pago_id where ref = p_ref;
+        perform public.quitar_copias_web(p.id);
         return p.id;
       end if;
-      -- El pedido se borró de la base: se vuelve a crear abajo para no perder el pago.
+      -- El pedido se borró de la base: se busca otro igual y, si no hay, se vuelve a crear para no perder el pago.
+    end if;
+
+    -- El cliente pagó en la página un pedido que YA está en el panel (por ejemplo,
+    -- le enviaste el link y volvió a armar el carrito): se paga ese, sin crear otro.
+    if v.modo = 'real' then
+      -- Dos pagos de la misma persona al mismo tiempo se atienden de a uno.
+      perform pg_advisory_xact_lock(hashtext('pedido:' || right(regexp_replace(coalesce(d->>'telefono', ''), '\D', '', 'g'), 8)));
+      v_id := public.pedido_gemelo(d, v.total, false);
+      if v_id is not null then
+        select * into p from public.pedidos where id = v_id and pago = 'pendiente' and pago_id = '' and estado <> 'cancelado' for update;
+        if found then
+          update public.pedidos
+             set pago = 'pagado',
+                 notas = btrim(notas || E'\n' || v_nota || E'\nSe unió a este pedido, que ya estaba en el panel: no se creó otro.' || public.datos_distintos(p, d), E'\n'),
+                 telefono = case when telefono = '' then coalesce(d->>'telefono', '') else telefono end,
+                 pago_pasarela = v.pasarela, pago_id = p_pago_id, pago_operacion = '', pago_estado = 'aprobado',
+                 pago_devuelto = coalesce(p_devuelto, 0), pago_prueba = false,
+                 web_revisado = case when origen = 'web' then false else web_revisado end
+           where id = p.id;
+          update public.pagos_web set estado = 'aprobado', pago_id = p_pago_id, pedido_id = p.id where ref = p_ref;
+          if not v.enlace then
+            insert into public.actividad (usuario, nombre, texto)
+            select u.id, v_con, left('recibió el pago del pedido de ' || p.cliente, 160) || ': $' || replace(to_char(v.total, 'FM999,999,999'), ',', '.')
+              from auth.users u where u.id = p.creado_por;
+          end if;
+          perform public.quitar_copias_web(p.id);
+          return p.id;
+        end if;
+      end if;
+    end if;
+    if v.enlace then
       v_nota := v_nota || E'\nOJO: se pagó con un link, pero el pedido original ya no existe. Se creó de nuevo con sus datos.';
     end if;
     if exists (select 1 from jsonb_array_elements(case when jsonb_typeof(d->'items') = 'array' then d->'items' else '[]'::jsonb end) e where e->>'slug' ~ '^curso-[0-9]+$') then

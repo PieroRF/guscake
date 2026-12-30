@@ -662,6 +662,8 @@
     const despedida = animarSalida();
     try { await api.salir(); } catch (e) { /* sin conexión: igual se limpia */ }
     await despedida;
+    ivaVisto = "";
+    try { sessionStorage.removeItem(claveIva()); } catch (e) { /* sin almacenamiento */ }
     S.user = S.perfil = S.ajustes = null;
     // Al cerrar sesión se vuelve a la página principal de GusCake
     // (replace: el botón «atrás» no regresa al panel).
@@ -1316,6 +1318,45 @@
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $avisos) { cerrarAvisos(); document.getElementById("btn-avisos").focus(); } });
 
+  // ----- Alerta del IVA: los días 18, 19 y 20 de cada mes, a todos los perfiles -----
+  // Para cambiar los días basta con esta lista (el último es el fin del plazo).
+  const DIAS_IVA = [18, 19, 20];
+  const claveIva = () => "gc_iva_" + (S.user && S.user.id);
+  let ivaVisto = "";   // respaldo si el navegador no deja guardar
+  function alertaIva() {
+    const a = new Date(), d = a.getDate(), fin = DIAS_IVA[DIAS_IVA.length - 1];
+    if (DIAS_IVA.indexOf(d) === -1) return null;
+    const antes = new Date(a.getFullYear(), a.getMonth() - 1, 1), faltan = fin - d;
+    return {
+      periodo: antes.toLocaleDateString("es-CL", { month: "long" }) + " de " + antes.getFullYear(),
+      plazo: faltan === 0 ? "Hoy es el último día" : faltan === 1 ? "Queda 1 día: vence mañana" : "Quedan " + faltan + " días",
+      vence: fin + " de " + a.toLocaleDateString("es-CL", { month: "long" }),
+      ultimo: faltan === 0,
+    };
+  }
+  // Se abre sola una vez por conexión y por día. Espera a que termine la entrada
+  // y no interrumpe a quien está escribiendo o tiene otra ventana abierta.
+  function avisarIva() {
+    const v = alertaIva();
+    if (!v || !shellPintado || !S.perfil || document.hidden || $modalRoot.children.length || document.querySelector(".tl-ingreso")) return;
+    const foco = document.activeElement;
+    if (foco && /^(INPUT|TEXTAREA|SELECT)$/.test(foco.tagName)) return;
+    const hoy = claveIva() + iso(new Date());
+    let visto = ivaVisto;
+    try { visto = sessionStorage.getItem(claveIva()) || visto; } catch (e) { /* sin almacenamiento */ }
+    if (visto === hoy) return;
+    ivaVisto = hoy;
+    try { sessionStorage.setItem(claveIva(), hoy); } catch (e) { /* sin almacenamiento */ }
+    abrirModal({
+      titulo: "Recuerda pagar el IVA", clase: "tl-iva" + (v.ultimo ? " is-ultimo" : ""),
+      html: '<div class="tl-iva-plazo"><span aria-hidden="true">' + IC.boleta + "</span><div><strong>" + esc(v.plazo) + "</strong><small>Plazo: hasta el " + esc(v.vence) + "</small></div></div>" +
+        "<p>GusCake debe declarar y pagar el <strong>IVA de " + esc(v.periodo) + "</strong> en el sitio del SII, con el Formulario 29.</p>" +
+        '<p class="tl-iva-ruta">sii.cl → Servicios online → Impuestos mensuales → Declaración mensual (F29)</p>' +
+        '<div class="tl-modal-acciones"><button type="button" class="tl-btn tl-btn--sec" data-cerrar>Entendido</button>' +
+        '<a class="tl-btn tl-btn--oro" href="https://www.sii.cl/" target="_blank" rel="noopener">Ir a sii.cl</a></div>',
+    });
+  }
+
   // ----- Fecha y hora en vivo de la barra superior -----
   let diaReloj = "";
   function tic() {
@@ -1337,6 +1378,7 @@
       if (diaReloj && diaReloj !== dia) pedirRefresco();   // pasó la medianoche: «hoy» es otro día
       diaReloj = dia;
     }
+    avisarIva();
     ponerContador();
   }
   setInterval(tic, 1000);
@@ -1560,8 +1602,8 @@
     const f = (k, v) => (v ? "<div><dt>" + k + "</dt><dd>" + v + "</dd></div>" : "");
     return '<dl class="tl-aviso tl-desglose tl-pago-det">' + f("Medio de pago", esc(pago.medio)) +
       f("Cómo pagó", pago.link ? "Con link de pago" : "En la página web") + f("Monto del pago", esc(pago.link)) +
-      // En la página, el pedido se crea justo cuando se aprueba el pago.
-      f("Fecha del pago", !pago.link && p.creado ? esc(new Date(p.creado).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })) : "") + "</dl>";
+      // En la página, el pedido se crea justo cuando se aprueba el pago (salvo que ya estuviera en el panel).
+      f("Fecha del pago", !pago.link && p.creado && p.origen === "web" && !/Se unió a este pedido/.test(p.notas) ? esc(new Date(p.creado).toLocaleString("es-CL", { timeZone: "America/Santiago", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })) : "") + "</dl>";
   }
   // Boleta: se marca a mano en el pedido. Si se pagó completo en línea, el
   // comprobante que la pasarela manda al correo del cliente ya vale como boleta.
@@ -2473,6 +2515,18 @@
       fila.descuento = descuento();
       guardando = true;
       try {
+        // Pedido nuevo: ¿ya lo ingresó alguien o llegó desde la página?
+        if (!p) {
+          const delDia = await api.listar("pedidos", { filtros: [["fecha_entrega", "eq", fila.fecha_entrega]] }).catch(() => []);
+          const nuevo = Object.assign({ origen: "panel", items: lista }, fila);
+          const iguales = delDia.filter((x) => mismaPersona(x, nuevo) && !eliminado(x) && !x.pago_prueba && (claveProductos(x) === claveProductos(nuevo) || (x.total && x.total === nuevo.total)));
+          if (iguales.length) {
+            const r = await preguntarRepetido(iguales[0]);
+            if (!r) return;
+            if (r === "abrir") { m.cerrar(); return verPedido(iguales[0], () => alGuardar(fila.fecha_entrega)); }
+            fila.no_duplicado = iguales.map((x) => x.id);
+          }
+        }
         const guardado = await conBoton(conLink ? $conLink : f.querySelector(".tl-modal-acciones [type=submit]"), async () => {
           // Productos nuevos que se pidieron guardar en la vitrina (ocultos).
           const ordenMax = cat.productos.reduce((mx, x) => Math.max(mx, x.orden || 0), 0);
@@ -2487,6 +2541,7 @@
           fila.items = lista.map((it) => ({ pid: it.pid != null ? it.pid : null, slug: it.slug || "", nombre: it.nombre.slice(0, 120), opcion: String(it.opcion || "").slice(0, 80), precio: it.precio || 0, cantidad: it.cantidad || 1, nota: it.nota.slice(0, 200) }));
           try { return await (p ? api.actualizar("pedidos", p.id, fila) : api.crear("pedidos", fila)); }
           catch (ex) {
+            if (fila.no_duplicado && /no_duplicado/.test((ex && ex.message) || "")) { delete fila.no_duplicado; return api.crear("pedidos", fila); }
             if (/items|cupon|descuento|costo_despacho|motivo_total/i.test((ex && ex.message) || "")) throw { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía) para guardar los productos del pedido." };
             throw ex;
           }
@@ -2498,6 +2553,82 @@
         if (!p) setTimeout(() => verComprobante(Object.assign({}, fila, guardado)), 200);
       } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
       finally { guardando = false; }
+    });
+  }
+
+  /* ------------------------------------------------------------------
+     PEDIDOS REPETIDOS: el mismo pedido ingresado en el panel y en la página.
+     Los idénticos los une la base sola al pagarse (supabase.sql); aquí se
+     muestran los parecidos, para que decida una persona.
+     ------------------------------------------------------------------ */
+  function mismaPersona(a, b) {
+    const tel = (p) => String(p.telefono || "").replace(/\D/g, ""), nom = (p) => sinTilde(p.cliente).replace(/\s+/g, " ");
+    if (tel(a).length >= 8 && tel(b).length >= 8) return tel(a).slice(-8) === tel(b).slice(-8);
+    return !!nom(a) && nom(a) === nom(b);
+  }
+  function claveProductos(p) {
+    const n = {};
+    itemsDe(p).forEach((it) => { const k = (sinTilde(it.nombre) + "|" + sinTilde(it.opcion).replace("precio unico", "")).replace(/\s+/g, " "); n[k] = (n[k] || 0) + it.cantidad; });
+    return Object.keys(n).sort().map((k) => k + "|" + n[k]).join(";");
+  }
+  const yaDistintos = (a, b) => [[a, b], [b, a]].some(([x, y]) => (x.no_duplicado || []).some((id) => String(id) === String(y.id)));
+  function parecidos(a, b) {
+    if (eliminado(a) || eliminado(b) || a.pago_prueba || b.pago_prueba || !mismaPersona(a, b) || yaDistintos(a, b)) return false;
+    const dias = Math.abs(desdeIso(a.fecha_entrega) - desdeIso(b.fecha_entrega)) / 864e5;
+    const productos = claveProductos(a) === claveProductos(b), total = !!a.total && a.total === b.total;
+    // Uno del panel y otro de la página: basta que se parezcan. Del mismo origen: mismo día y productos.
+    return (a.origen === "web") !== (b.origen === "web") ? dias < 3.5 && (productos || total) : dias < 0.5 && productos;
+  }
+  // Pares por revisar: [el que se queda, el que se quita]. Se queda el del panel; si no, el más antiguo.
+  function paresRepetidos(lista) {
+    const l = lista.filter((p, i) => lista.findIndex((x) => x.id === p.id) === i), pares = [], usados = new Set();
+    l.forEach((a, i) => l.slice(i + 1).forEach((b) => {
+      if (usados.has(a.id) || usados.has(b.id) || (a.estado === "entregado" && b.estado === "entregado") || !parecidos(a, b)) return;
+      usados.add(a.id); usados.add(b.id);
+      pares.push([a, b].sort((x, y) => (x.origen === "web") - (y.origen === "web") || x.id - y.id));
+    }));
+    return pares;
+  }
+  const htmlRepetidos = (pares) => (pares.length
+    ? '<section class="tl-card tl-dup tl-bloque"><h2>' + (pares.length === 1 ? "Posible pedido repetido" : "Posibles pedidos repetidos (" + pares.length + ")") + "</h2>" +
+      pares.map(([a, b], i) => '<div class="tl-dup-par"><ul class="tl-lista">' + itemPedido(a, true) + itemPedido(b, true) + "</ul>" +
+        '<div class="tl-dup-acc"><button type="button" class="tl-btn tl-btn--oro tl-btn--sm" data-acc="dup-unir" data-i="' + i + '">Dejar uno solo</button>' +
+        '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="dup-no" data-i="' + i + '">Son distintos</button></div></div>').join("") + "</section>"
+    : "");
+  const errorRepetidos = (ex) => (/no_duplicado|unir_pedidos/.test((ex && ex.message) || "") ? "Falta ejecutar el supabase.sql actualizado en Supabase para unir pedidos repetidos." : errMsg(ex));
+  // Deja un solo pedido: el pago y las notas del otro pasan al que se queda.
+  function unirPedidos([a, b], alListo) {
+    const pagoB = pagado(b) || b.abono, origen = (p) => (p.origen === "web" ? "Llegó de la página web" : "Ingresado en el panel");
+    const m = abrirModal({
+      titulo: "Dejar un solo pedido",
+      html: '<div class="tl-dup-plan"><p><b>Se queda</b><span>Pedido Nº ' + esc(a.id) + " · " + plata(a.total) + "<small>" + esc(origen(a) + ", para el " + fechaCorta(a.fecha_entrega)) + "</small></span></p>" +
+        "<p><b>Se quita</b><span>Pedido Nº " + esc(b.id) + " · " + plata(b.total) + "<small>" + esc(origen(b) + ", para el " + fechaCorta(b.fecha_entrega)) + "</small></span></p></div>" +
+        (pagado(a) && a.pago_id && pagado(b) && b.pago_id
+          ? '<div class="tl-error" style="margin-bottom:12px"><strong>Los dos están pagados en línea.</strong> Si son el mismo pedido, el cliente pagó dos veces: devuélvele uno en ' + pasarelaDe(b) + ".</div>"
+          : pagoB && !pagado(a) ? '<p class="tl-elim-txt">El pago pasa al pedido que se queda.</p>' : "") +
+        '<p class="tl-elim-txt">El otro queda guardado en «Eliminados».</p>' +
+        '<div class="tl-modal-acciones"><button type="button" class="tl-btn tl-btn--sec" data-cerrar>Volver</button><button type="button" class="tl-btn tl-btn--oro" data-unir>Dejar uno solo</button></div>',
+    });
+    m.el.querySelector("[data-unir]").addEventListener("click", async (e) => {
+      try {
+        await conBoton(e.currentTarget, () => api.rpc("unir_pedidos", { p_deja: a.id, p_quita: b.id }));
+        toast("Listo: quedó un solo pedido"); m.cerrar(); alListo();
+      } catch (ex) { toast(errorRepetidos(ex), true); }
+    });
+  }
+  // Al ingresar un pedido que ya existe. Devuelve "abrir", "igual" o "" (volver al formulario).
+  function preguntarRepetido(x) {
+    return new Promise((res) => {
+      const m = abrirModal({
+        titulo: "Este pedido ya está",
+        html: '<p class="tl-elim-txt">' + (x.origen === "web" ? "Llegó desde la página web" : "Ya se ingresó en el panel") + ", para el mismo cliente y día.</p>" +
+          '<ul class="tl-lista tl-dup-uno">' + itemPedido(x, true) + "</ul>" +
+          '<div class="tl-modal-acciones"><button type="button" class="tl-btn tl-btn--sec" data-r="igual">Es otro, agregar</button><button type="button" class="tl-btn tl-btn--oro" data-r="abrir">Abrir ese pedido</button></div>',
+      });
+      let r = "";
+      m.el.addEventListener("click", (e) => { const b = e.target.closest("[data-r], .tl-item"); if (b) { r = b.dataset.r || "abrir"; m.cerrar(); } });
+      const obs = new MutationObserver(() => { if (!m.el.isConnected) { obs.disconnect(); res(r); } });
+      obs.observe($modalRoot, { childList: true });
     });
   }
 
@@ -2667,6 +2798,7 @@
       "</section>";
     };
 
+    const iva = alertaIva(), repetidos = puedeEditar("pedidos") ? paresRepetidos(todos) : [];
     main.innerHTML =
       '<div class="tl-head"><div><h1>Hola' + (nombre ? ", " + esc(nombre) : "") + "</h1></div>" +
       '<div class="tl-head-acc">' +
@@ -2678,8 +2810,10 @@
       '<div class="tl-metrica"><span>Próximos 7 días</span><strong>' + activos.filter((p) => p.fecha_entrega > hIso && p.fecha_entrega <= semana).length + "</strong></div>" +
       '<div class="tl-metrica"><span>Por cobrar</span><strong class="' + (porCobrar ? "tl-neg" : "") + '">' + plata(porCobrar) + "</strong></div>" +
       '<div class="tl-metrica"><span>Resultado del mes</span><strong class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</strong></div></div>" +
+      (iva ? '<a class="tl-iva-barra' + (iva.ultimo ? " is-ultimo" : "") + '" href="https://www.sii.cl/" target="_blank" rel="noopener">' + IC.boleta + "<span><strong>Hay que pagar el IVA de " + esc(iva.periodo) + ".</strong> " + esc(iva.plazo) + ".</span><b>Ir a sii.cl →</b></a>" : "") +
       (despachosHoy ? '<a class="tl-ruta-banner" href="#/ruta"><span>🚚 Hoy hay <strong>' + despachosHoy + "</strong> despacho(s) por entregar</span><span>Ver la ruta del día →</span></a>" : "") +
       (atrasados.length ? '<div class="tl-error tl-bloque">Hay <strong>' + atrasados.length + "</strong> pedido(s) con fecha pasada que no están marcados como entregados.</div>" : "") +
+      htmlRepetidos(repetidos) +
       (nuevosWeb.length ? '<section class="tl-card tl-card--web tl-bloque"><h2>🛒 Nuevos desde la página web <span class="tl-num">(' + nuevosWeb.length + ")</span></h2>" +
         '<p class="tl-ayuda-hoja" style="margin:0 0 10px">Ya están en la agenda. Ábrelos para confirmarlos y marcarlos como revisados.</p>' +
         '<ul class="tl-lista">' + nuevosWeb.map((p) => itemPedido(p, true)).join("") + "</ul></section>" : "") +
@@ -2740,6 +2874,12 @@
       }
       if (a === "hoy") { EP.y = y; EP.m = mm; EP.sel = hIso; EP.tab = "cal"; return navegar(); }
       if (a === "eliminados") return verEliminados(() => navegar());
+      if (a === "dup-unir") return unirPedidos(repetidos[+b.dataset.i], () => navegar());
+      if (a === "dup-no") {
+        const [x, z] = repetidos[+b.dataset.i];
+        return conBoton(b, () => api.actualizar("pedidos", x.id, { no_duplicado: (x.no_duplicado || []).concat(z.id) }))
+          .then(() => { toast("Anotado: son pedidos distintos"); navegar(); }).catch((ex) => toast(errorRepetidos(ex), true));
+      }
       if (a === "nuevo") return formPedido(null, EP.sel >= hIso ? EP.sel : hIso, recargar);
       if (a === "nuevo-dia") return formPedido(null, EP.sel, recargar);
       if (a === "bloquear") return formBloqueo(filasBloq, null, EP.sel, recargar);

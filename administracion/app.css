@@ -2715,3 +2715,37 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-avp--ventana span, .tl-avp--cartel span, .tl-avp--flotante span{display:block;}
 .tl-avp--ventana em, .tl-avp--cartel em{display:table; margin-left:auto; margin-right:auto;}
 .tl-avp--cartel{margin:10px 14px 0; padding:10px 14px; border-radius:10px; text-align:center;}
+
+/* =====================================================================
+   Alerta del IVA (días 18, 19 y 20): ventana al conectarse y barra en Inicio
+   ===================================================================== */
+.tl-iva-plazo{display:flex; align-items:center; gap:14px; margin-bottom:14px; padding:14px 16px; border-radius:14px; background:#FBE7BE; color:#5E3B08;}
+.tl-iva-plazo > span{flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:12px; background:var(--oro); color:var(--cafe);}
+.tl-iva-plazo svg{width:24px; height:24px;}
+.tl-iva-plazo div{display:grid; gap:1px; line-height:1.3;}
+.tl-iva-plazo strong{font-size:1.1rem;}
+.tl-iva-plazo small{font-size:0.86rem;}
+.tl-iva p{margin:0 0 10px; line-height:1.5;}
+.tl-iva .tl-iva-ruta{margin-bottom:16px; font-size:0.84rem; color:var(--suave);}
+.tl-iva-barra{display:flex; align-items:center; gap:12px; margin-bottom:14px; padding:12px 16px; border:1px solid #E9C77E; border-radius:14px; background:#FBE7BE; color:#5E3B08; font-size:0.92rem; line-height:1.4; text-decoration:none;}
+.tl-iva-barra svg{flex:none; width:22px; height:22px;}
+.tl-iva-barra span{flex:1; min-width:0;}
+.tl-iva-barra b{flex:none; white-space:nowrap;}
+.tl-iva-barra:hover b{text-decoration:underline;}
+.tl-iva.is-ultimo .tl-iva-plazo, .tl-iva-barra.is-ultimo{background:var(--off-fondo); border-color:var(--off-linea); color:#8E1F2C;}
+.tl-iva.is-ultimo .tl-iva-plazo > span{background:var(--off); color:#fff;}
+@media (max-width:599px){ .tl-iva-barra{flex-wrap:wrap; gap:4px 12px;} .tl-iva-barra span{flex:1 1 70%;} .tl-iva-barra b{margin-left:34px;} }
+
+/* ---------- Pedidos repetidos ---------- */
+.tl-dup{border-color:#E9C77E; background:#FFF9EC;}
+.tl-dup > h2{margin:0 0 12px;}
+.tl-dup-par + .tl-dup-par{margin-top:16px; padding-top:16px; border-top:1px solid #E9C77E;}
+.tl-dup-acc{display:flex; flex-wrap:wrap; gap:8px; margin-top:10px;}
+.tl-dup-uno{margin-bottom:16px;}
+.tl-dup-plan{display:grid; gap:8px; margin-bottom:14px;}
+.tl-dup-plan p{display:flex; align-items:baseline; gap:12px; margin:0; padding:10px 14px; border:1px solid var(--linea); border-radius:12px;}
+.tl-dup-plan b{flex:none; width:76px; font-size:0.86rem;}
+.tl-dup-plan p:last-child b{color:var(--off);}
+.tl-dup-plan span{min-width:0;}
+.tl-dup-plan small{display:block; color:var(--suave);}
+@media (max-width:599px){ .tl-dup-acc .tl-btn{flex:1;} }
