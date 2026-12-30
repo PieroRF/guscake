@@ -2748,4 +2748,6 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-dup-plan p:last-child b{color:var(--off);}
 .tl-dup-plan span{min-width:0;}
 .tl-dup-plan small{display:block; color:var(--suave);}
+.tl-dup-plan .tl-dup-pago{display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin-top:4px; font-size:0.86rem; font-weight:600;}
+.tl-dup-pago .tl-bol{margin-left:8px;}
 @media (max-width:599px){ .tl-dup-acc .tl-btn{flex:1;} }

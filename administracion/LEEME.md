@@ -268,7 +268,7 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 **Pedidos repetidos**
 - Si el cliente paga en la página un pedido que ya está en el panel (misma persona, fecha, monto y productos), el pago se une a ese pedido: queda uno solo, pagado y con la boleta enviada. Si le habías enviado un link de pago, basta con que coincidan la persona, la fecha y el monto.
 - Si la copia de la página todavía no estaba pagada, pasa sola a **Eliminados** cuando se paga el pedido del panel.
-- Si se parecen pero no son idénticos (por ejemplo, otro total), Inicio muestra **Posible pedido repetido**. Elige **Dejar uno solo** (el pago pasa al que se queda) o **Son distintos**.
+- Si se parecen pero no son idénticos (por ejemplo, otro total), Inicio muestra **Posible pedido repetido**. Elige **Dejar uno solo** (se queda el que tiene el pago confirmado y la boleta enviada; si ninguno está pagado, el del panel) o **Son distintos**.
 - Al agregar un pedido que ya existe para ese cliente y ese día, el panel avisa antes de guardarlo.
 - Necesita el `supabase.sql` actualizado.
 

@@ -2579,13 +2579,17 @@
     // Uno del panel y otro de la página: basta que se parezcan. Del mismo origen: mismo día y productos.
     return (a.origen === "web") !== (b.origen === "web") ? dias < 3.5 && (productos || total) : dias < 0.5 && productos;
   }
-  // Pares por revisar: [el que se queda, el que se quita]. Se queda el del panel; si no, el más antiguo.
+  // Qué tan seguro es que el pedido está pagado: pago en línea aprobado (con su boleta),
+  // pagado con boleta enviada, pagado, abonado o sin pago.
+  const certezaPago = (p) => (boletaEnLinea(p) ? 5 : p.pago_id && pagado(p) ? 4 : pagado(p) ? (p.boleta_enviada ? 3 : 2) : p.abono ? 1 : 0);
+  // Pares por revisar: [el que se queda, el que se quita]. Se queda el que tiene el pago más
+  // seguro; si están iguales, el del panel, y si no, el más antiguo.
   function paresRepetidos(lista) {
     const l = lista.filter((p, i) => lista.findIndex((x) => x.id === p.id) === i), pares = [], usados = new Set();
     l.forEach((a, i) => l.slice(i + 1).forEach((b) => {
       if (usados.has(a.id) || usados.has(b.id) || (a.estado === "entregado" && b.estado === "entregado") || !parecidos(a, b)) return;
       usados.add(a.id); usados.add(b.id);
-      pares.push([a, b].sort((x, y) => (x.origen === "web") - (y.origen === "web") || x.id - y.id));
+      pares.push([a, b].sort((x, y) => certezaPago(y) - certezaPago(x) || (x.origen === "web") - (y.origen === "web") || x.id - y.id));
     }));
     return pares;
   }
@@ -2598,11 +2602,13 @@
   const errorRepetidos = (ex) => (/no_duplicado|unir_pedidos/.test((ex && ex.message) || "") ? "Falta ejecutar el supabase.sql actualizado en Supabase para unir pedidos repetidos." : errMsg(ex));
   // Deja un solo pedido: el pago y las notas del otro pasan al que se queda.
   function unirPedidos([a, b], alListo) {
+    const estadoDe = (p) => '<span class="tl-dup-pago">' + iconoPago(p) + (pagado(p) ? (p.pago_id ? "Pagado en línea" : "Pagado") : p.abono ? "Abonado" : "No pagado") + (boletaEnviada(p) ? iconoBoleta(p) + "Boleta enviada" : "") + "</span>";
     const pagoB = pagado(b) || b.abono, origen = (p) => (p.origen === "web" ? "Llegó de la página web" : "Ingresado en el panel");
     const m = abrirModal({
       titulo: "Dejar un solo pedido",
-      html: '<div class="tl-dup-plan"><p><b>Se queda</b><span>Pedido Nº ' + esc(a.id) + " · " + plata(a.total) + "<small>" + esc(origen(a) + ", para el " + fechaCorta(a.fecha_entrega)) + "</small></span></p>" +
-        "<p><b>Se quita</b><span>Pedido Nº " + esc(b.id) + " · " + plata(b.total) + "<small>" + esc(origen(b) + ", para el " + fechaCorta(b.fecha_entrega)) + "</small></span></p></div>" +
+      html: '<div class="tl-dup-plan"><p><b>Se queda</b><span>Pedido Nº ' + esc(a.id) + " · " + plata(a.total) + "<small>" + esc(origen(a) + ", para el " + fechaCorta(a.fecha_entrega)) + "</small>" + estadoDe(a) + "</span></p>" +
+        "<p><b>Se quita</b><span>Pedido Nº " + esc(b.id) + " · " + plata(b.total) + "<small>" + esc(origen(b) + ", para el " + fechaCorta(b.fecha_entrega)) + "</small>" + estadoDe(b) + "</span></p></div>" +
+        (a.detalle && b.detalle && sinTilde(a.detalle) !== sinTilde(b.detalle) ? '<div class="tl-aviso" style="margin-bottom:12px"><strong>El que se quita tiene otro detalle:</strong> ' + esc(b.detalle) + "</div>" : "") +
         (pagado(a) && a.pago_id && pagado(b) && b.pago_id
           ? '<div class="tl-error" style="margin-bottom:12px"><strong>Los dos están pagados en línea.</strong> Si son el mismo pedido, el cliente pagó dos veces: devuélvele uno en ' + pasarelaDe(b) + ".</div>"
           : pagoB && !pagado(a) ? '<p class="tl-elim-txt">El pago pasa al pedido que se queda.</p>' : "") +
