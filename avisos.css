@@ -19,6 +19,7 @@
   align-items:center;
   justify-content:center;
   padding:28px 16px;
+  overflow-x:hidden;
   overflow-y:auto;
   background:radial-gradient(120% 90% at 50% 20%, rgba(40,20,8,0.55), rgba(12,6,2,0.78));
   backdrop-filter:blur(3px);
@@ -35,7 +36,8 @@
 
 .gca{
   position:relative;
-  width:min(440px, 100%);
+  width:min(400px, 100%);
+  font-family:"Work Sans", system-ui, sans-serif;
   margin:auto;
   /* cae desde arriba con un rebote amortiguado, como el letrero de Navidad */
   transform:translateY(-70px) rotate(-2deg);
@@ -188,14 +190,14 @@
   max-width:100%;
   white-space:nowrap;
   font-family:"Fraunces", Georgia, serif;
-  font-weight:900;
-  font-size:2.3rem;
-  line-height:1.15;
+  font-weight:600;               /* la misma letra de los títulos de la página */
+  font-style:italic;
+  font-size:1.75rem;
+  line-height:1.2;
   letter-spacing:-0.01em;
   filter:
-    drop-shadow(0 2px 0 rgba(0,0,0,0.45))
-    drop-shadow(0 0 5px rgba(255,220,140,0.55))
-    drop-shadow(0 0 16px rgba(255,200,110,0.35));
+    drop-shadow(0 1px 0 rgba(0,0,0,0.45))
+    drop-shadow(0 0 8px rgba(255,210,120,0.35));
   opacity:0.15;
   animation:gcaEnciende 1.3s steps(1, end) 0.55s forwards;
 }
@@ -223,18 +225,15 @@
 
 .gca-texto{
   margin:0 auto 10px;
-  max-width:32ch;
-  font-family:"Fraunces", Georgia, serif;
-  font-size:1.2rem;
-  font-weight:600;
-  line-height:1.35;
+  max-width:38ch;
+  font-size:1rem;                /* igual que los textos de la página */
+  line-height:1.55;
   color:#FFF3D6;
   white-space:pre-line;          /* respeta los saltos de línea del panel */
   overflow-wrap:anywhere;
   text-wrap:pretty;
 }
-.gca-texto--solo{margin:6px auto 16px; max-width:28ch; font-size:1.4rem; text-wrap:balance;}
-.gca-texto--largo{max-width:36ch; font-family:"Work Sans", system-ui, sans-serif; font-size:1.08rem; font-weight:500; line-height:1.5; text-wrap:pretty;}
+.gca-texto--solo{margin:4px auto 14px; text-wrap:balance;}
 .gca-detalle{
   margin:0 auto 16px;
   max-width:36ch;
@@ -281,11 +280,14 @@
 .gca-cuerpo .promo-follow{margin:6px auto 14px;}
 .gca-cta{
   display:block;
-  max-width:300px;
+  width:fit-content;
+  min-width:180px;
+  max-width:100%;
   margin:4px auto 4px;
-  padding:14px 18px;
+  padding:12px 24px;
   border-radius:999px;
-  font-weight:700;
+  font-size:0.95rem;
+  font-weight:600;
   color:#2a1309;
   text-decoration:none;
   background:linear-gradient(135deg, #FFF0C2, #E0BC6B 55%, #C49A48);
@@ -339,16 +341,28 @@
 .gca-focos i:nth-child(3n+3){color:#F2A65A;}
 @keyframes gcaFoco{0%, 100%{opacity:0.35; transform:scale(0.85);} 30%{opacity:1; transform:scale(1.15);}}
 
-@media (max-width:480px){
-  .gca-cartel{padding:84px 18px 36px; border-radius:22px;}
-  .gca-titulo{font-size:1.9rem;}
-  .gca-texto{font-size:1.08rem;}
-  .gca-texto--solo{font-size:1.25rem;}
-  .gca-texto--largo{font-size:1.02rem;}
-  .gca-reloj span{min-width:56px;}
-  .gca-reloj b{font-size:1.3rem;}
-  .gca-pct{width:96px; height:96px;}
-  .gca-pct b{font-size:2.35rem;}
+/* Celular y iPad: letrero más compacto, con la escala de letra de la página */
+@media (max-width:1180px), (pointer:coarse){
+  .gca{width:min(330px, 100%);}
+  .gca-swing{padding-top:24px;}
+  .gca-cuerda{height:30px;}
+  .gca-cartel{padding:72px 22px 34px; border-width:2px; border-radius:20px;}
+  .gca-cartel::before{inset:7px; border-radius:14px;}
+  .gca-sello{top:13px; width:50px; height:50px; margin-left:-25px; padding:2px;}
+  .gca-cerrar{top:13px; right:13px; font-size:1.15rem;}
+  .gca-titulo{margin-bottom:6px; font-size:1.4rem;}
+  .gca-texto{margin-bottom:10px; font-size:0.92rem; line-height:1.5;}
+  .gca-detalle{margin-bottom:12px; font-size:0.84rem;}
+  .gca-cta{min-width:160px; padding:10px 20px; font-size:0.9rem;}
+  .gca-luego{margin-top:4px; font-size:0.82rem;}
+  .gca-focos{bottom:12px;}
+  .gca-focos i{width:5px; height:5px;}
+  .gca-reloj{gap:6px; margin-bottom:14px;}
+  .gca-reloj span{min-width:54px; padding:7px 4px 6px; border-radius:12px;}
+  .gca-reloj b{font-size:1.15rem;}
+  .gca-pct{width:84px; height:84px; margin-bottom:10px;}
+  .gca-pct b{font-size:2rem;}
+  .gca-pct span{font-size:0.64rem;}
 }
 @media (prefers-reduced-motion: reduce){
   .gca, .gca-overlay{transition:opacity 0.2s ease;}

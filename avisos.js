@@ -40,7 +40,7 @@
     const frase = !o.titulo && String(o.texto || "").trim().length <= 32;
     const titulo = o.titulo || (frase ? o.texto : "") || "";
     const texto = frase ? "" : o.texto || "";
-    const claseTexto = "gca-texto" + (titulo ? "" : " gca-texto--solo") + (texto.length > 120 ? " gca-texto--largo" : "");
+    const claseTexto = "gca-texto" + (titulo ? "" : " gca-texto--solo");
 
     const ov = document.createElement("div");
     ov.className = "gca-overlay";
@@ -54,7 +54,7 @@
             '<span class="gca-sello" aria-hidden="true"><img src="' + base + 'img/logo.svg" alt="" onerror="this.onerror=null;this.src=\'' + base + 'img/logo-icon.png\'"></span>' +
             '<button type="button" class="gca-cerrar" aria-label="Cerrar">×</button>' +
             '<i class="gca-destello" style="--x:8%;--y:20%;--d:0s" aria-hidden="true"></i>' +
-            '<i class="gca-destello" style="--x:94%;--y:52%;--d:-1.3s" aria-hidden="true"></i>' +
+            '<i class="gca-destello" style="--x:92%;--y:84%;--d:-1.3s" aria-hidden="true"></i>' +
             '<i class="gca-destello" style="--x:7%;--y:80%;--d:-2.6s" aria-hidden="true"></i>' +
             '<div class="gca-cuerpo">' +
               (o.eyebrow ? '<p class="gca-eyebrow">' + esc(o.eyebrow) + "</p>" : "") +
@@ -78,7 +78,6 @@
 
     // El título va en una línea si cabe con buena letra; si no, baja a varias líneas.
     const h = ov.querySelector(".gca-titulo");
-    const LETRA_MIN = 26;
     const ajustar = () => {
       if (!h) return;
       const achicar = (size, min) => {
@@ -91,10 +90,10 @@
       h.classList.remove("is-varias");
       h.style.fontSize = "";
       const normal = parseFloat(getComputedStyle(h).fontSize);
-      achicar(normal, LETRA_MIN);
+      achicar(normal, normal * 0.85);
       if (h.scrollWidth <= h.clientWidth + 1) return;
       h.classList.add("is-varias");
-      achicar(titulo.length > 40 ? LETRA_MIN : Math.min(normal, 31), 18);
+      achicar(titulo.length > 40 ? Math.round(normal * 0.88) : normal, 15);
     };
     ajustar();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajustar);
