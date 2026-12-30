@@ -538,6 +538,11 @@ h2{
   transition:border-color 0.35s var(--ease), background 0.35s var(--ease);
 }
 .cart-btn:hover{border-color:var(--gold); background:rgba(217,169,79,0.1);}
+/* Con productos el botón se enciende en dorado y dice qué es */
+.cart-btn-txt{display:none;}
+.cart-btn.is-lleno{border-color:var(--gold); background:linear-gradient(135deg, #F0D9A0, var(--gold)); color:var(--navy-deep); font-weight:700;}
+.cart-btn.is-lleno:hover{background:linear-gradient(135deg, #F7E6BB, #E2B65F);}
+@media (min-width:1320px){ .cart-btn.is-lleno .cart-btn-txt{display:inline; font-family:var(--font-body); font-weight:600;} }
 /* Acceso discreto al panel de Administración (candado tenue) */
 .admin-acceso{
   display:inline-flex; align-items:center; justify-content:center;
@@ -1913,7 +1918,8 @@ html:not(.no-splash) .hero-in{
   transition:background 0.35s var(--ease), transform 0.3s var(--ease);
 }
 .add-btn:hover{background:var(--gold-deep); transform:translateY(-1px);}
-.add-btn.added{background:var(--gold); color:var(--navy-deep);}
+.add-btn.added{background:var(--gold); color:var(--navy-deep); animation:addListo 0.36s var(--ease);}
+@keyframes addListo{0%{transform:scale(0.9);} 55%{transform:scale(1.07);} 100%{transform:scale(1);}}
 /* Producto agotado: foto atenuada y botón de compra deshabilitado */
 .product-card--agotado .product-media{filter:grayscale(0.4); opacity:0.85;}
 .add-btn--agotado, .add-btn--agotado:hover{
@@ -3025,6 +3031,76 @@ a.cart-btn{text-decoration:none;}
   .cart-total{margin-bottom:6px;}
   .cart-pagar, .cart-checkout{min-height:40px;}
 }
+
+/* ---------- BARRA DEL PEDIDO ----------
+   Fija abajo mientras haya productos: es el siguiente paso después de «Agregar». */
+.cart-barra{
+  position:fixed;
+  left:50%;
+  bottom:20px;
+  z-index:46;
+  width:min(480px, calc(100vw - 32px));
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:9px 9px 9px 14px;
+  border:1px solid rgba(240,217,160,0.45);
+  border-radius:20px;
+  background:linear-gradient(120deg, #2E1A0E, var(--navy-deep));
+  color:#fff;
+  font-family:var(--font-body);
+  text-align:left;
+  cursor:pointer;
+  touch-action:manipulation;
+  box-shadow:0 18px 44px rgba(20,10,4,0.5), 0 0 0 4px rgba(217,169,79,0.16);
+  transform:translate(-50%, calc(100% + 40px));
+  transition:transform 0.32s cubic-bezier(0.5, 0, 0.8, 0.4), border-color 0.3s;
+}
+.cart-barra[hidden]{display:none;}
+.cart-barra.is-visible{transform:translate(-50%, 0); transition:transform 0.55s cubic-bezier(0.22, 1.25, 0.4, 1), border-color 0.3s;}
+.cart-barra.is-aviso{border-color:var(--gold);}
+.cart-barra:hover .cart-barra-ir svg{transform:translateX(3px);}
+.cart-barra:active .cart-barra-ir{transform:scale(0.97);}
+.cart-barra:focus-visible{outline:3px solid var(--gold); outline-offset:3px;}
+html.carrito-abierto .cart-barra{transform:translate(-50%, calc(100% + 40px)); transition:transform 0.25s ease-in;}
+.cart-barra-ico{position:relative; flex:none; width:32px; height:32px; margin-right:4px; color:var(--gold-pale);}
+.cart-barra-ico svg{display:block; width:32px; height:32px;}
+.cart-barra-ico b{
+  position:absolute; top:-7px; right:-9px; min-width:20px; height:20px; padding:0 5px; border-radius:999px;
+  display:grid; place-items:center; background:#C8372D; color:#fff; font-size:0.74rem; font-weight:700; line-height:1; box-shadow:0 0 0 2px #2A170C;
+}
+.cart-barra-txt{flex:1; min-width:0; display:grid; gap:1px; line-height:1.25;}
+.cart-barra-txt small{font-size:0.8rem; color:var(--gold-pale); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+.cart-barra-txt strong{font-size:1.12rem; font-weight:700; font-variant-numeric:tabular-nums;}
+.cart-barra-ir{
+  position:relative; overflow:hidden; flex:none; display:flex; align-items:center; gap:8px; min-height:46px; padding:0 18px; border-radius:13px;
+  background:linear-gradient(135deg, #F3D88F, var(--gold)); color:var(--navy-deep); font-size:0.95rem; font-weight:700; white-space:nowrap; transition:transform 0.2s var(--ease);
+}
+.cart-barra-ir svg{width:18px; height:18px; transition:transform 0.25s var(--ease);}
+/* Un brillo que cruza el botón cada tanto recuerda el siguiente paso */
+.cart-barra-ir::after{content:""; position:absolute; inset:0; background:linear-gradient(105deg, transparent 35%, rgba(255,255,255,0.65) 50%, transparent 65%); transform:translateX(-110%); animation:barraBrillo 6s ease-in-out 2s infinite;}
+@keyframes barraBrillo{0%{transform:translateX(-110%);} 16%, 100%{transform:translateX(110%);}}
+.cart-barra-voz{position:absolute; width:1px; height:1px; margin:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
+/* La foto que vuela desde el producto */
+.cart-vuelo{position:fixed; z-index:47; width:64px; height:64px; pointer-events:none;}
+.cart-vuelo > div{width:100%; height:100%; display:grid; place-items:center; border-radius:50%; background:#FBF6EA center / cover; border:3px solid #fff; box-sizing:border-box; font-size:1.7rem; box-shadow:0 12px 26px rgba(31,17,8,0.4);}
+/* Donde no caben al lado, los demás botones flotantes suben para dejarle el lugar */
+@media (max-width:1180px){
+  html.con-pedido .whatsapp-float, html.con-pedido .cookie-banner{bottom:104px;}
+  html.con-pedido .quiz-fab{bottom:107px;}
+  html.con-pedido .gcav-flotante{bottom:176px;}
+  html.con-pedido:has(.cookie-banner) .quiz-fab{bottom:208px;}
+  html.con-pedido .footer-credit{padding-bottom:104px;}
+}
+@media (max-width:600px){
+  .cart-barra{bottom:calc(12px + env(safe-area-inset-bottom)); width:calc(100vw - 20px); padding-left:14px; gap:10px;}
+  .cart-barra-ir{padding:0 14px; font-size:0.9rem;}
+  html.con-pedido .whatsapp-float, html.con-pedido .cookie-banner{bottom:calc(92px + env(safe-area-inset-bottom));}
+  html.con-pedido .quiz-fab{bottom:calc(96px + env(safe-area-inset-bottom));}
+  html.con-pedido .gcav-flotante{bottom:calc(160px + env(safe-area-inset-bottom));}
+}
+@media (max-width:350px){ .cart-barra-ir{padding:0 11px; font-size:0.84rem;} .cart-barra-ir svg{display:none;} }
+@media (prefers-reduced-motion: reduce){ .cart-barra, .cart-barra.is-visible, .cart-barra-ir, .add-btn.added{transition:none; animation:none;} .cart-barra-ir::after{display:none;} }
 
 .cart-overlay{
   position:fixed;

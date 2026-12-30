@@ -874,15 +874,84 @@ function addToCart(key, item, btn) {
   }
   renderCart();
   revisarPagoEnLinea();   // así «Pagar ahora» ya está listo al abrir la boleta
-  animarCarrito(document.getElementById("cartCount"), [{ transform: "scale(1)" }, { transform: "scale(1.45)" }, { transform: "scale(1)" }], 320, true);
+  volarAlPedido(btn, item);
   if (btn) {
+    if (!btn.style.minWidth) btn.style.minWidth = btn.offsetWidth + "px";   // que no se achique al cambiar el texto
     btn.classList.add("added");
-    btn.textContent = "Agregado ✓";
-    setTimeout(() => {
+    btn.textContent = "¡Listo!";
+    clearTimeout(btn._vuelve);
+    btn._vuelve = setTimeout(() => {
       btn.classList.remove("added");
       btn.textContent = "Agregar";
-    }, 900);
+    }, 1300);
   }
+}
+
+// ---------- Barra del pedido (abajo) ----------
+// Con algo en la boleta queda siempre a la vista: cuántos productos van, el total y «Finalizar pedido».
+let avisoBarra = null;
+function pintarBarra(unidades, total) {
+  const barra = document.getElementById("cartBarra");
+  if (!barra) return;   // el navegador guardó la página anterior
+  const hay = unidades > 0, texto = unidades === 1 ? "1 producto" : `${unidades} productos`;
+  document.documentElement.classList.toggle("con-pedido", hay);
+  document.getElementById("cartToggle").classList.toggle("is-lleno", hay);
+  document.getElementById("cartBarraN").textContent = unidades;
+  document.getElementById("cartBarraTotal").textContent = clp(total);
+  if (!avisoBarra) document.getElementById("cartBarraMsg").textContent = texto;
+  barra.dataset.texto = texto;
+  barra.setAttribute("aria-label", `Finalizar pedido: ${texto}, ${clp(total)}`);
+  clearTimeout(barra._oculta);
+  if (hay) {
+    barra.hidden = false;
+    void barra.offsetWidth;   // parte escondida y sube
+    barra.classList.add("is-visible");
+  } else {
+    barra.classList.remove("is-visible");
+    barra._oculta = setTimeout(() => { barra.hidden = true; }, 350);
+  }
+}
+// La foto del producto vuela hasta la barra; al llegar, la barra lo confirma.
+function volarAlPedido(btn, item) {
+  const barra = document.getElementById("cartBarra");
+  if (!barra) return;
+  const msg = document.getElementById("cartBarraMsg");
+  const llegar = () => {
+    const nombre = new DOMParser().parseFromString(item.name, "text/html").body.textContent;   // algunos nombres traen &amp;
+    clearTimeout(avisoBarra);
+    msg.textContent = `✓ ${nombre}`;
+    document.getElementById("cartBarraVoz").textContent = `${nombre} agregado. Tu pedido lleva ${barra.dataset.texto}.`;
+    barra.classList.add("is-aviso");
+    avisoBarra = setTimeout(() => { avisoBarra = null; barra.classList.remove("is-aviso"); msg.textContent = barra.dataset.texto; animarCarrito(msg, SUBE, 220, true); }, 2400);
+    animarCarrito(msg, SUBE, 240, true);
+    animarCarrito(barra.querySelector(".cart-barra-ico"), [{ transform: "scale(1)" }, { transform: "scale(1.22) rotate(-7deg)" }, { transform: "scale(0.96) rotate(3deg)" }, { transform: "scale(1)" }], 460, true);
+    animarCarrito(document.getElementById("cartCount"), [{ transform: "scale(1)" }, { transform: "scale(1.45)" }, { transform: "scale(1)" }], 320, true);
+  };
+  const tarjeta = btn && btn.closest(".product-card");
+  const foto = tarjeta && tarjeta.querySelector(".product-photo");
+  const de = tarjeta && (foto && foto.offsetWidth ? foto : tarjeta.querySelector(".product-media")).getBoundingClientRect();
+  if (!de || !de.width || menosMovimiento.matches || !barra.animate) return llegar();
+  // La barra puede venir subiendo: se usa el lugar donde va a quedar.
+  const icono = barra.querySelector(".cart-barra-ico"), lado = 64;
+  const destino = { x: barra.offsetLeft + icono.offsetLeft + icono.offsetWidth / 2, y: barra.offsetTop + icono.offsetTop + icono.offsetHeight / 2 };
+  const x0 = de.left + de.width / 2, y0 = Math.min(Math.max(de.top + de.height / 2, 60), innerHeight - 60);
+  const vuelo = document.createElement("div"), bola = document.createElement("div");
+  vuelo.className = "cart-vuelo";
+  vuelo.style.left = `${x0 - lado / 2}px`;
+  vuelo.style.top = `${y0 - lado / 2}px`;
+  bola.textContent = item.emoji || "🧁";
+  if (foto && foto.complete && foto.naturalWidth && foto.offsetWidth) { bola.style.backgroundImage = `url("${(foto.currentSrc || foto.src).replace(/"/g, "%22")}")`; bola.textContent = ""; }
+  vuelo.appendChild(bola);
+  document.body.appendChild(vuelo);
+  // Dos movimientos a la vez (de lado parejo, hacia abajo acelerando) dibujan el arco.
+  const ms = 620, dy = destino.y - y0;
+  vuelo.animate([{ transform: "translateX(0)" }, { transform: `translateX(${destino.x - x0}px)` }], { duration: ms, easing: "cubic-bezier(0.3, 0, 0.6, 1)", fill: "forwards" });
+  const a = bola.animate([
+    { transform: "translateY(0) scale(0.6)", opacity: 0, easing: "cubic-bezier(0.2, 0.8, 0.4, 1)" },
+    { transform: "translateY(-34px) scale(1.12)", opacity: 1, offset: 0.28, easing: "cubic-bezier(0.55, 0, 0.9, 0.6)" },
+    { transform: `translateY(${dy}px) scale(0.34)`, opacity: 0.9 },
+  ], { duration: ms, fill: "forwards" });
+  a.onfinish = () => { vuelo.remove(); llegar(); };
 }
 
 function removeFromCart(key) {
@@ -929,6 +998,7 @@ function placaCarrito() {
 // ---------- Animaciones de la boleta ----------
 // Solo con la boleta a la vista (salvo «siempre») y si el visitante no pidió menos movimiento.
 const SUAVE = "cubic-bezier(0.32, 0.72, 0, 1)";
+const SUBE = [{ opacity: 0, transform: "translateY(7px)" }, { opacity: 1, transform: "none" }];
 const menosMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)");
 function animarCarrito(el, cuadros, ms, siempre) {
   if (!el || !el.animate || menosMovimiento.matches) return null;
@@ -1013,6 +1083,7 @@ function renderCart() {
   const keys = Object.keys(cart);
   const unidades = keys.reduce((sum, k) => sum + cart[k].qty, 0);
   cartCount.textContent = unidades;
+  if (!keys.length) pintarBarra(0, 0);
   document.getElementById("cartSub").textContent = !unidades ? "Aún no agregas productos" : unidades === 1 ? "1 producto" : `${unidades} productos`;
   document.getElementById("cartPanel").classList.toggle("is-vacio", keys.length === 0);
   document.getElementById("cartPanel").classList.toggle("solo-cursos", soloCursos());
@@ -1057,6 +1128,7 @@ function renderCart() {
   const notas = notasDescuento(keys.map(k => cart[k]), false);
   const totalAntes = cartTotal.dataset.valor;
   cartTotal.dataset.valor = totalFinal;
+  pintarBarra(unidades, totalFinal);
   if (totalAntes && Number(totalAntes) !== totalFinal) animarCarrito(cartTotal, [{ opacity: 0.35, transform: "translateY(5px)" }, { opacity: 1, transform: "none" }], 220);
   cartTotal.innerHTML = notas.length
     ? `${clp(totalFinal)}<small class="promo-cart-nota">Incluye ${notas.join(" · ")}</small>`
@@ -1203,6 +1275,11 @@ function openCart() {
   aperturaHasta = performance.now() + 420;
   cartPanel.classList.add("open");
   cartOverlay.classList.add("open");
+  // Los productos y los pasos entran uno tras otro, después de que el panel ya viene deslizándose.
+  if (!menosMovimiento.matches && cartPanel.animate) {
+    [...document.querySelectorAll("#cartItems > *, #cartDatos > .cart-datos-titulo, .cart-pie")].slice(0, 9).forEach((el, i) =>
+      el.animate([{ opacity: 0, transform: "translateX(26px)" }, { opacity: 1, transform: "none" }], { duration: 340, delay: 90 + i * 45, easing: SUAVE, fill: "backwards" }));
+  }
   revisarPagoEnLinea();
 }
 function closeCart() {
@@ -1213,6 +1290,7 @@ function closeCart() {
 }
 
 document.getElementById("cartToggle").addEventListener("click", openCart);
+document.getElementById("cartBarra")?.addEventListener("click", openCart);
 document.getElementById("cartClose").addEventListener("click", closeCart);
 cartOverlay.addEventListener("click", closeCart);
 

@@ -223,7 +223,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></svg>
       </a>
       <button class="cart-btn" id="cartToggle" aria-label="Ver carrito">
-        🧺 <span id="cartCount">0</span>
+        <span aria-hidden="true">🧺</span><span class="cart-btn-txt" aria-hidden="true">Mi pedido</span><span id="cartCount">0</span>
       </button>
       <button class="nav-toggle" id="navToggle" aria-label="Abrir menú" aria-expanded="false">
         <span></span><span></span><span></span>
@@ -595,6 +595,14 @@
   </div>
 </aside>
 <div class="cart-overlay" id="cartOverlay"></div>
+
+<!-- BARRA DEL PEDIDO: aparece abajo al agregar un producto y abre la boleta -->
+<button type="button" class="cart-barra" id="cartBarra" hidden>
+  <span class="cart-barra-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 8h13l1 12.500h-15z"/><path d="M8.5 10.500V7a3.5 3.5 0 017 0v3.5"/></svg><b id="cartBarraN">0</b></span>
+  <span class="cart-barra-txt" aria-hidden="true"><small id="cartBarraMsg">Tu pedido</small><strong id="cartBarraTotal">$0</strong></span>
+  <span class="cart-barra-ir" aria-hidden="true">Finalizar pedido <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+</button>
+<p class="cart-barra-voz" id="cartBarraVoz" role="status"></p>
 
 <!-- LIGHTBOX DE FOTOS DE PRODUCTOS -->
 <button class="lightbox-close" id="lightboxClose" aria-label="Cerrar imagen">✕</button>

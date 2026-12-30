@@ -154,6 +154,7 @@
     ajustes: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/>'),
     inventario: svg('<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>'),
     camara: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+    campana: svg('<path d="M6 9.5a6 6 0 0112 0c0 5.5 2.2 7 2.2 7H3.8S6 15 6 9.5z"/><path d="M10 20a2.2 2.2 0 004 0"/>'),
     // Íconos de rol: corona = administrador, gorro de chef = usuario
     corona: svg('<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/><path d="M5 19h14"/>'),
     gorro: svg('<path d="M7 14.5V20h10v-5.5"/><path d="M7 14.5a4 4 0 01-1.2-7.8A4.5 4.5 0 0112 4a4.5 4.5 0 016.2 2.7A4 4 0 0117 14.5z"/><path d="M7 17h10"/>'),
@@ -258,16 +259,21 @@
         return { salir: () => sb.removeChannel(ch) };
       },
       // Cualquier cambio (agregar, editar, borrar) en estas tablas, hecho por cualquier persona.
-      escucharCambios(tablas, alCambiar) {
+      escucharCambios(tablas, alCambiar, alConectar) {
         let ch = sb.channel("cambios-panel");
         tablas.forEach((t) => { ch = ch.on("postgres_changes", { event: "*", schema: "public", table: t }, () => alCambiar(t)); });
-        ch.subscribe();
+        ch.subscribe((st) => { if (alConectar && st === "SUBSCRIBED") alConectar(); });
         return { salir: () => sb.removeChannel(ch) };
       },
-      // Pedidos que llegan desde la página web, al instante.
+      // Los últimos pedidos, solo con lo necesario para saber si algo cambió (ver «pulso»).
+      async pulsoPedidos() {
+        return ok(await sb.from("pedidos").select("id,cliente,producto,total,abono,pago,pago_id,estado,origen,web_revisado,entrega,fecha_entrega,creado,creado_por")
+          .order("creado", { ascending: false }).limit(30));
+      },
+      // Pedidos nuevos (de la página web o anotados por otra persona), al instante.
       escucharPedidos(alNuevo) {
-        const ch = sb.channel("pedidos-web")
-          .on("postgres_changes", { event: "INSERT", schema: "public", table: "pedidos", filter: "origen=eq.web" }, (m) => alNuevo(m.new))
+        const ch = sb.channel("pedidos-nuevos")
+          .on("postgres_changes", { event: "INSERT", schema: "public", table: "pedidos" }, (m) => alNuevo(m.new))
           .subscribe();
         return { salir: () => sb.removeChannel(ch) };
       },
@@ -803,7 +809,7 @@
     try { localStorage.setItem("gc_equipo", "1"); } catch (e) { /* sin almacenamiento */ }
     vigilarSesion();
     entrarPresencia();
-    escucharPedidosWeb();
+    vigilarPedidos();
     escucharEquipo();
     escucharCambios();
   }
@@ -850,6 +856,9 @@
     if (canalActividad) { try { canalActividad.salir(); } catch (e) { /* ya cerrado */ } }
     canalActividad = null;
     S.eventos = [];
+    clearTimeout(PV.timer); clearTimeout(PV.prisa);
+    Object.assign(PV, { conocidos: null, firma: "", lista: [], actividad: [], ultimo: 0, falla: false });
+    cerrarAvisos();
   }
 
   /* ------------------------------------------------------------------
@@ -978,21 +987,28 @@
     if (escribiendo) { clearTimeout(timerRefresco); timerRefresco = setTimeout(refrescar, 2000); return; }
     navegar({ silencioso: true });
   }
+  let enVivoAntes = false;
   function escucharCambios() {
     if (canalCambios || !api.escucharCambios) return;
     const todas = Array.from(new Set([].concat.apply([], Object.keys(TABLAS_DE).map((k) => TABLAS_DE[k]))));
     try {
       canalCambios = api.escucharCambios(todas, (t) => {
         cacheCatalogo = null;
+        if (t === "pedidos") { PV.explicado = Date.now(); clearTimeout(PV.prisa); PV.prisa = setTimeout(pulso, 900); }
         // Lo que acaba de guardar esta misma pantalla ya se ve: no hace falta recargar.
         if (Date.now() - ultimaEscritura < 2500) return;
         pedirRefresco(t);
+      }, () => {
+        // Volvió la conexión en vivo: se trae lo que pudo pasar mientras no estaba.
+        if (enVivoAntes) { pedirRefresco(); pulso(); }
+        enVivoAntes = true;
       });
     } catch (e) { canalCambios = null; }
   }
   // Al volver a la app (iPhone, otra pestaña), se trae lo último si pasó un rato.
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) { ocultoDesde = Date.now(); return; }
+    pulso();
     if (refrescoPendiente || (ocultoDesde && Date.now() - ocultoDesde > 20000)) pedirRefresco();
   });
 
@@ -1012,12 +1028,14 @@
   function nuevoEvento(ev) {
     S.eventos.unshift(ev);
     S.eventos.length = Math.min(S.eventos.length, 50);
-    avisoFlotante(ev);
+    // Los pedidos nuevos ya tienen su propio aviso (avisarPedido): no se repiten.
+    if (!(veePedidos() && ES_PEDIDO_NUEVO.test(ev.texto))) avisoFlotante(ev);
+    if (ev.tipo !== "conexion") pintarCampana();
     document.dispatchEvent(new CustomEvent("gc:actividad", { detail: ev }));
   }
   const inicialDe = (n) => String(n || "?").trim().charAt(0).toUpperCase() || "?";
   let $flotantes = null;
-  function avisoFlotante(ev) {
+  function cajaFlotantes() {
     if (!$flotantes) {
       $flotantes = document.createElement("div");
       $flotantes.className = "tl-flotantes";
@@ -1025,6 +1043,10 @@
       $flotantes.setAttribute("aria-live", "polite");
       document.body.appendChild($flotantes);
     }
+    return $flotantes;
+  }
+  function avisoFlotante(ev) {
+    cajaFlotantes();
     const el = document.createElement("div");
     el.className = "tl-flotante" + (ev.tipo === "conexion" ? " tl-flotante--conexion" : "");
     el.innerHTML = '<span class="tl-avatar">' + esc(inicialDe(ev.nombre)) + (ev.tipo === "conexion" ? '<i class="tl-punto"></i>' : "") + "</span>" +
@@ -1038,18 +1060,262 @@
       setTimeout(() => el.remove(), 400);
     }, 3000);
   }
-  // Aviso inmediato cuando entra un pedido desde la página web.
+
+  /* ------------------------------------------------------------------
+     Pedidos nuevos y campana de avisos
+     Los pedidos llegan por la conexión en vivo; además, cada 20 segundos se
+     revisan los últimos («pulso»), por si esa conexión se cortó.
+     ------------------------------------------------------------------ */
+  const ES_PEDIDO_NUEVO = /^agregó un pedido/;
+  const PULSO = 20000, PULSO_OCULTO = 60000;
+  // conocidos: pedidos ya vistos · explicado: último cambio que avisó la conexión en vivo
+  const PV = { conocidos: null, firma: "", lista: [], actividad: [], explicado: 0, ultimo: 0, leyendo: false, falla: false, timer: null, prisa: null };
+  const veePedidos = () => !!S.perfil && tienePermiso("pedidos");
+  const esMio = (p) => !!p.creado_por && String(p.creado_por) === String(S.user.id);
+  const $titulo = () => document.title.replace(/^\(\d+\) /, "");
   let canalPedidos = null;
-  function escucharPedidosWeb() {
+  function vigilarPedidos() {
+    cargarActividad();
+    if (!veePedidos()) return;
+    pulso();
     if (canalPedidos || !api.escucharPedidos) return;
-    try {
-      canalPedidos = api.escucharPedidos((p) => {
-        toast((p.pago_id ? "💳 Pedido web PAGADO: " : "🛒 Nuevo pedido web: ") + (p.cliente || "") + " · " + (p.producto || ""));
-        const r = rutaActual();
-        if ((r === "inicio" || r === "pedidos") && !$modalRoot.children.length) navegar();
-      });
-    } catch (e) { canalPedidos = null; }
+    try { canalPedidos = api.escucharPedidos(llegoPedido); } catch (e) { canalPedidos = null; }
   }
+  function llegoPedido(p) {
+    if (!p || !PV.conocidos || PV.conocidos.has(String(p.id))) return;   // antes del primer pulso no se sabe qué es nuevo
+    PV.conocidos.add(String(p.id));
+    PV.explicado = Date.now();
+    if (!PV.lista.some((x) => String(x.id) === String(p.id))) PV.lista.unshift(p);
+    if (p.estado === "cancelado" || esMio(p)) return;
+    avisarPedido(p);
+    pintarCampana();
+    pedirRefresco("pedidos");
+  }
+  async function pulso() {
+    clearTimeout(PV.timer);
+    if (!S.user || !veePedidos() || !api.pulsoPedidos) return;
+    PV.timer = setTimeout(pulso, document.hidden ? PULSO_OCULTO : PULSO);
+    if (PV.leyendo || modoClave) return;
+    PV.leyendo = true;
+    const quien = S.user, desde = PV.ultimo;
+    try {
+      const l = await api.pulsoPedidos();
+      if (S.user !== quien) return;
+      const primera = !PV.conocidos;
+      const nuevos = primera ? [] : l.filter((p) => !PV.conocidos.has(String(p.id)) && Date.now() - new Date(p.creado) < 864e5);
+      const firma = JSON.stringify(l.map((p) => [p.id, p.estado, p.pago, p.abono, p.total, p.fecha_entrega, p.web_revisado, p.producto]));
+      const cambio = !primera && firma !== PV.firma;
+      // Un pago en línea que llega a un pedido que ya estaba. El administrador lo recibe en Actividad.
+      if (!primera && !esAdmin()) l.forEach((p) => {
+        const a = PV.lista.find((x) => String(x.id) === String(p.id));
+        if (a && a.pago !== "pagado" && p.pago === "pagado" && p.pago_id && !a.pago_id) nuevoEvento({ nombre: "Pago en línea", texto: "recibido: " + p.cliente + ", " + plata(p.total), creado: new Date().toISOString() });
+      });
+      if (primera) PV.conocidos = new Set();
+      nuevos.reverse().forEach(llegoPedido);
+      l.forEach((p) => PV.conocidos.add(String(p.id)));
+      PV.lista = l; PV.firma = firma; PV.ultimo = Date.now(); PV.falla = false;
+      // Si el cambio no lo avisó la conexión en vivo ni lo hizo esta pantalla, se vuelve a cargar.
+      if (cambio && PV.explicado < desde && ultimaEscritura < desde) pedirRefresco("pedidos");
+      pintarCampana();
+    } catch (e) { PV.falla = true; }
+    finally { PV.leyendo = false; }
+  }
+  window.addEventListener("online", () => { PV.falla = false; pulso(); });
+
+  // Tarjeta de pedido nuevo: queda 12 segundos, suena y abre el pedido al tocarla.
+  const tituloPedido = (p) => (p.origen !== "web" ? "Nuevo pedido" : p.pago_id ? "Pedido web pagado" : "Nuevo pedido web");
+  function avisarPedido(p) {
+    const caja = cajaFlotantes();
+    const el = document.createElement("div");
+    el.className = "tl-flotante tl-flotante--pedido" + (p.pago_id ? " is-pagado" : "");
+    el.innerHTML = '<button type="button" class="tl-flp-abrir"><span class="tl-av-ico tl-av-ico--' + (p.pago_id ? "pago" : "pedido") + '">' + (p.pago_id ? IC.listo : IC.boleta) + "</span>" +
+      '<span class="tl-flotante-txt"><small>' + tituloPedido(p) + "</small><strong>" + esc(p.cliente) + "</strong><span>" + esc(p.producto) + "</span>" +
+      "<em>" + plata(p.total) + " · " + (p.entrega === "delivery" ? "Despacho " : "Retiro ") + esc(fechaCorta(p.fecha_entrega)) + "</em></span></button>" +
+      '<button type="button" class="tl-flp-x" aria-label="Cerrar aviso">' + IC.cerrar + '</button><i class="tl-flp-tiempo" aria-hidden="true"></i>';
+    const quitar = () => { el.classList.remove("is-visible"); setTimeout(() => el.remove(), 350); };
+    el.querySelector(".tl-flp-x").onclick = quitar;
+    el.querySelector(".tl-flp-abrir").onclick = () => { quitar(); abrirPedido(p.id); };
+    caja.prepend(el);
+    while (caja.children.length > 4) caja.lastElementChild.remove();
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("is-visible")));
+    // Con la pestaña escondida el aviso espera a que vuelvas.
+    const contar = () => { if (document.hidden) return document.addEventListener("visibilitychange", contar, { once: true }); el.classList.add("is-contando"); setTimeout(quitar, 12000); };
+    contar();
+    sonar();
+    if (document.hidden) avisoDelSistema(p);
+  }
+  async function abrirPedido(id) {
+    try {
+      const p = (await api.listar("pedidos", { filtros: [["id", "eq", id]] }))[0];
+      if (!p) return toast("Ese pedido ya no existe", true);
+      verPedido(p, () => navegar({ silencioso: true }));
+    } catch (ex) { toast(errMsg(ex), true); }
+  }
+
+  // Dos notas suaves. El navegador solo permite sonar después del primer toque en la página.
+  let audio = null;
+  const conSonido = () => { try { return localStorage.getItem("gc_avisos_sonido") !== "no"; } catch (e) { return true; } };
+  const despertarAudio = () => {
+    const A = window.AudioContext || window.webkitAudioContext;
+    if (!A) return;
+    try { audio = audio || new A(); if (audio.state === "suspended") audio.resume(); } catch (e) { /* sin audio */ }
+  };
+  document.addEventListener("pointerdown", despertarAudio, { once: true });
+  function sonar() {
+    if (!conSonido() || !audio || audio.state !== "running") return;
+    [[784, 0], [1175, 0.16]].forEach(([hz, t]) => {
+      const o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + t;
+      o.type = "sine"; o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.6);
+      o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0 + 0.65);
+    });
+  }
+  // Aviso del computador o celular cuando el panel está abierto pero en otra pestaña.
+  // Lleva la misma etiqueta que el aviso de la función «avisos-pedidos»: si llegan los dos, se ve uno.
+  async function avisoDelSistema(p) {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const op = { body: p.cliente + " · " + p.producto + " · " + plata(p.total), icon: "/img/apple-touch-icon.png", tag: "web-" + p.id, data: { url: "/administracion/#/inicio" } };
+    try {
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      if (reg) return await reg.showNotification(tituloPedido(p), op);
+      const n = new Notification(tituloPedido(p), op);
+      n.onclick = () => { window.focus(); n.close(); abrirPedido(p.id); };
+    } catch (e) { /* este navegador no deja: queda la campana */ }
+  }
+
+  // ----- Campana -----
+  async function cargarActividad() {
+    if (!esAdmin()) return;
+    try { PV.actividad = await api.listar("actividad", { orden: ["-creado"], limite: 40 }); pintarCampana(); } catch (e) { /* sin tabla aún */ }
+  }
+  const claveVisto = () => "gc_avisos_visto_" + S.user.id;
+  function vistoHasta() {
+    let v = "";
+    try { v = localStorage.getItem(claveVisto()) || ""; } catch (e) { /* sin almacenamiento */ }
+    return v ? new Date(v).getTime() : Date.now() - 864e5;   // la primera vez: lo del último día
+  }
+  // Pedidos de la web o de otra persona + lo que hizo el equipo (administrador), de lo más nuevo a lo más viejo.
+  function listaAvisos() {
+    const ped = veePedidos() ? PV.lista.filter((p) => p.estado !== "cancelado" && !esMio(p)).map((p) => ({
+      tipo: p.pago_id ? "pago" : "pedido", id: p.id, creado: p.creado, titulo: tituloPedido(p), texto: p.cliente + " · " + p.producto, monto: plata(p.total),
+      revisar: p.origen === "web" && p.web_revisado === false,
+    })) : [];
+    const vistos = new Set();
+    const act = S.eventos.concat(PV.actividad).filter((a) => {
+      if (a.tipo === "conexion" || (veePedidos() && ES_PEDIDO_NUEVO.test(a.texto)) || (a.usuario === S.user.id && a.nombre !== "Mercado Pago")) return false;
+      if (a.id && vistos.has(a.id)) return false;
+      vistos.add(a.id);
+      return true;
+    }).map((a) => ({ tipo: /recib/.test(a.texto) && /^(Mercado Pago|Flow|Pago en línea)$/.test(a.nombre) ? "pago" : "equipo", creado: a.creado, titulo: a.nombre, texto: a.texto }));
+    return ped.concat(act).sort((a, b) => new Date(b.creado) - new Date(a.creado)).slice(0, 40);
+  }
+  let sinVer = 0;
+  function pintarCampana() {
+    const b = document.getElementById("btn-avisos");
+    if (!b || !S.perfil) return;
+    const antes = sinVer, hasta = vistoHasta();
+    sinVer = $avisos ? 0 : listaAvisos().filter((x) => new Date(x.creado) > hasta).length;
+    const n = b.querySelector(".tl-top-badge");
+    n.hidden = !sinVer;
+    n.textContent = sinVer > 9 ? "9+" : sinVer;
+    b.setAttribute("aria-label", sinVer ? "Avisos: " + sinVer + " sin ver" : "Avisos");
+    if (sinVer > antes) { b.classList.remove("is-sonando"); void b.offsetWidth; b.classList.add("is-sonando"); }
+    if ($avisos) pintarAvisos();
+    ponerContador();
+  }
+  // «(2) Inicio · …» en la pestaña del navegador.
+  function ponerContador() {
+    const t = (sinVer ? "(" + sinVer + ") " : "") + $titulo();
+    if (document.title !== t) document.title = t;
+  }
+  let $avisos = null, vistoAntes = 0;
+  function pintarAvisos() {
+    const l = listaAvisos(), hoy = hoyIso(), ayer = iso(new Date(Date.now() - 864e5));
+    let dia = "";
+    const permiso = "Notification" in window ? Notification.permission : "";
+    $avisos.innerHTML = '<div class="tl-av-head"><strong>Avisos</strong>' +
+      '<button type="button" data-av="sonido" aria-pressed="' + conSonido() + '">Sonido ' + (conSonido() ? "activado" : "apagado") + "</button></div>" +
+      '<div class="tl-av-lista">' + (l.length ? l.map((x) => {
+        const d = iso(new Date(x.creado)), cab = d === dia ? "" : '<h3>' + (d === hoy ? "Hoy" : d === ayer ? "Ayer" : esc(fechaCorta(d))) + "</h3>";
+        dia = d;
+        const et = x.id ? "button" : "div";
+        return cab + "<" + et + (x.id ? ' type="button" data-av-pedido="' + esc(x.id) + '"' : "") + ' class="tl-av' + (new Date(x.creado) > vistoAntes ? " is-nuevo" : "") + '">' +
+          '<span class="tl-av-ico tl-av-ico--' + x.tipo + '">' + (x.tipo === "pago" ? IC.listo : x.tipo === "pedido" ? IC.boleta : esc(inicialDe(x.titulo))) + "</span>" +
+          '<span class="tl-av-txt"><strong>' + esc(x.titulo) + (x.revisar ? " <em>Por revisar</em>" : "") + "</strong><span>" + esc(x.texto) + "</span></span>" +
+          '<span class="tl-av-der"><time>' + esc(horaCorta(x.creado)) + "</time>" + (x.monto ? "<b>" + x.monto + "</b>" : "") + "</span></" + et + ">";
+      }).join("") : '<p class="tl-av-vacio">Aún no hay novedades. Aquí verás los pedidos nuevos' + (esAdmin() ? ", los pagos y lo que haga tu equipo" : "") + ".</p>") + "</div>" +
+      (permiso === "default" || esAdmin() ? '<div class="tl-av-pie">' + (permiso === "default" ? '<button type="button" data-av="permiso">Avisarme también en otra pestaña</button>' : "") +
+        (esAdmin() ? '<a href="#/control/actividad">Ver toda la actividad</a>' : "") + "</div>" : "");
+  }
+  function abrirAvisos() {
+    const b = document.getElementById("btn-avisos"), l = listaAvisos();
+    vistoAntes = vistoHasta();
+    // Se guarda la hora del aviso más nuevo, no la del equipo, que puede estar adelantada.
+    if (l[0]) { try { localStorage.setItem(claveVisto(), l[0].creado); } catch (e) { /* sin almacenamiento */ } }
+    $avisos = document.createElement("section");
+    $avisos.className = "tl-avisos-caja";
+    $avisos.setAttribute("role", "dialog");
+    $avisos.setAttribute("aria-label", "Avisos");
+    $avisos.tabIndex = -1;
+    document.body.appendChild($avisos);
+    b.setAttribute("aria-expanded", "true");
+    pintarCampana();
+    $avisos.focus({ preventScroll: true });
+    cargarActividad();
+    $avisos.addEventListener("click", async (e) => {
+      const p = e.target.closest("[data-av-pedido]"), a = e.target.closest("[data-av]");
+      if (p) { cerrarAvisos(); return abrirPedido(Number(p.dataset.avPedido)); }
+      if (e.target.closest("a")) return cerrarAvisos();
+      if (!a) return;
+      if (a.dataset.av === "sonido") {
+        try { localStorage.setItem("gc_avisos_sonido", conSonido() ? "no" : "si"); } catch (ex) { /* sin almacenamiento */ }
+        despertarAudio(); sonar();
+      } else {
+        const r = await Notification.requestPermission();
+        toast(r === "granted" ? "Listo: te avisará aunque estés en otra pestaña" : "El navegador no dio permiso para avisar", r !== "granted");
+      }
+      if ($avisos) pintarAvisos();
+    });
+  }
+  function cerrarAvisos() {
+    if (!$avisos) return;
+    $avisos.remove(); $avisos = null;
+    const b = document.getElementById("btn-avisos");
+    if (b) b.setAttribute("aria-expanded", "false");
+    // Lo que llegó con la lista abierta también quedó visto.
+    const l = listaAvisos();
+    if (l[0] && new Date(l[0].creado) > vistoHasta()) { try { localStorage.setItem(claveVisto(), l[0].creado); } catch (e) { /* sin almacenamiento */ } }
+    pintarCampana();
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target.closest("#btn-avisos")) return $avisos ? cerrarAvisos() : abrirAvisos();
+    if ($avisos && e.target.isConnected && !$avisos.contains(e.target)) cerrarAvisos();
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $avisos) { cerrarAvisos(); document.getElementById("btn-avisos").focus(); } });
+
+  // ----- Fecha y hora en vivo de la barra superior -----
+  let diaReloj = "";
+  function tic() {
+    const $h = document.getElementById("top-reloj");
+    if (!$h || !S.perfil) return;
+    const a = new Date(), dos = (n) => String(n).padStart(2, "0"), dia = iso(a);
+    $h.querySelector("[data-hora]").textContent = dos(a.getHours()) + ":" + dos(a.getMinutes());
+    $h.querySelector("[data-seg]").textContent = ":" + dos(a.getSeconds());
+    const sinRed = navigator.onLine === false || PV.falla;
+    if ($h.classList.contains("is-sin-red") !== sinRed) {
+      $h.classList.toggle("is-sin-red", sinRed);
+      $h.title = sinRed ? "Sin conexión: los pedidos nuevos no están llegando" : "En vivo: el panel se actualiza solo";
+    }
+    if ($h.dataset.dia !== dia) {
+      $h.dataset.dia = dia;
+      $h.querySelector("[data-fecha]").textContent = a.toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
+      $h.querySelector("[data-fecha-corta]").textContent = a.toLocaleDateString("es-CL", { weekday: "short", day: "numeric", month: "short" });
+      if (diaReloj && diaReloj !== dia) pedirRefresco();   // pasó la medianoche: «hoy» es otro día
+      diaReloj = dia;
+    }
+    ponerContador();
+  }
+  setInterval(tic, 1000);
   // Lista de personas conectadas (una por usuario, aunque tenga varias pestañas o equipos).
   function listaConectados() {
     const est = S.conectados || {};
@@ -1080,7 +1346,6 @@
     const nombre = S.perfil.nombre || S.user.email;
     const admin = esAdmin();
     const rolCls = admin ? "admin" : "usuario";
-    const fechaTop = new Date().toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
     const enlaces = Object.keys(RUTAS)
       .filter((k) => rutaPermitida(k) && !RUTAS[k].oculta)
       .map((k) => {
@@ -1095,10 +1360,12 @@
       '<div class="tl-shell">' +
       '<header class="tl-top tl-top--' + rolCls + '">' +
       '<div class="tl-top-marca"><span class="tl-top-logo"><img src="../img/logo-icon.png" alt=""></span>' +
-      '<div class="tl-top-tit"><strong>Administración<span class="tl-top-ico" title="' + esc(rolTxt(S.perfil.rol)) + '">' + (admin ? IC.corona : IC.gorro) + "</span></strong>" +
-      "<small>" + (admin ? "Perfil administrador" : "Perfil usuario") + " · GusCake</small></div></div>" +
-      '<div class="tl-top-user"><div class="tl-top-quien"><span class="tl-top-nombre">' + esc(saludoTop()) + '</span><span class="tl-top-fecha">' + esc(fechaTop) + "</span></div>" +
-      '<span class="tl-top-avatar" title="' + esc(nombre) + '" aria-hidden="true">' + esc(inicialTop()) + "</span>" +
+      '<div class="tl-top-tit"><strong>Administración</strong><small>GusCake</small></div></div>' +
+      '<div class="tl-top-reloj" id="top-reloj" title="En vivo: el panel se actualiza solo"><b><i aria-hidden="true"></i><span data-hora></span><span data-seg></span></b><small><span data-fecha></span><span data-fecha-corta></span></small></div>' +
+      '<a class="tl-top-user" href="#/perfil" title="Mi perfil">' +
+      '<span class="tl-top-avatar" aria-hidden="true">' + esc(inicialTop()) + "</span>" +
+      '<span class="tl-top-quien"><span class="tl-top-nombre">' + esc(nombre) + '</span><span class="tl-top-rol">' + (admin ? IC.corona : IC.gorro) + esc(rolTxt(S.perfil.rol)) + "</span></span></a>" +
+      '<div class="tl-top-botones"><button type="button" class="tl-icono-btn tl-top-campana" id="btn-avisos" aria-label="Avisos" title="Avisos" aria-haspopup="dialog" aria-expanded="false">' + IC.campana + '<span class="tl-top-badge" hidden></span></button>' +
       '<button type="button" class="tl-icono-btn" id="btn-salir" aria-label="Cerrar sesión" title="Cerrar sesión">' + IC.salir + "</button></div></header>" +
       '<nav class="tl-nav" aria-label="Secciones">' +
       enlaces + "</nav>" +
@@ -1117,6 +1384,7 @@
     ajustarTexto();
     if (pc.addEventListener) pc.addEventListener("change", ajustarTexto);
     shellPintado = true;
+    tic(); pintarCampana();
   }
 
   // «Nuevo pedido» siempre a mano: botón flotante (y atajo del Resumen), desde cualquier sección.
@@ -1877,7 +2145,8 @@
         '<label class="tl-campo" data-motivo hidden><span>Observación del cambio de precio *</span><textarea name="motivo_total" rows="2" placeholder="Ej.: precio especial por cliente frecuente, incluye vela…">' + esc(v.motivo_total) + "</textarea></label></div>" +
         '<div class="tl-fila"><label class="tl-campo"><span>Estado de pago</span>' + sel("pago", PAGOS, v.pago || "pendiente") + "</label>" +
         '<label class="tl-campo" data-abono><span>Abono recibido ($)</span><input name="abono" type="number" inputmode="numeric" min="0" step="1" placeholder="Opcional" value="' + (v.abono || "") + '"></label></div>' +
-        '<p class="tl-saldo-vivo" data-saldo aria-live="polite"></p>') +
+        '<div class="tl-saldo-fila"><p class="tl-saldo-vivo" data-saldo aria-live="polite"></p>' +
+        (p ? "" : '<button type="button" class="tl-saldo-link" data-con-link hidden title="Guarda el pedido y prepara el link de pago para enviarlo al cliente">' + IC.enlace + "Guardar y enviar link de pago</button>") + "</div>") +
         '<div class="tl-error" hidden></div>' +
         '<div class="tl-modal-acciones"><button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cancelar</button><button type="submit" class="tl-btn tl-btn--pri">Guardar</button></div>' +
         "</form>",
@@ -1902,12 +2171,14 @@
     };
     const $saldo = f.querySelector("[data-saldo]");
     // El saldo por cobrar se recalcula mientras se escribe el total o el abono.
+    const $conLink = f.querySelector("[data-con-link]");
     const verSaldo = () => {
       const t = totalFinal(), a = Math.max(0, Math.round(num(f.abono.value)));
       if (f.pago.value === "pagado") $saldo.innerHTML = t ? "Pagado completo: <strong>" + plata(t) + "</strong>" : "";
       else if (!t) $saldo.textContent = "";
       else if (a > t) $saldo.innerHTML = '<span class="tl-neg">El abono supera el total en ' + plata(a - t) + "</span>";
       else $saldo.innerHTML = (a ? "Abonado " + plata(a) + " · " : "") + "Saldo por cobrar: <strong>" + plata(t - a) + "</strong>";
+      if ($conLink) $conLink.hidden = f.pago.value === "pagado" || t - a <= 0;
     };
     const verAbono = () => { abono.hidden = f.pago.value === "pagado"; verSaldo(); };
     // Comuna → costo automático. Un valor escrito a mano no se pisa, salvo que se elija otra comuna de la lista.
@@ -2128,8 +2399,13 @@
     f.direccion.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ubicar(true); } });
     m.el.querySelector("[data-acc=ubicar]").addEventListener("click", () => ubicar(true));
 
+    let pedirLink = false, guardando = false;
+    if ($conLink) $conLink.addEventListener("click", () => { if (!f.reportValidity()) return; pedirLink = true; f.requestSubmit(); });
     f.addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (guardando) return;
+      const conLink = pedirLink;
+      pedirLink = false;
       const d = leerForm(f);
       const err = f.querySelector(".tl-error");
       err.hidden = true;
@@ -2158,8 +2434,9 @@
       const c = cuponSel();
       fila.cupon = c ? c.codigo : "";
       fila.descuento = descuento();
+      guardando = true;
       try {
-        const guardado = await conBoton(f.querySelector("[type=submit]"), async () => {
+        const guardado = await conBoton(conLink ? $conLink : f.querySelector(".tl-modal-acciones [type=submit]"), async () => {
           // Productos nuevos que se pidieron guardar en la vitrina (ocultos).
           const ordenMax = cat.productos.reduce((mx, x) => Math.max(mx, x.orden || 0), 0);
           for (let k = 0; k < lista.length; k++) {
@@ -2177,11 +2454,13 @@
             throw ex;
           }
         });
-        toast(p ? "Pedido actualizado" : "Pedido agregado");
+        toast(p ? "Pedido actualizado" : conLink ? "Pedido agregado. Preparando el link de pago…" : "Pedido agregado");
         m.cerrar(); alGuardar(fila.fecha_entrega);
+        if (conLink) return linkDePago(Object.assign({}, fila, guardado), null);
         // Pedido nuevo: se ofrece de inmediato el comprobante para el cliente.
         if (!p) setTimeout(() => verComprobante(Object.assign({}, fila, guardado)), 200);
       } catch (ex) { err.textContent = errMsg(ex); err.hidden = false; }
+      finally { guardando = false; }
     });
   }
 
@@ -2352,7 +2631,7 @@
     };
 
     main.innerHTML =
-      '<div class="tl-head"><div><h1>Hola' + (nombre ? ", " + esc(nombre) : "") + '</h1><p class="tl-cap">' + esc(fechaLarga(hIso)) + "</p></div>" +
+      '<div class="tl-head"><div><h1>Hola' + (nombre ? ", " + esc(nombre) : "") + "</h1></div>" +
       '<div class="tl-head-acc">' +
       (esAdmin() ? '<a class="tl-btn tl-btn--sec tl-solo-pc" href="#/control" id="chip-conectados" title="Panel de control"><i class="tl-punto"></i><span>Conectados</span></a>' : "") +
       '<a class="tl-btn tl-btn--sec" href="#/ruta">🚚 Ruta del día</a>' +
@@ -6246,7 +6525,7 @@
         const nuevo = await conBoton(fp.querySelector("[type=submit]"), () => api.actualizar("perfiles", p.id, { nombre: d.nombre, telefono: d.telefono }));
         S.perfil = Object.assign({}, S.perfil, nuevo || { nombre: d.nombre, telefono: d.telefono });
         const span = document.querySelector(".tl-top-nombre");
-        if (span) span.textContent = saludoTop();
+        if (span) span.textContent = S.perfil.nombre || S.user.email;
         const av = document.querySelector(".tl-top-avatar");
         if (av) av.textContent = inicialTop();
         toast("Datos guardados");

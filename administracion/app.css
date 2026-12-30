@@ -519,7 +519,7 @@ button.tl-item:hover{border-color:var(--oro);}
 
 /* ---------- Avisos flotantes de actividad (solo administrador) ---------- */
 .tl-flotantes{
-  position:fixed; z-index:85; top:calc(68px + env(safe-area-inset-top)); left:12px; right:12px;
+  position:fixed; z-index:85; top:calc(80px + env(safe-area-inset-top)); left:12px; right:12px;
   display:grid; gap:8px; justify-items:center; pointer-events:none;
 }
 .tl-flotante{
@@ -785,7 +785,7 @@ button.tl-item:hover{border-color:var(--oro);}
 
 /* =====================================================================
    Franja superior renovada: color según el perfil, ícono junto al título
-   (corona = administrador, gorro de chef = usuario), saludo y fecha.
+   (corona = administrador, gorro de chef = usuario), reloj y avisos.
    ===================================================================== */
 :root{ --alto-top:72px; }
 .tl-top{
@@ -811,19 +811,93 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-top-tit strong{display:flex; align-items:center; gap:8px; font-family:var(--f-titulo); font-style:italic; font-size:1.3rem; white-space:nowrap; letter-spacing:0.01em;}
 .tl-top-tit small{margin-top:3px; font-family:var(--f-num); font-size:0.62rem; letter-spacing:0.14em; text-transform:uppercase; color:#E9C77E; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 .tl-top--admin .tl-top-tit small{color:#D3BDF5;}
-.tl-top-ico{
-  flex:none; display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%;
-  font-style:normal; color:#2B1D12; background:linear-gradient(135deg, #FFE7A8, var(--oro));
-  box-shadow:0 0 0 3px rgba(243,207,127,0.18), 0 0 14px rgba(243,207,127,0.45);
+/* Fecha y hora en vivo: el punto verde late mientras el panel se actualiza solo */
+.tl-top-reloj{flex:none; display:grid; justify-items:end; gap:2px; line-height:1.15; white-space:nowrap;}
+.tl-top-reloj b{display:flex; align-items:center; font-family:var(--f-num); font-size:1.02rem; font-weight:700; font-variant-numeric:tabular-nums;}
+.tl-top-reloj [data-seg]{color:rgba(255,255,255,0.5); font-weight:400;}
+.tl-top-reloj i{width:7px; height:7px; margin-right:8px; border-radius:50%; background:#5BD08A; animation:tlVivo 2.4s ease-out infinite;}
+.tl-top-reloj.is-sin-red i{background:#FFB454; animation:none;}
+.tl-top-reloj small{font-size:0.74rem; color:rgba(255,255,255,0.66);}
+.tl-top-reloj small span{display:inline-block;}
+.tl-top-reloj small span::first-letter{text-transform:uppercase;}
+.tl-top-reloj [data-fecha-corta]{display:none;}
+@keyframes tlVivo{0%{box-shadow:0 0 0 0 rgba(91,208,138,0.55);} 70%, 100%{box-shadow:0 0 0 7px rgba(91,208,138,0);}}
+/* Quién eres: nombre completo y tipo de perfil. Lleva a «Mi perfil». */
+.tl-top-user{gap:10px; padding:4px 16px 4px 5px; border-radius:999px; color:#fff; text-decoration:none; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.13); transition:background 0.2s;}
+.tl-top-user:hover{background:rgba(255,255,255,0.14);}
+.tl-top-quien{display:grid; gap:2px; line-height:1.2; min-width:0;}
+.tl-top-user .tl-top-nombre{max-width:min(340px, 26vw); font-weight:600; font-size:0.92rem;}
+.tl-top-rol{display:flex; align-items:center; gap:5px; font-size:0.74rem; font-weight:600; color:#FFE3A3;}
+.tl-top--admin .tl-top-rol{color:#DCC8FA;}
+.tl-top-rol svg{flex:none; width:14px; height:14px; color:#FFD978;}
+.tl-top-botones{flex:none; display:flex; gap:8px;}
+.tl-top-campana{position:relative;}
+.tl-top-campana[aria-expanded="true"]{background:rgba(255,255,255,0.2) !important;}
+.tl-top-badge{
+  position:absolute; top:-5px; right:-5px; min-width:19px; height:19px; padding:0 5px; border-radius:999px;
+  display:grid; place-items:center; background:#E5484D; color:#fff; font-size:0.68rem; font-weight:700; line-height:1; box-shadow:0 0 0 2px #2E1A0E;
 }
-.tl-top-ico svg{width:16px; height:16px;}
-.tl-top--admin .tl-top-ico{color:#fff; background:linear-gradient(135deg, #B48AF0, var(--admin)); box-shadow:0 0 0 3px rgba(180,138,240,0.22), 0 0 16px rgba(155,111,214,0.6);}
-.tl-top--admin .tl-top-ico svg{color:#FFE3A3;}
-.tl-top-user{gap:12px;}
-.tl-top-quien{display:flex; flex-direction:column; align-items:flex-end; line-height:1.2; min-width:0;}
-.tl-top-quien .tl-top-nombre{font-weight:600; font-size:0.92rem;}
-.tl-top-fecha{font-size:0.74rem; color:rgba(255,255,255,0.6); white-space:nowrap;}
-.tl-top-fecha::first-letter{text-transform:uppercase;}
+.tl-top-badge[hidden]{display:none;}
+.tl-top--admin .tl-top-badge{box-shadow:0 0 0 2px #3A2350;}
+.tl-top-campana.is-sonando svg{transform-origin:50% 10%; animation:tlCampana 0.9s ease;}
+.tl-top-campana.is-sonando .tl-top-badge{animation:tlBadge 0.4s cubic-bezier(0.2, 1.4, 0.4, 1);}
+@keyframes tlCampana{0%, 100%{transform:none;} 15%{transform:rotate(16deg);} 35%{transform:rotate(-13deg);} 55%{transform:rotate(9deg);} 75%{transform:rotate(-5deg);}}
+@keyframes tlBadge{from{transform:scale(0.3);}}
+
+/* En pantallas muy angostas «Cerrar sesión» queda en «Más» */
+@media (max-width:360px){ .tl-top-botones #btn-salir{display:none;} }
+
+/* ---------- Lista de avisos (campana) ---------- */
+.tl-avisos-caja{
+  position:fixed; z-index:84; top:calc(var(--alto-top) + 8px); right:24px; width:400px; max-height:min(600px, calc(100dvh - var(--alto-top) - 32px));
+  display:flex; flex-direction:column; overflow:hidden; outline:none;
+  background:#fff; border:1px solid var(--linea); border-radius:18px; box-shadow:0 24px 60px rgba(43,29,18,0.28);
+  transform-origin:calc(100% - 66px) 0; animation:tlAvisosAbre 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+@keyframes tlAvisosAbre{from{opacity:0; transform:translateY(-8px) scale(0.97);}}
+.tl-av-head{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px 12px; border-bottom:1px solid var(--linea);}
+.tl-av-head strong{font-family:var(--f-titulo); font-size:1.15rem;}
+.tl-av-head button, .tl-av-pie button, .tl-av-pie a{border:0; background:none; padding:4px 0; font-size:0.8rem; font-weight:600; color:var(--oro-2); text-decoration:none; cursor:pointer;}
+.tl-av-head button:hover, .tl-av-pie button:hover, .tl-av-pie a:hover{text-decoration:underline;}
+.tl-av-head button[aria-pressed="false"]{color:var(--suave);}
+.tl-av-lista{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 8px 8px;}
+.tl-av-lista h3{margin:10px 8px 4px; font-size:0.76rem; font-weight:700; color:var(--suave);}
+.tl-av-lista h3::first-letter{text-transform:uppercase;}
+.tl-av{display:grid; grid-template-columns:36px 1fr auto; align-items:center; gap:12px; width:100%; padding:9px 8px; border:0; border-radius:12px; background:none; text-align:left; color:var(--texto); font-family:inherit;}
+button.tl-av{cursor:pointer;}
+button.tl-av:hover{background:var(--crema-2);}
+.tl-av.is-nuevo{background:#FFF6E0;}
+.tl-av-ico{flex:none; display:grid; place-items:center; width:36px; height:36px; border-radius:50%; background:var(--crema-2); color:var(--suave); font-family:var(--f-titulo); font-weight:700;}
+.tl-av-ico svg{width:18px; height:18px;}
+.tl-av-ico--pedido{background:#FBE7BE; color:#7A4E0C;}
+.tl-av-ico--pago{background:#DDF1E4; color:var(--verde);}
+.tl-av-txt{display:grid; gap:1px; min-width:0; font-size:0.84rem; line-height:1.35;}
+.tl-av-txt strong{font-size:0.88rem; font-weight:600;}
+.tl-av-txt em{margin-left:4px; padding:1px 7px; border-radius:999px; background:#E8F3EC; color:#1F7A45; font-size:0.68rem; font-style:normal; font-weight:700; white-space:nowrap;}
+.tl-av-txt > span{color:var(--suave); display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden;}
+.tl-av-der{display:grid; gap:2px; justify-items:end; align-self:start; padding-top:1px; font-size:0.84rem;}
+.tl-av-der time{font-size:0.74rem; color:var(--suave); line-height:1.5;}
+.tl-av-der b{font-family:var(--f-num); font-weight:700; font-size:0.8rem;}
+.tl-av-vacio{margin:0; padding:34px 24px; text-align:center; color:var(--suave); font-size:0.9rem;}
+.tl-av-pie{display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 16px; padding:9px 16px; border-top:1px solid var(--linea); background:var(--crema);}
+
+/* ---------- Tarjeta de pedido nuevo ---------- */
+.tl-flotante--pedido{position:relative; align-items:flex-start; gap:0; padding:0; overflow:hidden; border-left-width:5px; pointer-events:auto; box-shadow:0 20px 48px rgba(43,29,18,0.28);}
+.tl-flotante--pedido.is-pagado{border-left-color:var(--verde);}
+.tl-flp-abrir{flex:1; min-width:0; display:flex; align-items:flex-start; gap:12px; padding:13px 4px 14px 12px; border:0; background:none; text-align:left; font-family:inherit; cursor:pointer;}
+.tl-flp-abrir:hover strong{text-decoration:underline;}
+.tl-flotante--pedido .tl-flotante-txt small{font-weight:700; color:#7A4E0C;}
+.tl-flotante--pedido.is-pagado .tl-flotante-txt small{color:var(--verde);}
+.tl-flotante--pedido .tl-flotante-txt strong{font-size:0.98rem;}
+.tl-flotante--pedido .tl-flotante-txt span{color:var(--suave); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.tl-flotante--pedido .tl-flotante-txt em{font-style:normal; font-weight:600;}
+.tl-flp-x{flex:none; display:grid; place-items:center; width:36px; height:36px; margin:6px 6px 0 0; border:0; border-radius:50%; background:none; color:var(--suave); cursor:pointer;}
+.tl-flp-x:hover{background:var(--crema-2);}
+.tl-flp-x svg{width:16px; height:16px;}
+.tl-flp-tiempo{position:absolute; left:0; right:0; bottom:0; height:3px; background:var(--oro); transform-origin:left; opacity:0.7;}
+.is-pagado .tl-flp-tiempo{background:var(--verde);}
+.is-contando .tl-flp-tiempo{animation:tlTiempo 12s linear forwards;}
+@keyframes tlTiempo{to{transform:scaleX(0);}}
 .tl-top-avatar{
   flex:none; display:grid; place-items:center; width:38px; height:38px; border-radius:50%;
   font-family:var(--f-titulo); font-weight:700; font-size:1.05rem; color:#2B1D12;
@@ -834,14 +908,21 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-top .tl-icono-btn:hover{background:rgba(255,255,255,0.14);}
 @media (max-width:599px){
   .tl-top{padding-top:calc(9px + env(safe-area-inset-top)); padding-bottom:11px; gap:10px;}
-  .tl-top-quien{display:none;}
+  /* En el celular manda quién eres: logo, nombre, hora y botones */
+  .tl-top-tit, .tl-top-avatar{display:none;}
+  .tl-top-marca{flex:none;}
   .tl-top-logo{width:38px; height:38px;}
-  .tl-top-tit strong{font-size:1.12rem; gap:6px;}
-  .tl-top-ico{width:24px; height:24px;}
-  .tl-top-ico svg{width:14px; height:14px;}
-  .tl-top-tit small{font-size:0.56rem; letter-spacing:0.1em;}
-  .tl-top-avatar{width:34px; height:34px; font-size:0.95rem;}
-  .tl-top .tl-icono-btn{width:34px; height:34px;}
+  .tl-top-user{order:1; flex:1; padding:0; border:0; background:none !important;}
+  .tl-top-user .tl-top-nombre{max-width:100%; font-size:0.88rem; line-height:1.2; white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;}
+  .tl-top-reloj{order:2;}
+  .tl-top-reloj b{font-size:0.9rem;}
+  .tl-top-reloj i{margin-right:6px;}
+  .tl-top-reloj small{font-size:0.7rem;}
+  .tl-top-reloj [data-seg], .tl-top-reloj [data-fecha]{display:none;}
+  .tl-top-reloj [data-fecha-corta]{display:inline-block;}
+  .tl-top-botones{order:3; gap:6px;}
+  .tl-top .tl-icono-btn{width:36px; height:36px;}
+  .tl-avisos-caja{left:10px; right:10px; width:auto; top:calc(76px + env(safe-area-inset-top)); max-height:calc(100dvh - 76px - var(--barra) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); transform-origin:85% 0;}
 }
 
 /* =====================================================================
@@ -1147,6 +1228,14 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-saldo-vivo{margin:-4px 0 12px; font-size:0.9rem; color:var(--suave); min-height:1.2em;}
 .tl-saldo-vivo strong{color:var(--texto); font-family:var(--f-num);}
 .tl-saldo-vivo:empty{display:none;}
+/* Saldo a la izquierda y, al anotar un pedido, el atajo discreto para cobrarlo con link */
+.tl-saldo-fila{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px;}
+.tl-saldo-fila .tl-saldo-vivo{margin:0;}
+.tl-saldo-link{display:inline-flex; align-items:center; gap:6px; min-height:34px; padding:5px 12px; border:1px solid var(--linea); border-radius:999px; background:#fff; color:var(--oro-2); font-size:0.82rem; font-weight:600; cursor:pointer;}
+.tl-saldo-link:hover{background:var(--crema-2);}
+.tl-saldo-link[hidden]{display:none;}
+.tl-saldo-link svg{width:15px; height:15px;}
+.tl-saldo-link .tl-spinner{width:16px; height:16px;}
 @media (max-width:600px){
   .tl-prod-ctrl:has(.tl-mover){flex-wrap:wrap; row-gap:8px;}
   .tl-prod-ctrl .tl-mover{order:3; width:100%;}
