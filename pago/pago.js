@@ -24,7 +24,7 @@
     return '<div class="pago-detalle">' +
       r.items.map((it) => l(`${it.cantidad} × ${esc(it.nombre)}${!it.opcion || /^precio único$/i.test(it.opcion) ? "" : " · " + esc(it.opcion)}${it.nota ? ` “${esc(it.nota)}”` : ""}`, precio(it))).join("") +
       (r.descuento ? l("Cupón de descuento", "−" + clp(r.descuento)) : "") + (r.costo_despacho ? l("Despacho", clp(r.costo_despacho)) : "") +
-      l(r.entrega === "delivery" ? "Entrega a domicilio" : "Retiro en tienda", dia(r.fecha)) +
+      (r.digital ? l("Archivo digital", "PDF por WhatsApp") : l(r.entrega === "delivery" ? "Entrega a domicilio" : "Retiro en tienda", dia(r.fecha))) +
       (abono ? l("Total del pedido", clp(r.total + r.abono)) + l("Abono recibido", "−" + clp(r.abono)) : "") +
       l(r.enlace && r.estado !== "aprobado" ? "Total a pagar" : r.enlace ? "Pagaste" : "Total", clp(r.total), "pago-total") + "</div>";
   }
@@ -95,8 +95,10 @@
       }
       const num = r.pedido ? "Nº " + r.pedido : "";
       return pintar("si", "✓", "¡Pago recibido!",
-        (r.enlace ? "<p>¡Gracias! Tu pago quedó registrado en tu pedido.</p>" : "<p>Tu pedido quedó confirmado. Te escribiremos por WhatsApp para coordinar la hora de entrega.</p>") + detalle(r) +
-        "<p>Guarda una captura de esta pantalla.</p>" + wa(`¡Hola! Pagué en línea mi pedido ${num} para el ${dia(r.fecha)}. ${r.enlace ? "¡Gracias!" : "¿Coordinamos la hora?"}`, r.enlace ? "Avisar por WhatsApp" : "Coordinar la hora por WhatsApp", true) + inicio("Volver a la vitrina"), r);
+        (r.enlace ? "<p>¡Gracias! Tu pago quedó registrado en tu pedido.</p>" : r.digital ? "<p>¡Gracias por tu compra! Te enviaremos el <b>PDF por WhatsApp</b> dentro de 24 horas en días de atención.</p>"
+          : `<p>Tu pedido quedó confirmado. Te escribiremos por WhatsApp para coordinar la hora de entrega${r.cursos ? " y enviarte el curso" : ""}.</p>`) + detalle(r) +
+        "<p>Guarda una captura de esta pantalla.</p>" + (r.digital ? wa(`¡Hola! Pagué en línea mi curso (pedido ${num}): ${r.items.map((it) => it.nombre).join(", ")}. ¿Me envían el PDF?`, "Pedir mi PDF por WhatsApp", true)
+          : wa(`¡Hola! Pagué en línea mi pedido ${num} para el ${dia(r.fecha)}. ${r.enlace ? "¡Gracias!" : "¿Coordinamos la hora?"}`, r.enlace ? "Avisar por WhatsApp" : "Coordinar la hora por WhatsApp", true)) + inicio("Volver a la vitrina"), r);
     }
     if (r.estado === "pendiente") return pintar("duda", "…", "Tu pago está en revisión", `<p>${esc(r.pasarela || "La pasarela de pago")} todavía lo está revisando. <b>No pagues de nuevo.</b> Cuando se apruebe, tu pedido quedará confirmado y te escribiremos.</p>` + detalle(r) + wa("Hola, hice un pago en línea y aparece en revisión.", "Escribir por WhatsApp", true) + inicio("Volver a la vitrina"), r);
     if (r.estado === "rechazado") return pintar("no", "✕", "El pago no se aprobó", "<p>No se hizo ningún cobro. Puedes intentar con otra tarjeta o medio de pago.</p>" + detalle(r) + (reintentar(r) || inicio("Intentar de nuevo", true)) + wa("Hola, no pude pagar en línea mi pedido. ¿Me ayudan?", "Pedir ayuda por WhatsApp") + (r.url ? inicio("Volver a mi boleta") : ""), r);

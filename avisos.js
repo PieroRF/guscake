@@ -27,7 +27,8 @@
     if (document.querySelector(".gca-overlay")) return null;
     const tema = TEMAS.indexOf(o.color) !== -1 ? o.color : "dorado";
     const enlace = /^(https?:\/\/|#)/i.test(o.enlace || "") ? o.enlace : "";
-    const externo = /^https?:\/\//i.test(enlace);
+    const externo = /^https?:\/\//i.test(enlace) && new URL(enlace).origin !== location.origin;
+    const base = (window.GC_SITIO && window.GC_SITIO.base) || "";   // el logo se encuentra desde cualquier página
     const focos = Array.from({ length: 14 }, (_, k) => '<i style="--k:' + k + '"></i>').join("");
     const titulo = o.titulo || o.texto || "";
     const texto = o.titulo ? o.texto : "";
@@ -41,7 +42,7 @@
           '<span class="gca-cuerda gca-cuerda--izq" aria-hidden="true"></span><span class="gca-cuerda gca-cuerda--der" aria-hidden="true"></span>' +
           '<div class="gca-cartel">' +
             '<span class="gca-brillo" aria-hidden="true"></span>' +
-            '<span class="gca-sello" aria-hidden="true"><img src="img/logo.svg" alt="" onerror="this.onerror=null;this.src=\'img/logo-icon.png\'"></span>' +
+            '<span class="gca-sello" aria-hidden="true"><img src="' + base + 'img/logo.svg" alt="" onerror="this.onerror=null;this.src=\'' + base + 'img/logo-icon.png\'"></span>' +
             '<button type="button" class="gca-cerrar" aria-label="Cerrar">×</button>' +
             '<i class="gca-destello" style="--x:12%;--y:22%;--d:0s" aria-hidden="true"></i>' +
             '<i class="gca-destello" style="--x:88%;--y:30%;--d:-1.3s" aria-hidden="true"></i>' +

@@ -118,7 +118,7 @@
       texto: r.texto || "",
       color: r.color || "rojo",
     });
-    iniciar();
+    iniciar(c.estado && c.estado.catalogo === false);
     return PROMO;
   })().catch(() => PROMO);
 
@@ -132,7 +132,7 @@
     });
   }
 
-  function iniciar() {
+  function iniciar(sinCatalogo) {
     document.documentElement.classList.add("promo-dia");
     // Al llegar la hora de término, recarga la página: vuelven los precios normales.
     if (PROMO.fin) {
@@ -142,7 +142,7 @@
         if (document.visibilityState === "visible" && Date.now() >= PROMO.fin) location.reload();
       });
     }
-    programar();
+    if (!sinCatalogo) programar();   // con el catálogo apagado no hay a dónde llevar
   }
 
   // ---------- Ventana con el descuento y el temporizador ----------
@@ -169,6 +169,7 @@
     if (ventana) marcarVista();
   }
   PROMO.mostrarVentana = mostrarVentana;
+  PROMO.vista = yaVista;   // avisos-web.js: el letrero de la promoción va antes que los demás
 
   // En la portada espera a que termine la animación del logo.
   function programar() {

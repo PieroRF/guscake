@@ -670,14 +670,16 @@
   const GRUPOS = {
     web: {
       titulo: "Página web",
-      texto: "Todo lo que se ve en guscake.cl: los productos de la vitrina y las demás secciones.",
+      texto: "Todo lo que se ve en guscake.cl. En «Secciones» enciendes o apagas cada parte con un botón.",
       tabs: [
-        ["productos", "Productos", vistaInventario, "productos"],
+        ["secciones", "Secciones", vistaSecciones, "web"],
         ["avisos", "Avisos", vistaHoja("avisos"), "web"],
+        ["productos", "Catálogo", vistaInventario, "productos"],
         ["cupones", "Cupones y ofertas", vistaCupones, "productos"],
         ["arma_torta", "Arma tu torta", vistaHoja("arma_torta"), "web"],
-        ["banqueteria", "Banquetería", vistaHoja("banqueteria"), "web"],
         ["galeria", "Galería", vistaHoja("galeria"), "web"],
+        ["cursos", "Cursos", vistaHoja("cursos"), "web"],
+        ["banqueteria", "Banquetería", vistaHoja("banqueteria"), "web"],
         ["faq", "Preguntas frecuentes", vistaHoja("faq"), "web"],
         ["quiz", "Quiz", vistaQuiz, "web"],
         ["ajustes", "Ajustes", vistaAjustes, "web"],
@@ -729,15 +731,20 @@
           '<a href="#/' + clave + "/" + x[0] + '"' + (x === sub ? ' class="is-activo" aria-current="page"' : "") + ">" + esc(x[1]) + "</a>").join("") +
         "</nav></div>" +
         '<div class="tl-sub">' + ESQUELETO.replace('<div class="tl-esq tl-esq--tit"></div><div class="tl-esq tl-esq--sub"></div>', "") + "</div>";
+      // En pantallas angostas la pestaña abierta puede quedar fuera de la vista: se centra.
+      const barra = main.querySelector(".tl-subtabs"), abierta = barra.querySelector(".is-activo");
+      const centrar = () => { barra.scrollLeft = abierta.offsetLeft - barra.offsetLeft - (barra.clientWidth - abierta.offsetWidth) / 2; };
+      centrar();
       document.title = sub[1] + " · " + g.titulo + " · Administración GusCake";
-      if (clave === "web") leerSecciones().then(() => { if (vigente()) marcarSubtabs(); });
+      if (clave === "web") leerSecciones().then(() => { if (vigente()) { marcarSubtabs(); centrar(); } });
       await sub[2](main.querySelector(".tl-sub"), vigente);
     };
   }
   // Las pestañas de secciones apagadas en la página llevan una marca «apagada».
   function marcarSubtabs() {
     document.querySelectorAll('.tl-subtabs a[href^="#/web/"]').forEach((a) => {
-      const k = a.getAttribute("href").split("/")[2];
+      const tab = a.getAttribute("href").split("/")[2];
+      const k = tab === "productos" ? "catalogo" : tab;
       if (!SECCION_INFO[k]) return;
       const off = SEC_WEB[k] === false;
       a.classList.toggle("is-off", off);
@@ -849,7 +856,7 @@
      Actividad del equipo: cada cambio queda anotado y el administrador
      lo ve al instante en una ventana flotante (3 segundos).
      ------------------------------------------------------------------ */
-  const HOJAS_NOMBRE = { avisos: "Avisos", arma_torta: "Arma tu torta", banqueteria: "Banquetería", secciones: "secciones encendidas", vitrina: "orden de la vitrina", bloqueos: "días bloqueados", galeria: "galería «Tortas que hicimos»", faq: "preguntas frecuentes", quiz: "quiz ¿No sabes qué pedir?", ofertas: "ofertas por producto" };
+  const HOJAS_NOMBRE = { avisos: "Avisos", arma_torta: "Arma tu torta", banqueteria: "Banquetería", secciones: "secciones encendidas", vitrina: "orden de la vitrina", bloqueos: "días bloqueados", galeria: "galería «Tortas que hicimos»", faq: "preguntas frecuentes", quiz: "quiz ¿No sabes qué pedir?", ofertas: "ofertas por producto", cursos: "cursos online" };
   const ACT_TABLAS = {
     pedidos: ["agregó un pedido", "modificó un pedido", "eliminó un pedido"],
     cupones: ["creó un cupón de descuento", "modificó un cupón de descuento", "eliminó un cupón de descuento"],
@@ -1270,7 +1277,10 @@
   const boletaEnLinea = (p) => !!p.pago_id && !p.pago_prueba && pagado(p) && !p.abono && p.pago_estado === "aprobado";
   const boletaEnviada = (p) => !!p.boleta_enviada || boletaEnLinea(p);
   const iconoBoleta = (p) => (boletaEnviada(p) ? '<i class="tl-bol" role="img" aria-label="Boleta enviada" title="Boleta enviada">' + IC.boleta + "</i>" : "");
-  const modalidad = (p) => (p.entrega === "delivery" ? "Despacho" : "Retiro");
+  // Pedido solo de cursos online: no se retira ni se despacha, se envía el PDF.
+  const esCurso = (it) => /^curso-\d+$/.test((it && it.slug) || "");
+  const soloCursos = (p) => Array.isArray(p.items) && p.items.length > 0 && p.items.every(esCurso);
+  const modalidad = (p) => (soloCursos(p) ? "Enviar PDF" : p.entrega === "delivery" ? "Despacho" : "Retiro");
   // Estado del pago para el ícono: pagado, abonado (pagó una parte) o no pagado.
   const estadoPago = (p) => (pagado(p) ? "pagado" : (p.abono || 0) > 0 ? "abonado" : "nopagado");
   const PAGO_TXT = { pagado: "Pagado", abonado: "Abonado", nopagado: "No pagado" };
@@ -1381,7 +1391,7 @@
         y = dato("Despacho a domicilio", p.direccion || "Dirección por confirmar", X, y, D - X);
         if (op) y = dato("N.° de operación " + pasarelaDe(p), op, X, y + 22, D - X);
       } else {
-        const izq = dato("Modalidad", "Retiro en tienda", X, y, col);
+        const izq = dato("Modalidad", soloCursos(p) ? "Archivo PDF por WhatsApp" : "Retiro en tienda", X, y, col);
         y = op ? Math.max(izq, dato("N.° de operación", op, x2, y, col)) : izq;
       }
       y += 6;
@@ -1510,7 +1520,8 @@
 
   function verPedido(p, alCambiar) {
     const wa = numeroWhatsApp(p.telefono);
-    const msg = "Hola " + p.cliente + ", te escribimos de Gus Cake por tu pedido de " + p.producto + " para el " + fechaLarga(p.fecha_entrega) + (p.hora_entrega ? " a las " + hora(p.hora_entrega) : "") + ".";
+    const msg = soloCursos(p) ? "Hola " + p.cliente + ", te escribimos de Gus Cake. ¡Gracias por comprar " + p.items.map((it) => it.nombre).join(" y ") + "! Te enviamos el PDF por aquí."
+      : "Hola " + p.cliente + ", te escribimos de Gus Cake por tu pedido de " + p.producto + " para el " + fechaLarga(p.fecha_entrega) + (p.hora_entrega ? " a las " + hora(p.hora_entrega) : "") + ".";
     const fila = (k, v) => (v ? "<div><dt>" + k + "</dt><dd style=\"font-family:var(--f-texto);font-weight:600;text-align:right\">" + v + "</dd></div>" : "");
     const esDespacho = p.entrega === "delivery";
     const { pago: pagoWeb, notas } = notasDe(p);
@@ -1542,7 +1553,7 @@
         seccion(IC.entregado, "Entrega",
           '<dl class="tl-desglose">' +
           fila("Fecha", esc(fechaLarga(p.fecha_entrega)) + (p.hora_entrega ? " · " + esc(hora(p.hora_entrega)) : "")) +
-          fila("Modalidad", esDespacho ? "Despacho a domicilio" : "Retiro en tienda") +
+          fila("Modalidad", soloCursos(p) ? "Archivo PDF por WhatsApp" : esDespacho ? "Despacho a domicilio" : "Retiro en tienda") +
           fila("Dirección", esc(p.direccion)) + "</dl>" +
           (esDespacho && (p.direccion || p.lat != null)
             ? (p.lat != null ? '<div class="tl-mapa" id="pd-ver-mapa"></div>' : '<div class="tl-aviso">Esta dirección no tiene pin en el mapa. Edita el pedido y pulsa «Ubicar».</div>') +
@@ -1806,7 +1817,7 @@
       return '<div class="tl-it' + (it.nuevo ? " tl-it--nuevo" : "") + '" data-k="' + k + '">' +
         '<div class="tl-it-fila">' +
         (it.nuevo
-          ? '<span class="tl-it-badge">' + (it.legado ? "Producto" : it.slug === "placa" ? "Extra" : "Nuevo") + '</span><input class="tl-it-nombre" data-f="nombre" placeholder="Nombre del producto" value="' + esc(it.nombre || "") + '" aria-label="Nombre del producto">'
+          ? '<span class="tl-it-badge">' + (it.legado ? "Producto" : it.slug === "placa" ? "Extra" : esCurso(it) ? "Curso" : "Nuevo") + '</span><input class="tl-it-nombre" data-f="nombre" placeholder="Nombre del producto" value="' + esc(it.nombre || "") + '" aria-label="Nombre del producto">'
           : nombreItem(it, i)) +
         '<div class="tl-cant" role="group" aria-label="Cantidad">' +
         '<button type="button" data-acc="it-menos" aria-label="Uno menos"' + (it.cantidad <= 1 ? " disabled" : "") + ">−</button>" +
@@ -1817,7 +1828,7 @@
         '<input class="tl-it-nota" data-f="nota" placeholder="Observación (sabor, mensaje…)" value="' + esc(it.nota || "") + '" aria-label="Observación">' +
         '<strong class="tl-it-sub tl-num" data-sub>' + (it.precio ? plata(it.precio * (it.cantidad || 1)) : "") + "</strong>" +
         '<button type="button" class="tl-icono-btn tl-it-quitar" data-acc="it-quitar" aria-label="Quitar producto" title="Quitar">' + IC.basura + "</button></div>" +
-        (it.nuevo && !it.legado && it.slug !== "placa"
+        (it.nuevo && !it.legado && it.slug !== "placa" && !esCurso(it)
           ? '<div class="tl-it-guardar"><label><input type="checkbox" data-f="guardar"' + (it.guardar ? " checked" : "") + '> Guardarlo también en Productos (queda oculto en la vitrina)</label>' +
             '<select data-f="categoria" aria-label="Categoría"' + (it.guardar ? "" : " hidden") + ">" + catsSelect(it.categoria || "tortas") + "</select></div>"
           : "") +
@@ -3233,6 +3244,7 @@
       api.listar("categorias", { orden: ["orden", "creado"] }).catch(() => null),
       api.leerContenido ? api.leerContenido("vitrina").catch(() => null) : null,
       api.leerContenido ? api.leerContenido("ofertas").catch(() => null) : null,
+      leerSecciones(),
     ]);
     if (!vigente()) return;
     cargarCategorias(nuevasFilas);
@@ -3293,6 +3305,7 @@
         '<div class="tl-head"><div><h1>Productos de la vitrina</h1><p>Lo que cambies aquí se ve en guscake.cl al recargar la página.</p></div>' +
         '<div class="tl-head-acc">' + (conNuevas ? '<button type="button" class="tl-btn tl-btn--sec" data-acc="nueva-cat">' + IC.mas + "Nueva categoría</button>" : "") +
         '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + "Nuevo producto</button></div></div>" +
+        htmlSeccionWeb("catalogo") +
         '<div class="tl-metricas tl-metricas--filtro">' +
         cuadro("vitrina", "En la vitrina", visibles) +
         cuadro("ocultos", "Ocultos o apagados", productos.length - visibles) +
@@ -3303,7 +3316,7 @@
           '</span><button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-estado="todos">Ver todos</button></div>' : "") +
         '<p class="tl-ayuda-hoja tl-orden-ayuda">Usa las flechas <strong>↑ ↓</strong> para cambiar el orden de las categorías y de los productos en guscake.cl. Si no mueves nada, los productos se ordenan por precio.</p>' +
         '<div class="tl-chips">' + [["todas", "Todas"]].concat(cats.map((c) => [c, CATEGORIAS_VITRINA[c]])).concat(hayGuardados ? [[GUARDADOS, NOMBRE_GUARDADOS]] : [])
-          .map((x) => '<button type="button" class="tl-chip' + (EI.cat === x[0] ? " is-activo" : "") + '" data-cat="' + x[0] + '">' + esc(x[1]) + "</button>").join("") + "</div>" +
+          .map((x) => '<button type="button" class="tl-chip' + (EI.cat === x[0] ? " is-activo" : "") + (apagadas.has(x[0]) ? " is-off" : "") + '" data-cat="' + x[0] + '">' + esc(x[1]) + "</button>").join("") + "</div>" +
         '<div class="tl-form" style="margin-bottom:12px"><input type="search" id="inv-buscar" placeholder="Buscar producto…" value="' + esc(EI.buscar) + '" aria-label="Buscar producto"></div>' +
         (!productos.length && !CAT_NUEVAS.length
           ? '<div class="tl-vacio">El inventario está vacío. Mientras lo esté, la vitrina sigue usando la planilla de Google.<br>Carga los productos actuales con <strong>productos-iniciales.sql</strong> (guía, paso 11) o crea el primero con «Nuevo producto».</div>'
@@ -3461,6 +3474,7 @@
       }
     };
     main.onchange = async (e) => {
+      if (e.target.dataset.seccion) { await cambiarSeccion(e.target); return pintar(); }
       // Encender o apagar una categoría completa en la página
       const cat = e.target.dataset.catVis;
       if (cat) {
@@ -3766,31 +3780,52 @@
   const PASO_DE = { tamano: "Tamaño", tamanos: "Tamaño", bizcocho: "Bizcocho", bizcochos: "Bizcocho", relleno: "Relleno", rellenos: "Relleno", cobertura: "Cobertura", coberturas: "Cobertura", detalle: "Extras", detalles: "Extras", extra: "Extras", extras: "Extras", adicional: "Extras", adicionales: "Extras" };
   const esGaleria = (cat) => /^(galeria|fotos?)$/.test(sinTilde(cat));
   // Avisos: tipo de cada fila (las filas antiguas, sin tipo, son ventanas).
-  const tipoAviso = (r) => (["navidad", "anonuevo", "promo"].indexOf(r && r.tipo) !== -1 ? r.tipo : "ventana");
-  const GRUPO_AVISO = { navidad: "Decoraciones de temporada", anonuevo: "Decoraciones de temporada", promo: "Promociones con descuento", ventana: "Ventanas al entrar" };
+  const tipoAviso = (r) => (["navidad", "anonuevo", "promo", "aviso"].indexOf(r && r.tipo) !== -1 ? r.tipo : "ventana");
+  const GRUPO_AVISO = { navidad: "Decoraciones de temporada", anonuevo: "Decoraciones de temporada", promo: "Promociones con descuento", aviso: "Avisos y mensajes", ventana: "Ventanas al entrar" };
+  // Formatos de los avisos que crea el equipo (los dibuja avisos-web.js).
+  const FORMATOS_AVISO = {
+    franja: { nombre: "Franja superior", emoji: "📢", texto: "Una línea de color arriba de la página." },
+    cinta: { nombre: "Cinta en movimiento", emoji: "🎞️", texto: "El texto pasa de lado a lado, arriba." },
+    flotante: { nombre: "Mensaje flotante", emoji: "💬", texto: "Un recuadro en la esquina de abajo." },
+    ventana: { nombre: "Ventana al entrar", emoji: "🪧", texto: "Un letrero grande al abrir la página." },
+    cartel: { nombre: "Cartel en la página", emoji: "🖼️", texto: "Un recuadro ancho dentro de la página." },
+  };
+  const CON_TITULO = ["flotante", "ventana", "cartel"];
+  const DESTINOS_AVISO = [["", "Sin botón"], ["#vitrina", "Catálogo"], ["encargos/", "Encargos"], ["encargos/#arma-tu-torta", "Arma tu torta"], ["galeria/", "Galería"], ["cursos-online/", "Cursos"],
+    ["banqueteria-catering/", "Banquetería"], ["mayoristas.html", "Precios Mayoristas"], ["preguntas-frecuentes/", "Preguntas frecuentes"], ["https://wa.me/56920679622", "WhatsApp"], ["https://www.instagram.com/guscake_cl/", "Instagram"], ["otro", "Otro enlace…"]];
+  // Dibujo en miniatura de la página con el aviso puesto.
+  function previaAviso(r) {
+    const f = FORMATOS_AVISO[r.formato] ? r.formato : "franja";
+    const titulo = CON_TITULO.indexOf(f) !== -1 && r.titulo ? "<b>" + esc(corto(r.titulo, 60)) + "</b>" : "";
+    const texto = "<span>" + esc(corto(r.texto, f === "cinta" ? 60 : 130) || "Aquí va tu texto") + "</span>";
+    const boton = r.enlace ? "<em>" + esc(corto(r.boton, 24) || "Ver más") + "</em>" : "";
+    const aviso = '<div class="tl-avp tl-avp--' + f + '" data-c="' + esc(r.color || "dorado") + '">' +
+      (f === "cinta" ? '<div class="tl-avp-cinta">' + (texto + "<i>✦</i>").repeat(4) + "</div>" + boton : titulo + texto + boton) + "</div>";
+    const arriba = f === "franja" || f === "cinta";
+    return '<div class="tl-avp-pag" aria-hidden="true">' + (arriba ? aviso : "") + '<div class="tl-avp-menu"><i></i><u></u><u></u><u></u><u></u></div>' +
+      '<div class="tl-avp-hero"><u></u><u></u></div>' + (f === "cartel" ? aviso : "") + '<div class="tl-avp-prods"><u></u><u></u><u></u></div>' + (arriba || f === "cartel" ? "" : aviso) + "</div>";
+  }
   // Mientras no se guarden, la Navidad sigue sus fechas de siempre (1 de noviembre al 1 de enero).
   function navidadPorFecha(hoy) {
     const y = hoy.getMonth() === 0 ? hoy.getFullYear() - 1 : hoy.getFullYear();
     return hoy >= new Date(y, 10, 1) && hoy <= new Date(y + 1, 0, 1, 23, 59, 59);
   }
-  const HOJAS_CAMPOS_VENTANA = [
-    { k: "titulo", l: "Título", ph: "Ej.: 🎉 ¡Sorteo hoy!" },
-    { k: "texto", l: "Texto *", t: "area", req: true, ph: "Ej.: Gana una torta para 4 personas." },
-    { k: "detalle", l: "Detalle (letra más chica)", t: "area", ph: "Opcional" },
-    { k: "boton", l: "Texto del botón", ph: "Ej.: Ver catálogo", par: 1 },
-    { k: "enlace", l: "El botón lleva a", ph: "#vitrina o https://…", par: 1 },
-    { k: "desde", l: "Mostrar desde", t: "fecha", par: 1, ayuda: "Vacío = desde ya." },
-    { k: "hasta", l: "Mostrar hasta", t: "fecha", par: 1, ayuda: "Vacío = sin término." },
-    { k: "color", l: "Color", t: "sel", op: COLORES_AVISO, par: 1 },
-    { k: "redes", l: "Botones de Instagram y TikTok", t: "sel", op: [["no", "No"], ["si", "Sí (ideal para sorteos)"]], par: 1 },
-  ];
-  // Secciones de la página que se encienden o apagan (Página web → Avisos, Arma tu torta, Banquetería).
+  // Secciones de la página que se encienden o apagan. El orden y los nombres son los del menú de
+  // guscake.cl; secciones.js las oculta. «editar» es la pestaña donde se cambia su contenido.
   const SEC_WEB = {};   // clave → true/false (sin dato = encendida)
   const SECCION_INFO = {
-    avisos: { nombre: "Avisos", off: "No se muestra ninguna promoción ni decoración en guscake.cl.", on: "Las promociones y decoraciones encendidas se muestran en guscake.cl." },
-    arma_torta: { nombre: "Arma tu torta", off: "El configurador y sus enlaces no aparecen en la página de Encargos.", on: "El configurador aparece en la página de Encargos." },
-    banqueteria: { nombre: "Banquetería", off: "El menú no muestra Banquetería y su página avisa que está en pausa.", on: "La página de Banquetería y su cotizador están a la vista." },
-    quiz: { nombre: "Quiz", off: "El botón flotante «¿No sabes qué pedir?» no aparece en guscake.cl.", on: "El botón flotante «¿No sabes qué pedir?» aparece en guscake.cl." },
+    historia: { nombre: "Historia", ico: "📖", menu: true, off: "La portada y el menú no muestran la historia de GusCake.", on: "«Un sueño detrás de cada receta», en la portada." },
+    catalogo: { nombre: "Catálogo", ico: "🧁", menu: true, editar: "productos", off: "La vitrina, el quiz y la venta de productos no aparecen en guscake.cl.", on: "La vitrina de productos se ve en la portada." },
+    encargos: { nombre: "Encargos", ico: "📝", menu: true, off: "El menú no muestra Encargos y su página avisa que está en pausa.", on: "La página para pedir tortas por encargo está a la vista." },
+    arma_torta: { nombre: "Arma tu torta", ico: "🎂", dentro: "encargos", editar: "arma_torta", off: "El configurador y sus enlaces no aparecen en la página de Encargos.", on: "El configurador aparece en la página de Encargos." },
+    galeria: { nombre: "Galería", ico: "🖼️", menu: true, editar: "galeria", off: "El menú no muestra Galería y su página avisa que está en pausa.", on: "«Tortas que hicimos» está a la vista." },
+    cursos: { nombre: "Cursos", ico: "📘", menu: true, editar: "cursos", off: "El menú no muestra Cursos, su página avisa que está en pausa y no se pueden comprar.", on: "Los cursos se ven y se pueden comprar en la página." },
+    banqueteria: { nombre: "Banquetería", ico: "🥂", menu: true, editar: "banqueteria", off: "El menú no muestra Banquetería y su página avisa que está en pausa.", on: "La página de Banquetería y su cotizador están a la vista." },
+    mayoristas: { nombre: "Precios Mayoristas", ico: "📦", menu: true, off: "El menú no muestra Precios Mayoristas y su página avisa que está en pausa.", on: "La página para pedir la lista mayorista está a la vista." },
+    faq: { nombre: "Preguntas frecuentes", ico: "❓", editar: "faq", off: "Los enlaces no aparecen y su página avisa que está en pausa.", on: "Se llega desde el pie de página y el menú del celular." },
+    quiz: { nombre: "Quiz", ico: "🍰", editar: "quiz", off: "El botón flotante «¿No sabes qué pedir?» no aparece en guscake.cl.", on: "El botón flotante «¿No sabes qué pedir?» aparece en guscake.cl." },
+    avisos: { nombre: "Avisos", ico: "📢", editar: "avisos", off: "No se muestra ningún aviso, promoción ni decoración en guscake.cl.", on: "Los avisos, promociones y decoraciones encendidos se muestran en guscake.cl." },
+    pago: { nombre: "Pago en línea", ico: "💳", editar: "ajustes", off: "Los clientes no ven «Pagar ahora»: solo pueden pedir por WhatsApp.", on: "Los clientes pueden pagar en línea desde su carrito." },
   };
   // Tarjeta para encender o apagar toda una sección en la página.
   function htmlSeccionWeb(clave) {
@@ -3798,10 +3833,58 @@
     if (!info) return "";
     const on = SEC_WEB[clave] !== false;
     return '<div class="tl-seccion-web' + (on ? "" : " is-off") + '">' +
-      '<span class="tl-seccion-web-ico" aria-hidden="true">' + (on ? "🟢" : "⏸️") + "</span>" +
+      '<span class="tl-seccion-web-ico" aria-hidden="true">' + (on ? "🟢" : "🔴") + "</span>" +
       '<div class="tl-seccion-web-txt"><strong>Sección «' + esc(info.nombre) + "» " + (on ? "encendida" : "apagada") + " en guscake.cl</strong><small>" + esc(on ? info.on : info.off) + "</small></div>" +
       '<label class="tl-cat-switch tl-seccion-web-sw"><input type="checkbox" role="switch" data-seccion="' + clave + '"' + (on ? " checked" : "") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (on ? "Encendida" : "Apagada") + "</span></label></div>";
   }
+  // Interruptor de una sección (data-seccion="clave"), en cualquier pantalla del panel.
+  async function cambiarSeccion(input) {
+    const clave = input.dataset.seccion, on = input.checked, nombre = SECCION_INFO[clave].nombre;
+    input.disabled = true;
+    try {
+      await guardarSeccion(clave, on);
+      toast("«" + nombre + "» " + (on ? "encendido: ya se muestra en guscake.cl" : "apagado: no se muestra en guscake.cl"));
+    } catch (ex) { input.checked = !on; toast(errMsg(ex), true); }
+    input.disabled = false;
+    marcarSubtabs();
+  }
+
+  // Página web → Secciones: todos los interruptores juntos, en el orden del menú de la página.
+  async function vistaSecciones(main, vigente) {
+    await leerSecciones();
+    if (!vigente()) return;
+    const claves = Object.keys(SECCION_INFO);
+    const encendida = (k) => SEC_WEB[k] !== false;
+    const fila = (k) => {
+      const s = SECCION_INFO[k], on = encendida(k);
+      const padre = s.dentro && !encendida(s.dentro);
+      return '<li class="tl-swec' + (on ? "" : " is-off") + (s.dentro ? " tl-swec--dentro" : "") + '">' +
+        '<span class="tl-swec-ico" aria-hidden="true">' + s.ico + "</span>" +
+        '<span class="tl-swec-txt"><strong>' + esc(s.nombre) + "</strong><small>" + esc(padre ? "No se ve porque «" + SECCION_INFO[s.dentro].nombre + "» está apagado." : on ? s.on : s.off) + "</small></span>" +
+        (s.editar ? '<a class="tl-swec-ed" href="#/web/' + s.editar + '" aria-label="Editar ' + esc(s.nombre) + '">Editar</a>' : "") +
+        '<label class="tl-cat-switch"><input type="checkbox" role="switch" aria-label="' + esc(s.nombre) + '" data-seccion="' + k + '"' + (on ? " checked" : "") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (on ? "Encendido" : "Apagado") + "</span></label></li>";
+    };
+    function pintar() {
+      const off = claves.filter((k) => !encendida(k));
+      main.innerHTML =
+        '<div class="tl-head"><div><h1>Secciones de la página</h1><p>Enciende o apaga cada parte de guscake.cl con su interruptor. Se guarda solo y se ve al recargar la página.</p></div>' +
+        '<div class="tl-head-btns"><a class="tl-btn tl-btn--sec" href="../" target="_blank" rel="noopener">Ver la página</a></div></div>' +
+        '<div class="tl-swec-menu"><small>Así se ve el menú</small><div>' + claves.filter((k) => SECCION_INFO[k].menu).map((k) => "<span" + (encendida(k) ? "" : ' class="is-off"') + ">" + esc(SECCION_INFO[k].nombre) + "</span>").join("") + "</div></div>" +
+        '<p class="tl-swec-res' + (off.length ? " is-off" : "") + '" role="status">' + (off.length ? "<strong>" + (off.length === 1 ? "1 apagada" : off.length + " apagadas") + ":</strong> " + esc(off.map((k) => SECCION_INFO[k].nombre).join(", ")) : "<strong>Todo encendido</strong>") + "</p>" +
+        '<section class="tl-card tl-swec-caja"><h2>Menú de la página</h2><ul>' + claves.filter((k) => SECCION_INFO[k].menu || SECCION_INFO[k].dentro).map(fila).join("") + "</ul></section>" +
+        '<section class="tl-card tl-swec-caja"><h2>También en la página</h2><ul>' + claves.filter((k) => !SECCION_INFO[k].menu && !SECCION_INFO[k].dentro).map(fila).join("") + "</ul></section>";
+    }
+    pintar();
+    main.onchange = async (e) => {
+      const k = e.target.dataset.seccion;
+      if (!k) return;
+      await cambiarSeccion(e.target);
+      if (!vigente()) return;
+      pintar();
+      main.querySelector('[data-seccion="' + k + '"]').focus({ preventScroll: true });
+    };
+  }
+
   // Galería «Tortas que hicimos»: ocasiones en el orden de la página.
   const OCASIONES_GALERIA = ["Cumpleaños", "Bautizo", "Matrimonio", "Baby shower", "Aniversario", "Infantiles", "Otras ocasiones"];
   const ocasionGaleria = (v) => {
@@ -3847,17 +3930,17 @@
   // Descripción de cada pestaña: columnas, campos del formulario y cómo se resume cada fila.
   const HOJAS = {
     avisos: {
-      pestana: "Avisos", nuevo: "Nueva promoción", sinPlanilla: true,
-      ayuda: "Lo que se anuncia en guscake.cl: las decoraciones de temporada y las promociones con descuento. Enciende o apaga cada una con su interruptor.",
-      columnas: ["tipo", "activo", "titulo", "texto", "boton", "enlace", "desde", "hasta", "color", "redes", "detalle", "porcentaje", "categorias"],
+      pestana: "Avisos", nuevo: "Nuevo aviso", nuevoEn: "Avisos y mensajes", sinPlanilla: true,
+      ayuda: "Lo que se anuncia en guscake.cl: tus avisos, las promociones con descuento y las decoraciones de temporada. Enciende o apaga cada uno con su interruptor.",
+      columnas: ["tipo", "activo", "formato", "titulo", "texto", "boton", "enlace", "enlace_otro", "paginas", "desde", "hasta", "color", "redes", "detalle", "porcentaje", "categorias"],
       sw: { k: "activo", si: "Encendido", no: "Apagado", etiqueta: "Encendido", ayuda: "Apágalo para guardarlo sin mostrarlo." },
       grupo: {
         k: "tipo",
         de: (r) => GRUPO_AVISO[tipoAviso(r)],
-        lista: () => ["Decoraciones de temporada", "Promociones con descuento"],
+        lista: () => ["Avisos y mensajes", "Promociones con descuento", "Decoraciones de temporada"],
         fijo: ["Decoraciones de temporada"],
-        agregar: { "Promociones con descuento": "Nueva promoción" },
-        vacio: { "Promociones con descuento": "Sin promociones. Crea una para poner precios rebajados en la vitrina por unos días." },
+        agregar: { "Avisos y mensajes": "Nuevo aviso", "Promociones con descuento": "Nueva promoción" },
+        vacio: { "Avisos y mensajes": "Sin avisos. Crea uno y elige cómo se ve: franja superior, cinta en movimiento, mensaje flotante, ventana o cartel.", "Promociones con descuento": "Sin promociones. Crea una para poner precios rebajados en la vitrina por unos días." },
       },
       // Las dos decoraciones siempre están en la lista (no se borran).
       // Las antiguas «ventanas al entrar» ya no se usan: se quitan de la lista.
@@ -3868,12 +3951,12 @@
         return out;
       },
       fijo: (r) => tipoAviso(r) === "navidad" || tipoAviso(r) === "anonuevo",
-      nuevaFila: () => ({ tipo: "promo", activo: "si", color: "rojo", porcentaje: "10", titulo: "Promoción especial" }),
+      nuevaFila: (g) => g !== GRUPO_AVISO.promo ? { tipo: "aviso", activo: "si", formato: "franja", color: "dorado", paginas: "todas" } : ({ tipo: "promo", activo: "si", color: "rojo", porcentaje: "10", titulo: "Promoción especial" }),
       ico: (r) => {
         const t = tipoAviso(r);
         if (t === "navidad") return { emoji: "🎄", color: "#7A1426" };
         if (t === "anonuevo") return { emoji: "🎆", color: "#121B3E" };
-        return { emoji: t === "promo" ? "🏷️" : "📣", color: COLOR_AVISO_HEX[r.color] || COLOR_AVISO_HEX.dorado };
+        return { emoji: t === "promo" ? "🏷️" : (FORMATOS_AVISO[r.formato] || FORMATOS_AVISO.franja).emoji, color: COLOR_AVISO_HEX[r.color] || COLOR_AVISO_HEX.dorado };
       },
       titulo: (r) => {
         const t = tipoAviso(r);
@@ -3891,11 +3974,7 @@
           const cats = String(r.categorias || "").split(",").filter(Boolean).map((k) => (CATEGORIAS_VITRINA[k] || k).replace(/\s*\p{Extended_Pictographic}+$/u, ""));
           return (cats.length ? "En " + cats.join(", ") : "Falta elegir categorías") + " · " + fechas;
         }
-        const partes = [fechas];
-        const color = COLORES_AVISO.find((c) => c[0] === r.color);
-        partes.push(color ? color[1] : "Dorado");
-        if (r.titulo && r.texto) partes.unshift(r.texto.length > 60 ? r.texto.slice(0, 60) + "…" : r.texto);
-        return partes.join(" · ");
+        return [(FORMATOS_AVISO[r.formato] || FORMATOS_AVISO.franja).nombre, r.paginas === "todas" ? "En todas las páginas" : "Solo en la portada", fechas].join(" · ");
       },
       etiqueta: (r, i, filas) => {
         const h = hoyIso();
@@ -3905,11 +3984,11 @@
         if (SEC_WEB.avisos === false) return ["Sección apagada", "agotado"];
         const t = tipoAviso(r);
         const vigente = (x) => esSi(x.activo) && !(esIso(x.desde) && x.desde > h) && !(esIso(x.hasta) && x.hasta < h);
-        const delTipo = (tipos) => filas.findIndex((x) => tipos.indexOf(tipoAviso(x)) !== -1 && vigente(x) && (tipoAviso(x) !== "promo" || (num(x.porcentaje) > 0 && x.categorias)) && (tipoAviso(x) !== "ventana" || x.titulo || x.texto));
+        const delTipo = (tipos) => filas.findIndex((x) => tipos.indexOf(tipoAviso(x)) !== -1 && vigente(x) && (tipoAviso(x) !== "promo" || (num(x.porcentaje) > 0 && x.categorias)));
+        // Avisos: se muestra uno por formato, el primero de la lista.
+        if (t === "aviso") return filas.findIndex((x) => tipoAviso(x) === "aviso" && x.formato === r.formato && vigente(x) && (x.paginas === "todas" || r.paginas !== "todas" || x === r)) === i ? ["Se muestra ahora", ""] : ["En espera: hay otro igual antes", "agotado"];
         if (t === "navidad" || t === "anonuevo") return delTipo(["navidad", "anonuevo"]) === i ? ["Se muestra ahora", ""] : null;
-        if (t === "promo") return delTipo(["promo"]) === i ? ["Se muestra ahora", ""] : null;
-        if (delTipo(["promo"]) !== -1) return delTipo(["ventana"]) === i ? ["En pausa por la promoción", ""] : null;
-        return delTipo(["ventana"]) === i ? ["Se muestra ahora", ""] : null;
+        return delTipo(["promo"]) === i ? ["Se muestra ahora", ""] : null;
       },
       camposDe: (r) => {
         const t = tipoAviso(r);
@@ -3926,7 +4005,25 @@
           { k: "categorias", l: "Categorías con descuento *", t: "cats", req: true, ayuda: "Los demás productos, Arma tu torta, Banquetería y Cursos mantienen su precio." },
           { k: "texto", l: "Texto (opcional)", t: "area", ph: "Vacío = «10% de descuento en productos de Navidad.»" },
         ].concat(fechas, [{ k: "color", l: "Color de la ventana", t: "sel", op: COLORES_AVISO }]);
-        return HOJAS_CAMPOS_VENTANA;
+        const conTitulo = ["formato", CON_TITULO];
+        const sinBoton = ["enlace", [""]];
+        return [
+          { k: "formato", l: "¿Cómo se ve?", t: "formato" },
+          { t: "previa" },
+          { k: "titulo", l: "Título", ph: "Ej.: ¡Volvimos de vacaciones!", si: conTitulo, max: 60 },
+          { k: "texto", l: "Texto *", t: "area", req: true, ph: "Ej.: Ya estamos tomando pedidos para el 14 de febrero.", max: 220 },
+          { k: "color", l: "Color", t: "tono" },
+          { k: "enlace", l: "Botón: ¿a dónde lleva?", t: "sel", op: DESTINOS_AVISO, par: 1 },
+          { k: "boton", l: "Texto del botón", ph: "Ver más", no: sinBoton, max: 30, par: 1 },
+          { k: "enlace_otro", l: "Dirección del enlace", ph: "https://…", si: ["enlace", ["otro"]] },
+          { k: "paginas", l: "¿Dónde se muestra?", t: "sel", op: [["todas", "En todas las páginas"], ["portada", "Solo en la portada"]] },
+        ].concat(fechas);
+      },
+      previa: previaAviso,
+      revisar: (fila) => {
+        if (fila.tipo !== "aviso") return "";
+        if (!fila.enlace) fila.boton = ""; else if (!fila.boton) fila.boton = "Ver más";
+        return fila.enlace === "otro" && !/^https:\/\/[^\s]+\.[^\s]+$/i.test(fila.enlace_otro) ? "Escribe la dirección completa del enlace, por ejemplo https://www.ejemplo.cl." : "";
       },
     },
     arma_torta: {
@@ -4004,6 +4101,32 @@
         { k: "descripcion", l: "Descripción (opcional)", t: "area", ph: "Ej.: Bizcocho de vainilla con manjar y frambuesa, para 30 personas." },
       ],
     },
+    cursos: {
+      pestana: "Cursos online", nuevo: "Nuevo curso", sinPlanilla: true, ver: "../cursos-online/",
+      ayuda: "Los cursos de guscake.cl/cursos-online, en este orden. Se agregan al carrito y se pagan con Mercado Pago o por WhatsApp; después tú envías el PDF.",
+      inicial: [
+        { n: "1", nombre: "El Merengue perfecto", precio: "5000", estado: "venta", activo: "si" },
+        { n: "2", nombre: "Recetario Tartas", precio: "15000", estado: "venta", activo: "si" },
+      ],
+      avisoInicial: "Estos son los cursos que hoy muestra la página. Al guardar el primer cambio quedan en este panel.",
+      vacio: "No hay cursos. Agrega el primero con «Nuevo curso».",
+      columnas: ["n", "nombre", "descripcion", "precio", "etiqueta", "estado", "activo"],
+      sw: { k: "activo", si: "Visible", no: "Oculto", etiqueta: "Visible en la página", ayuda: "Desmárcalo para ocultarlo sin borrarlo." },
+      // El número identifica al curso en los pedidos y su muestra (cursos-online/pdf/cursoN.pdf).
+      nuevaFila: (g, filas) => ({ n: String(Math.max(0, ...filas.map((r) => num(r.n))) + 1), estado: "venta", activo: "si" }),
+      ico: () => ({ emoji: "📘" }),
+      titulo: (r) => r.nombre || "(sin nombre)",
+      sub: (r) => [num(r.precio) ? plata(num(r.precio)) : "Sin precio", r.estado === "pronto" ? "Próximamente" : "A la venta", corto(r.descripcion, 60)].filter(Boolean).join(" · "),
+      etiqueta: (r) => (esSi(r.activo) && r.estado !== "pronto" && !num(r.precio) ? ["Falta el precio", "agotado"] : null),
+      camposDe: (r) => [
+        { k: "nombre", l: "Nombre del curso *", req: true, max: 80, ph: "Ej.: Recetario Tartas" },
+        { k: "precio", l: "Precio ($)", t: "num", par: 1, ayuda: "Es lo que se cobra al pagar en línea." },
+        { k: "estado", l: "Estado", t: "sel", op: [["venta", "A la venta"], ["pronto", "Próximamente"]], par: 1 },
+        { k: "descripcion", l: "Descripción (opcional)", t: "area", max: 300, ph: "Ej.: 12 recetas paso a paso con fotos." },
+        { k: "etiqueta", l: "Sello (opcional)", max: 20, ph: "Ej.: Nuevo o Preventa" },
+        { t: "info", texto: "Vista previa: sale del archivo cursos-online/pdf/curso" + r.n + ".pdf. Sube ahí solo una muestra (portada e índice), nunca el curso completo. Sin ese archivo, la tarjeta muestra una portada con el nombre." },
+      ],
+    },
     faq: {
       pestana: "Preguntas frecuentes", nuevo: "Nueva pregunta", agregarTxt: "Agregar pregunta", sinPlanilla: true, ver: "../preguntas-frecuentes/",
       ayuda: "Las preguntas y respuestas de guscake.cl/preguntas-frecuentes, agrupadas por tema. Google también las lee para mostrarlas en sus resultados.",
@@ -4073,7 +4196,8 @@
     marcarSubtabs();
 
     async function guardar(nuevas, msg) {
-      await api.guardarContenido(clave, nuevas);
+      try { await api.guardarContenido(clave, nuevas); }
+      catch (ex) { throw /check constraint|contenido_clave/i.test((ex && ex.message) || "") ? { message: "Falta ejecutar el supabase.sql actualizado (paso 2 de la guía)." } : ex; }
       filas = nuevas; existe = true;
       if (msg) toast(msg);
       pintar();
@@ -4130,7 +4254,7 @@
       main.innerHTML =
         '<div class="tl-head"><div><h1>' + esc(hoja.pestana) + "</h1><p>" + esc(hoja.ayuda) + "</p></div>" +
         '<div class="tl-head-btns">' + (hoja.ver ? '<a class="tl-btn tl-btn--sec" href="' + hoja.ver + '" target="_blank" rel="noopener">Ver en la página</a>' : "") +
-        ((filas.length || existe || hoja.sinPlanilla) && !(hoja.grupo && hoja.grupo.agregar) ? '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo">' + IC.mas + esc(hoja.nuevo) + "</button>" : "") + "</div></div>" +
+        ((filas.length || existe || hoja.sinPlanilla) && (hoja.nuevoEn || !(hoja.grupo && hoja.grupo.agregar)) ? '<button type="button" class="tl-btn tl-btn--oro" data-acc="nuevo"' + (hoja.nuevoEn ? ' data-grupo="' + esc(hoja.nuevoEn) + '"' : "") + ">" + IC.mas + esc(hoja.nuevo) + "</button>" : "") + "</div></div>" +
         htmlSeccion() +
         (!existe && hoja.avisoInicial ? '<p class="tl-aviso-info">' + esc(hoja.avisoInicial) + "</p>" : "") +
         
@@ -4169,13 +4293,7 @@
     };
     main.onchange = async (e) => {
       if (e.target.dataset.seccion) {
-        const on = e.target.checked;
-        e.target.disabled = true;
-        try {
-          await guardarSeccion(clave, on);
-          toast("«" + SECCION_INFO[clave].nombre + "» " + (on ? "encendida: se muestra en guscake.cl" : "apagada: no se muestra en guscake.cl"));
-        } catch (ex) { toast(errMsg(ex), true); }
-        marcarSubtabs();
+        await cambiarSeccion(e.target);
         return pintar();
       }
       if (e.target.dataset.k !== "sw") return;
@@ -4195,7 +4313,7 @@
 
   function formFilaWeb(hoja, filas, i, grupoInicial, guardar) {
     const previa = i != null ? filas[i] : null;
-    const r = previa || limpiarFila(hoja, hoja.nuevaFila(grupoInicial));
+    const r = previa || limpiarFila(hoja, hoja.nuevaFila(grupoInicial, filas));
     const esFoto = !!(hoja.esFoto && hoja.esFoto(r));
     const campos = (esFoto ? hoja.camposFoto : hoja.camposDe ? hoja.camposDe(r) : hoja.campos);
     const fijo = !!(hoja.fijo && hoja.fijo(r));
@@ -4206,8 +4324,14 @@
       const cond = c.si ? ' data-si="' + c.si[0] + ":" + c.si[1].join("|") + '"' : c.no ? ' data-no="' + c.no[0] + ":" + c.no[1].join("|") + '"' : "";
       const ayuda = c.ayuda ? "<small>" + esc(c.ayuda) + "</small>" : "";
       let control;
+      const tope = c.max ? ' maxlength="' + c.max + '"' : "";
       if (c.t === "info") return '<p class="tl-ayuda-hoja tl-form-info">' + esc(c.texto) + "</p>";
-      if (c.t === "area") control = '<textarea name="' + c.k + '" placeholder="' + esc(c.ph || "") + '">' + esc(v) + "</textarea>";
+      if (c.t === "previa") return '<div class="tl-campo"><span>Vista previa</span><div data-previa></div></div>';
+      if (c.t === "formato") return '<fieldset class="tl-campo tl-formatos"><legend>' + esc(c.l) + "</legend><div>" + Object.keys(FORMATOS_AVISO).map((k) =>
+        '<label><input type="radio" name="' + c.k + '" value="' + k + '"' + (k === (v || "franja") ? " checked" : "") + '><i aria-hidden="true">' + FORMATOS_AVISO[k].emoji + "</i><strong>" + esc(FORMATOS_AVISO[k].nombre) + "</strong><small>" + esc(FORMATOS_AVISO[k].texto) + "</small></label>").join("") + "</div></fieldset>";
+      if (c.t === "tono") return '<fieldset class="tl-campo tl-tonos"><legend>' + esc(c.l) + "</legend><div>" + COLORES_AVISO.map(([k, n]) =>
+        '<label title="' + esc(n) + '"><input type="radio" name="' + c.k + '" value="' + k + '"' + (k === (v || "dorado") ? " checked" : "") + ' aria-label="' + esc(n) + '"><i style="--c:' + COLOR_AVISO_HEX[k] + '" aria-hidden="true"></i><span>' + esc(n) + "</span></label>").join("") + "</div></fieldset>";
+      if (c.t === "area") control = '<textarea name="' + c.k + '"' + tope + ' placeholder="' + esc(c.ph || "") + '">' + esc(v) + "</textarea>";
       else if (c.t === "pct") control = '<input name="' + c.k + '" type="number" inputmode="numeric" min="1" max="90" step="1" placeholder="%" value="' + esc(v) + '">';
       else if (c.t === "cats") {
         const elegidas = String(v).split(",").filter(Boolean);
@@ -4232,7 +4356,7 @@
         control = '<div class="tl-foto-prev" id="fw-prev"></div>' +
           '<label class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:10px">' + IC.camara + 'Subir o tomar foto<input type="file" accept="image/*" id="fw-file" hidden></label>' + AYUDA_PEGAR +
           '<input name="' + c.k + '" value="' + esc(/supabase\.co\//.test(v) ? "" : v) + '" placeholder="…o pega un enlace de Google Drive" style="margin-top:8px">';
-      } else control = '<input name="' + c.k + '" value="' + esc(v) + '" placeholder="' + esc(c.ph || "") + '">';
+      } else control = '<input name="' + c.k + '"' + tope + ' value="' + esc(v) + '" placeholder="' + esc(c.ph || "") + '">';
       return '<label class="tl-campo"' + cond + "><span>" + esc(c.l) + "</span>" + control + ayuda + "</label>";
     };
     // Los campos marcados «par» van de a dos por fila.
@@ -4262,8 +4386,14 @@
       });
     }
     condiciones();
+    // Vista previa: se redibuja mientras se escribe.
+    const $previa = f.querySelector("[data-previa]");
+    const pintarPrevia = () => { if ($previa) $previa.innerHTML = hoja.previa(Object.fromEntries(new FormData(f))); };
+    pintarPrevia();
+    f.addEventListener("input", pintarPrevia);
     f.addEventListener("change", (e) => {
       condiciones();
+      pintarPrevia();
       if (e.target.matches("[data-color-auto]")) f.querySelector("input[type=color]").disabled = e.target.checked;
     });
 
@@ -4311,7 +4441,8 @@
       err.hidden = true;
       const fila = Object.assign({}, r);
       campos.forEach((c) => {
-        if (c.t === "info") return;
+        if (c.t === "info" || c.t === "previa") return;
+        if (c.t === "formato" || c.t === "tono") { fila[c.k] = f.elements[c.k].value; return; }
         if (c.t === "cats") { fila[c.k] = [...f.querySelectorAll('[data-cats="' + c.k + '"] input:checked')].map((x) => x.value).join(","); return; }
         const el = f.elements[c.k];
         const oculto = el && el.closest("[hidden]");
@@ -4322,6 +4453,8 @@
       fila[sw.k] = f.elements.__sw.checked ? "si" : "no";
       const falta = campos.find((c) => c.req && !fila[c.k]);
       if (falta) { err.textContent = "Completa «" + falta.l.replace(" *", "") + "»."; err.hidden = false; return; }
+      const pega = hoja.revisar ? hoja.revisar(fila) : "";
+      if (pega) { err.textContent = pega; err.hidden = false; return; }
       if (esFoto && !fotoNueva && !fila.foto_drive) { err.textContent = "Sube o pega una foto, o usa un enlace de Drive."; err.hidden = false; return; }
       if (fila.desde && fila.hasta && fila.hasta < fila.desde) { err.textContent = "La fecha «hasta» es anterior a «desde»."; err.hidden = false; return; }
       if (campos.some((c) => c.t === "pct") && !(num(fila.porcentaje) >= 1 && num(fila.porcentaje) <= 90)) { err.textContent = "El descuento debe ser entre 1% y 90%."; err.hidden = false; return; }
@@ -4764,13 +4897,7 @@
     main.onchange = async (e) => {
       const t = e.target;
       if (t.dataset.seccion) {
-        const on = t.checked;
-        t.disabled = true;
-        try {
-          await guardarSeccion("quiz", on);
-          toast("Quiz " + (on ? "encendido: el botón aparece en guscake.cl" : "apagado: el botón no aparece en guscake.cl"));
-        } catch (ex) { toast(errMsg(ex), true); }
-        marcarSubtabs();
+        await cambiarSeccion(t);
         return pintar();
       }
       if (!t.dataset.sw) return;
@@ -6720,12 +6847,16 @@
     const ofActivas = (ofertas || []).filter((o) => o && o.producto && estadoOferta(o)[1] === "ok");
     const faqVis = faq ? faq.filter((f) => !/^no$/i.test(f.activo || "") && f.pregunta && f.respuesta).length : 0;
     const proxBloq = bloqs.filter((b) => finBloqueo(b) >= hIso).sort((a, b) => a.desde.localeCompare(b.desde))[0];
+    const secOff = Object.keys(SECCION_INFO).filter(off).map((k) => SECCION_INFO[k].nombre);
+    const avsActivos = avs.filter((r) => tipoAviso(r) === "aviso" && vigenteAviso(r)).length;
     const estado = [
-      ["🎄", "Decoración", off("avisos") ? "Sección de avisos apagada" : deco ? (tipoAviso(deco) === "navidad" ? "Navidad encendida" : "Año Nuevo encendido") : decoNav ? "Navidad encendida" : "Sin decoración", deco || decoNav ? "ok" : "off", "#/web/avisos"],
-      ["🏷️", "Promoción", off("avisos") ? "Apagada con la sección de avisos" : promo ? promo.porcentaje + "% · " + (promo.titulo || "Promoción especial") + (esIso(promo.hasta) ? " · hasta " + fechaCorta(promo.hasta) : "") : "Ninguna activa", promo && !off("avisos") ? "ok" : "off", "#/web/avisos"],
+      ["🧭", "Secciones", secOff.length ? "Apagado: " + secOff.join(", ") : "Todo encendido", secOff.length ? "off" : "ok", "#/web/secciones"],
+      ["📢", "Avisos y mensajes", off("avisos") ? "Sección de avisos apagada" : avsActivos ? plural(avsActivos, "aviso a la vista", "avisos a la vista") : "Ninguno activo", avsActivos && !off("avisos") ? "ok" : "nada", "#/web/avisos"],
+      ["🎄", "Decoración", off("avisos") ? "Sección de avisos apagada" : deco ? (tipoAviso(deco) === "navidad" ? "Navidad encendida" : "Año Nuevo encendido") : decoNav ? "Navidad encendida" : "Sin decoración", off("avisos") ? "off" : deco || decoNav ? "ok" : "nada", "#/web/avisos"],
+      ["🏷️", "Promoción", off("avisos") ? "Apagada con la sección de avisos" : promo ? promo.porcentaje + "% · " + (promo.titulo || "Promoción especial") + (esIso(promo.hasta) ? " · hasta " + fechaCorta(promo.hasta) : "") : "Ninguna activa", off("avisos") ? "off" : promo ? "ok" : "nada", "#/web/avisos"],
       ["🧁", "Vitrina", plural(vis.length, "producto a la vista", "productos a la vista") + (agotados ? " · " + plural(agotados, "agotado", "agotados") : ""), vis.length ? (sinPrecio.length ? "alerta" : "ok") : "alerta", "#/web/productos"],
-      ["🎟️", "Cupones", cupones === null ? "Falta ejecutar supabase.sql" : cupActivos ? plural(cupActivos, "cupón activo", "cupones activos") : "Ninguno activo", cupActivos ? "ok" : "off", "#/web/cupones"],
-      ["🏷️", "Ofertas por producto", ofActivas.length ? ofActivas.slice(0, 2).map((o) => (o.nombre || "Producto") + " −" + o.porcentaje + "%").join(", ") + (ofActivas.length > 2 ? " y " + (ofActivas.length - 2) + " más" : "") : "Ninguna activa", ofActivas.length ? "ok" : "off", "#/web/cupones"],
+      ["🎟️", "Cupones", cupones === null ? "Falta ejecutar supabase.sql" : cupActivos ? plural(cupActivos, "cupón activo", "cupones activos") : "Ninguno activo", cupActivos ? "ok" : "nada", "#/web/cupones"],
+      ["🏷️", "Ofertas por producto", ofActivas.length ? ofActivas.slice(0, 2).map((o) => (o.nombre || "Producto") + " −" + o.porcentaje + "%").join(", ") + (ofActivas.length > 2 ? " y " + (ofActivas.length - 2) + " más" : "") : "Ninguna activa", ofActivas.length ? "ok" : "nada", "#/web/cupones"],
       ["🍰", "Quiz", off("quiz") ? "Apagado" : quiz && quiz.length ? "Encendido · editado en el panel" : "Encendido · quiz original", off("quiz") ? "off" : "ok", "#/web/quiz"],
       ["🖼️", "Galería", fotosGal ? plural(fotosGal, "foto visible", "fotos visibles") : "Sin fotos todavía", fotosGal ? "ok" : "alerta", "#/web/galeria"],
       ["❓", "Preguntas frecuentes", faq ? plural(faqVis, "pregunta visible", "preguntas visibles") : "Las de la página, sin revisar", faq ? "ok" : "alerta", "#/web/faq"],
@@ -6733,7 +6864,7 @@
       ["🥂", "Banquetería", off("banqueteria") ? "En pausa" : "Encendida", off("banqueteria") ? "off" : "ok", "#/web/banqueteria"],
       ["📅", "Próximo día bloqueado", proxBloq ? (finBloqueo(proxBloq) === proxBloq.desde ? fechaCorta(proxBloq.desde) : fechaCorta(proxBloq.desde) + " al " + fechaCorta(finBloqueo(proxBloq))) + (proxBloq.desde <= hIso ? " · hoy no se reciben pedidos" : "") : "Ninguno programado", proxBloq && proxBloq.desde <= hIso ? "alerta" : "ok", "#/inicio"],
     ];
-    const ESTADO_TXT = { ok: "Activo", off: "Apagado", alerta: "Revisar" };
+    const ESTADO_TXT = { ok: "Activo", off: "Apagado", nada: "Ninguno", alerta: "Revisar" };
 
     const h = hoy.getHours();
     const saludo = h < 12 ? "Buenos días" : h < 20 ? "Buenas tardes" : "Buenas noches";
@@ -7267,7 +7398,7 @@
   // (clave «pago») y lo respeta la función «pagos» de Supabase.
   function htmlPagoWeb(on, detalle, alerta) {
     return '<div class="tl-seccion-web' + (on ? "" : " is-off") + '">' +
-      '<span class="tl-seccion-web-ico" aria-hidden="true">' + (on ? "💳" : "⏸️") + "</span>" +
+      '<span class="tl-seccion-web-ico" aria-hidden="true">' + (on ? "💳" : "🔴") + "</span>" +
       '<div class="tl-seccion-web-txt"><strong>Pago en línea ' + (on ? "activado" : "desactivado") + "</strong><small>" + esc(detalle) + "</small></div>" +
       '<label class="tl-cat-switch tl-seccion-web-sw"><input type="checkbox" role="switch" aria-label="Pago en línea" data-pago-web' + (on ? " checked" : "") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (on ? "Activado" : "Desactivado") + "</span></label>" +
       (alerta ? '<div class="tl-aviso tl-pago-alerta" role="alert">' + esc(alerta) + "</div>" : "") + "</div>";

@@ -4,7 +4,7 @@ Es la zona de gestión interna de la pastelería. Tiene:
 
 - **Inicio** (incluye los pedidos): resumen del día, el **calendario de pedidos** en grande, el detalle del día elegido, la pestaña **Pendientes** y, abajo, cuadros pequeños con las **próximas entregas** (hoy, mañana, resto de la semana y atrasados). Desde aquí se crean y editan los pedidos. El botón café **Nuevo pedido** está siempre a la vista en todas las secciones: flotando abajo a la derecha en el celular y la tablet (al bajar por la página se encoge a un «+»), y arriba del menú en el computador. (Lo ven quienes pueden modificar pedidos.)
 - **Costos y gastos**, en dos pestañas: **Costos** (insumos con su precio de compra y recetas; calcula el precio sugerido de cada producto) y **Gastos** (gastos por mes y por categoría).
-- **Página web:** todo lo que se ve en guscake.cl, en pestañas: **Productos** (la vitrina: precios, fotos, disponible/agotado, categorías), **Avisos**, **Cupones y ofertas**, **Arma tu torta**, **Banquetería**, **Galería**, **Preguntas frecuentes**, **Quiz** y **Ajustes** (valor hora, gastos fijos, ganancia, redondeo, avisos de entregas y partida de la ruta).
+- **Página web:** todo lo que se ve en guscake.cl, en pestañas: **Secciones** (enciende o apaga cada parte de la página), **Avisos**, **Catálogo** (la vitrina: precios, fotos, disponible/agotado, categorías), **Cupones y ofertas**, **Arma tu torta**, **Galería**, **Cursos**, **Banquetería**, **Preguntas frecuentes**, **Quiz** y **Ajustes** (valor hora, gastos fijos, ganancia, redondeo, avisos de entregas y partida de la ruta).
 - Las direcciones antiguas (#/cobro, #/gastos, #/ajustes) siguen funcionando: llevan a su nueva pestaña.
 - **Mi perfil:** nombre, teléfono, notificaciones y cambio de contraseña.
 - **Panel de control** (solo el administrador, en color morado): pestañas **Actividad** (quién está conectado y qué cambió el equipo) y **Usuarios** (agregar personas, elegir su tipo de perfil y qué pueden modificar, o quitarles el acceso).
@@ -123,7 +123,7 @@ Los clientes que visitan la página pública son anónimos. Cuántos hay en este
 3. Desde ese momento la vitrina de guscake.cl se maneja desde **Página web → Productos**. La pestaña de productos de la planilla de Google queda solo como respaldo: se usa únicamente si el inventario está vacío o Supabase no responde.
 
 ### 12. Pasar el resto de la planilla al panel (una sola vez)
-En **Página web** (en el celular está en la barra de abajo) están las pestañas **Productos** y estas tres: **Avisos** (la ventana emergente), **Arma tu torta** (opciones y precios) y **Banquetería** (productos, precios por unidad y fotos de la galería).
+En **Página web** (en el celular está en la barra de abajo) están las pestañas **Catálogo** y estas tres: **Avisos** (promociones y mensajes), **Arma tu torta** (opciones y precios) y **Banquetería** (productos, precios por unidad y fotos de la galería).
 1. Abre cada sección y pulsa **Copiar desde la planilla de Google**. Se copia lo que la planilla tiene en ese momento.
 2. Desde ese momento esa parte de la página se maneja desde el panel, y la planilla deja de usarse para ella. Si Supabase no respondiera, la página vuelve a leer la planilla como respaldo.
 3. Si alguna vez editas la planilla y quieres traer esos cambios, abajo de cada sección está **Volver a copiar desde la planilla**. Esto reemplaza lo que haya en el panel.
@@ -207,14 +207,17 @@ El cliente paga el 100% en la boleta de la página, para entregas con 48 horas d
 ---
 
 ## Página web: avisos, decoraciones y secciones
-> **Galería, Preguntas frecuentes, Quiz y Ofertas por producto necesitan el supabase.sql actualizado.** Vuelve a ejecutarlo completo en Supabase (paso 2); no borra datos. Si no, al guardar aparece «Falta ejecutar el supabase.sql actualizado».
+> **Galería, Preguntas frecuentes, Quiz, Cursos, avisos propios y Ofertas por producto necesitan el supabase.sql actualizado.** Vuelve a ejecutarlo completo en Supabase (paso 2); no borra datos. Si no, al guardar aparece «Falta ejecutar el supabase.sql actualizado».
 
 Todo se maneja en **Página web**, sin tocar la planilla ni el código.
 
-- **Avisos** tiene dos grupos (las ventanas que aparecían al entrar ya no existen):
+- **Secciones** reúne los interruptores de toda la página, en el orden del menú: Historia, Catálogo, Encargos (con Arma tu torta), Galería, Cursos, Banquetería y Precios Mayoristas; y abajo Avisos, Preguntas frecuentes, Quiz y el pago en línea. Se guarda al tocar. Una sección apagada desaparece del menú y su página, si tiene, dice que está en pausa y ofrece WhatsApp. **En todo el panel, rojo es apagado y verde es encendido** (secciones, productos, categorías, cupones, avisos).
+- **Cursos**: nombre, descripción, precio, sello y estado (*a la venta* o *próximamente*) de cada curso. El cliente lo agrega al carrito y lo paga con Mercado Pago, solo o junto a otros productos. **El PDF no se envía solo**: el pedido llega al panel con el botón **Enviar PDF**, que abre el WhatsApp del cliente, y tú adjuntas el archivo. Los cupones también valen para cursos; las promociones no. La vista previa de la página sale de `cursos-online/pdf/cursoN.pdf` (N es el número del curso).
+- **Avisos** tiene tres grupos:
+  - **Avisos propios**: «Nuevo aviso» → eliges cómo se ve (*franja superior*, *cinta en movimiento*, *mensaje flotante*, *ventana* o *cartel dentro de la página*), el color, el texto, un botón opcional, si sale solo en la portada o en todas las páginas, y las fechas. Antes de guardar ves cómo queda. Se muestra uno por formato: el primero de la lista que esté encendido. Si el visitante lo cierra, no vuelve a salir en esa visita. Si hay una promoción con cuenta regresiva, su ventana sale primero.
   - **Decoraciones de temporada**: *Navidad* (la misma de siempre) y *Año Nuevo* (fuegos artificiales, confeti, letrero con el año). Se enciende una a la vez: al encender una, la otra se apaga. Puedes ponerles fechas «desde / hasta». Mientras no se guarde nada en Avisos, la Navidad sigue sus fechas de siempre (1 de noviembre al 1 de enero).
   - **Promociones con descuento**: porcentaje, categorías con descuento y fechas. La vitrina muestra el precio tachado, la boleta aplica el descuento y aparece la ventana con la cuenta regresiva.
-- Arriba de **Avisos**, **Arma tu torta**, **Banquetería** y **Quiz** hay un interruptor que enciende o apaga **toda la sección** en guscake.cl. La pestaña apagada lleva la marca «apagada». Si apagas Banquetería, desaparece del menú y su página avisa que está en pausa.
+- El mismo interruptor de cada sección está también arriba de su pestaña. La pestaña apagada se ve en rojo con la marca «apagada».
 - **Cupones y ofertas** tiene dos partes:
   - **Ofertas por producto**: «Nueva oferta» → eliges cualquier producto del inventario, el descuento (5 %, 10 %… o el que escribas) y cuánto dura (*Solo hoy*, *Hoy y mañana*, *Hasta el domingo*, *Una semana* o *Elegir fechas*; el último día vale hasta las 23:59). Antes de publicar ves cómo quedan los precios de cada tamaño. En guscake.cl el producto muestra la cinta «Oferta −10 % · solo hoy», el precio normal tachado y el rebajado; la boleta y el WhatsApp llevan el descuento. Al terminar, la página vuelve sola al precio normal. El interruptor de cada oferta la apaga al instante sin borrarla; tócala para editarla o eliminarla, y «Borrar las ofertas terminadas» limpia la lista. Una oferta por producto manda sobre la promoción de su categoría (no se suman) y funciona aunque la sección Avisos esté apagada. Si el producto está oculto o agotado, el panel lo advierte.
   - **Cupones**: crea códigos de descuento (por ejemplo VERANO10) por porcentaje o monto fijo, con compra mínima, fechas y límite de usos. El cliente lo escribe en la boleta de guscake.cl y se valida en el momento. Cada cupón muestra si está activo, programado o vencido, y cuántas veces se usó. También puedes elegir un cupón al anotar un pedido.
@@ -300,8 +303,8 @@ Hay dos tipos de perfil:
 | Costos | Insumos, recetas y cálculo de cobro |
 | Gastos | Anotar y editar gastos |
 | Reportes | Reporte del mes, ranking y clientes (solo ver) |
-| Productos y ofertas | Página web → Productos, categorías, Cupones y ofertas |
-| Contenido de la página | Página web → Avisos, Arma tu torta, Banquetería, Galería, Preguntas frecuentes, Quiz y Ajustes |
+| Productos y ofertas | Página web → Catálogo, categorías, Cupones y ofertas |
+| Contenido de la página | Página web → Secciones, Avisos, Arma tu torta, Galería, Cursos, Banquetería, Preguntas frecuentes, Quiz y Ajustes |
 
 Cada área tiene tres niveles: **No**, **Solo ver** (puede revisar el área pero no cambiar nada, por ejemplo ver los costos sin tocar las recetas; arriba aparece el aviso «Solo puedes ver esta sección») y **Ver y modificar**. Los atajos (Todo, Solo ver todo, Ventas, Cocina, Página web) marcan varias áreas de una vez.
 

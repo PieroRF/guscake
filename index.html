@@ -141,7 +141,7 @@
 <!-- El splash de bienvenida se muestra solo la primera vez por sesión -->
 <script>
   try {
-    if (sessionStorage.getItem("gc_splash")) {
+    if (sessionStorage.getItem("gc_splash") || /[?&]carrito=/.test(location.search)) {
       document.documentElement.classList.add("no-splash");
     } else {
       sessionStorage.setItem("gc_splash", "1");
@@ -530,17 +530,19 @@
     <label class="cart-campo"><span>Nombres *</span><input type="text" name="nombres" maxlength="39" autocomplete="given-name" required></label>
     <label class="cart-campo"><span>Apellidos *</span><input type="text" name="apellidos" maxlength="39" autocomplete="family-name" required></label>
     <label class="cart-campo"><span>Teléfono</span><input type="tel" name="telefono" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="+56 9 …"></label>
-    <label class="cart-campo"><span>Fecha de entrega *</span><input type="date" name="fecha" required></label>
+    <label class="cart-campo cart-fisico"><span>Fecha de entrega *</span><input type="date" name="fecha" required></label>
     <p class="cart-fecha-nota" id="cartFechaNota" hidden></p>
+    <!-- Solo si la boleta lleva un curso (cursos-online/) -->
+    <p class="cart-nota-curso" id="cartNotaCurso" hidden>Te enviaremos el <b>PDF del curso por WhatsApp</b> dentro de 24 horas en días de atención, una vez confirmado el pago.</p>
     <!-- Se muestra solo si el pago en línea lo necesita (Flow) -->
     <label class="cart-campo cart-campo--ancho" id="cartCorreo" hidden><span>Correo (para pagar en línea)</span><input type="email" name="correo" maxlength="80" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="nombre@correo.cl"></label>
-    <p class="cart-datos-titulo"><b>2</b>¿Cómo lo recibes?</p>
-    <div class="cart-entrega" role="radiogroup" aria-label="Forma de entrega">
+    <p class="cart-datos-titulo cart-fisico"><b>2</b>¿Cómo lo recibes?</p>
+    <div class="cart-entrega cart-fisico" role="radiogroup" aria-label="Forma de entrega">
       <label><input type="radio" name="entrega" value="retiro" checked><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v9h16v-9M3 10l2-5h14l2 5M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 19v-5h4v5"/></svg><span>Retiro<small>Gratis, en tienda</small></span></label>
       <label><input type="radio" name="entrega" value="delivery"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17.5" cy="17.5" r="1.8"/></svg><span>Despacho<small>Según tu comuna</small></span></label>
     </div>
     <!-- Despacho: las comunas y sus valores están en despacho.js -->
-    <div class="cart-dir" id="cartDir" hidden>
+    <div class="cart-dir cart-fisico" id="cartDir" hidden>
       <label class="cart-campo"><span>Calle *</span><input type="text" name="calle" maxlength="70" autocomplete="address-line1"></label>
       <label class="cart-campo"><span>Numeración *</span><input type="text" name="numero" maxlength="12" autocomplete="off"></label>
       <label class="cart-campo cart-campo--ancho"><span>Comuna *</span><select name="comuna"><option value="">Elige tu comuna…</option></select></label>
@@ -548,9 +550,9 @@
       <p class="cart-dir-nota" id="cartDirNota" role="status" hidden></p>
       <label class="cart-campo cart-campo--ancho"><span>Más información (opcional)</span><input type="text" name="info" maxlength="70" autocomplete="off" placeholder="Depto., torre, block, referencia…"></label>
     </div>
-    <p class="cart-datos-titulo"><b>3</b>¿Le agregamos un mensaje?</p>
+    <p class="cart-datos-titulo cart-fisico"><b>3</b>¿Le agregamos un mensaje?</p>
     <!-- Extra: placa con mensaje. El precio está en script.js (PLACA) y en la función «pagos» -->
-    <div class="cart-placa">
+    <div class="cart-placa cart-fisico">
       <label class="cart-placa-op"><input type="checkbox" name="placa" aria-controls="cartPlacaCaja"><svg class="cart-placa-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="10" rx="3"/><path d="M7 9h10M12 14v7"/></svg><span>Placa con mensaje<small>Personalizada, hasta 3 palabras</small></span><b id="cartPlacaPrecio">+$1.000</b><i class="cart-placa-check" aria-hidden="true"></i></label>
       <div class="cart-placa-caja" id="cartPlacaCaja" hidden>
         <label class="cart-campo"><span>¿Qué escribimos en la placa? *</span><input type="text" name="placa_texto" maxlength="30" autocomplete="off" placeholder="Ej.: Feliz cumpleaños Ana" aria-describedby="cartPlacaCuenta"></label>
@@ -564,7 +566,8 @@
     </div>
   </form>
   <!-- Información previa a la compra (Ley 19.496 art. 12 A y Reglamento de Comercio Electrónico) -->
-  <p class="cart-legal">Impuestos incluidos. El despacho se suma según la comuna. Sin retracto por ser perecible. Si cancelas, devolvemos el 85%. <a href="terminos.html">Términos</a> · <a href="privacidad.html">Privacidad</a></p>
+  <p class="cart-legal cart-legal-cursos">Impuestos incluidos. PDF de uso personal, sin retracto una vez enviado. <a href="terminos.html#cursos">Términos</a> · <a href="privacidad.html">Privacidad</a></p>
+  <p class="cart-legal cart-fisico">Impuestos incluidos. El despacho se suma según la comuna. Sin retracto por ser perecible. Si cancelas, devolvemos el 85%. <a href="terminos.html">Términos</a> · <a href="privacidad.html">Privacidad</a></p>
   </div>
   <!-- Pie fijo: el total y el botón quedan siempre a la vista -->
   <div class="cart-pie">

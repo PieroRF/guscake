@@ -856,6 +856,13 @@ vitrinaEl.addEventListener("click", (e) => {
 // ---------- Carrito ----------
 let cartNuevo = null;   // último producto agregado (entra con una animación)
 let cart = {}; // { "id::label": { name, label, price, qty, emoji } }
+// Los cursos llegan desde cursos-online/ (ver cursos.js): son un archivo PDF, uno por persona.
+const esCurso = (it) => /^curso-\d+$/.test(it.id);
+// ¿La boleta lleva solo cursos? Entonces no pide fecha, entrega ni placa.
+function soloCursos() {
+  const items = Object.values(cart);
+  return items.length > 0 && items.every(esCurso);
+}
 
 function addToCart(key, item, btn) {
   if (window.GC_VISITA && item && item.name) window.GC_VISITA("carrito", item.name);
@@ -904,7 +911,7 @@ function mensajeCupon(texto, ok) {
 // {comuna, costo} · {otra: true} = comuna sin tarifa, se evalúa por WhatsApp.
 function despachoCarrito() {
   const f = document.getElementById("cartDatos");
-  if (!f || !f.querySelector("[name=entrega][value=delivery]").checked) return null;
+  if (!f || soloCursos() || !f.querySelector("[name=entrega][value=delivery]").checked) return null;
   const v = f.elements.comuna.value;
   if (v === "otra") return { otra: true, comuna: f.elements.otra_comuna.value.trim(), costo: 0 };
   return { comuna: v, costo: v ? GC_DESPACHO.tarifa(v) : 0 };
@@ -916,7 +923,7 @@ const PLACA = { precio: 1000, palabras: 3, nombre: "Placa con mensaje" };
 function placaCarrito() {
   const f = document.getElementById("cartDatos");
   const marca = f && f.elements.placa;
-  if (!marca || !marca.checked) return null;
+  if (!marca || !marca.checked || soloCursos()) return null;
   return { texto: f.elements.placa_texto.value.replace(/\s+/g, " ").trim(), precio: PLACA.precio };
 }
 // ---------- Animaciones de la boleta ----------
@@ -947,16 +954,18 @@ function desplegar(el, ver, alTerminar) {
 // números, así la foto no parpadea.
 function filaCarrito(key, item) {
   const foto = (PRODUCTS.find(x => x.id === item.id) || {}).img;
+  const curso = esCurso(item);
+  const nombre = curso ? escapeHTML(item.name) : item.name;
   const fila = document.createElement("div");
   fila.className = "cart-item";
   fila.dataset.fila = key;
   fila.innerHTML = `
         <div class="cart-item-foto" aria-hidden="true">${item.emoji}${foto ? `<img src="${foto}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : ""}</div>
-        <div class="cart-item-name">${item.name} <span class="cart-item-label">${/^precio único$/i.test(item.label) ? "" : item.label}</span></div>
-        <button type="button" class="cart-item-remove" data-remove="${key}" aria-label="Quitar ${item.name}" title="Quitar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>
-        <div class="cart-cant" role="group" aria-label="Cantidad de ${item.name}">
+        <div class="cart-item-name">${nombre} <span class="cart-item-label">${/^precio único$/i.test(item.label) ? "" : item.label}</span></div>
+        <button type="button" class="cart-item-remove" data-remove="${key}" aria-label="Quitar ${nombre}" title="Quitar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg></button>
+        ${curso ? `<div class="cart-cant cart-cant--pdf"><span hidden></span>Archivo digital</div>` : `<div class="cart-cant" role="group" aria-label="Cantidad de ${nombre}">
           <button type="button" data-cant="-1" data-key="${key}" aria-label="Uno menos">−</button><span></span><button type="button" data-cant="1" data-key="${key}" aria-label="Uno más">+</button>
-        </div>
+        </div>`}
         <div class="cart-item-precio"></div>`;
   return fila;
 }
@@ -976,7 +985,8 @@ function dibujarProductos(lista, keys) {
     filas.delete(key);
     const numero = fila.querySelector(".cart-cant span");
     const antes = Number(numero.textContent);
-    fila.querySelector('[data-cant="-1"]').disabled = item.qty <= 1;
+    const menos = fila.querySelector('[data-cant="-1"]');
+    if (menos) menos.disabled = item.qty <= 1;
     fila.querySelector(".cart-item-precio").textContent = clp(item.price * item.qty);
     if (antes === item.qty) return;
     numero.textContent = item.qty;
@@ -1005,6 +1015,10 @@ function renderCart() {
   cartCount.textContent = unidades;
   document.getElementById("cartSub").textContent = !unidades ? "Aún no agregas productos" : unidades === 1 ? "1 producto" : `${unidades} productos`;
   document.getElementById("cartPanel").classList.toggle("is-vacio", keys.length === 0);
+  document.getElementById("cartPanel").classList.toggle("solo-cursos", soloCursos());
+  const notaCurso = document.getElementById("cartNotaCurso");
+  if (notaCurso) notaCurso.hidden = !keys.some((k) => esCurso(cart[k]));
+  guardarCarrito();
 
   if (keys.length === 0) {
     cartItems.innerHTML = `<div class="cart-empty"><div class="cart-empty-ico" aria-hidden="true">🧁</div><b>Tu boleta está vacía</b>Elige algo rico de la vitrina y aparecerá aquí.<br><button type="button" class="cart-empty-btn" data-cart-cerrar>Ver la vitrina</button></div>`;
@@ -1374,8 +1388,10 @@ function errorCarrito(texto, campo) {
 }
 function validarDatosCarrito() {
   const fecha = campoCarrito("fecha").value;
+  const cursos = soloCursos();
   if (campoCarrito("nombres").value.trim().length < 2) return errorCarrito("Escribe tus nombres para agendar el pedido.", campoCarrito("nombres"));
   if (campoCarrito("apellidos").value.trim().length < 2) return errorCarrito("Escribe tus apellidos para agendar el pedido.", campoCarrito("apellidos"));
+  if (cursos) { errorCarrito(""); return true; }   // un curso no tiene fecha ni entrega
   if (!fecha) return errorCarrito("Elige la fecha de entrega.", campoCarrito("fecha"));
   if (fecha < fechaISO(new Date())) return errorCarrito("La fecha de entrega ya pasó. Elige otra.", campoCarrito("fecha"));
   const bloqueo = window.GC_SITIO && GC_SITIO.avisoBloqueo ? GC_SITIO.avisoBloqueo(fecha) : "";
@@ -1434,14 +1450,15 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
     : "";
   const nombre = nombreCarrito();
   const telefono = campoCarrito("telefono").value.trim();
-  const fecha = campoCarrito("fecha").value;
-  const entrega = entregaCarrito();
+  const cursos = soloCursos();
+  const fecha = cursos ? fechaISO(new Date()) : campoCarrito("fecha").value;
+  const entrega = cursos ? "retiro" : entregaCarrito();
   const direccion = envio ? direccionCarrito() : "";
   const lineasDatos = [
     `Nombre: ${nombre}`,
     telefono ? `Teléfono: ${telefono}` : "",
-    `Entrega: ${fechaTexto(fecha)}`,
-    envio ? `Despacho a: ${direccion}` : "Retiro en tienda",
+    cursos ? "Entrega: archivo PDF por WhatsApp" : `Entrega: ${fechaTexto(fecha)}`,
+    cursos ? "" : envio ? `Despacho a: ${direccion}` : "Retiro en tienda",
     "",
     envio || descuento || placa ? `Productos: ${clp(subtotalPedido)}` : "",
     descuento ? `Cupón ${cuponCarrito.codigo}: −${clp(descuento)}` : "",
@@ -1449,7 +1466,7 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
     costoEnvio ? `Despacho ${envio.comuna}: ${clp(costoEnvio)}` : "",
     envio && envio.otra ? `Total sin despacho: ${clp(totalPedido)}` : `*Total a pagar: ${clp(totalPedido)}*`,
     envio && envio.otra ? `¿Hacen despacho a ${envio.comuna}? ¿Qué valor tendría?` : "",
-  ].filter((l, i) => l || i === 4).join("\n");
+  ].filter((l, i) => l || i === 4).join("\n");   // el renglón 4 separa los datos de los montos
   registrarPedidoWeb({
     cliente: nombre,
     telefono,
@@ -1467,7 +1484,7 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
     cupon: descuento ? cuponCarrito.codigo : "",
     descuento,
   });
-  const mensaje = encodeURIComponent(`Hola! Quiero encargar: ${resumen}${promoTxt}\n\n${lineasDatos}`);
+  const mensaje = encodeURIComponent(`Hola! Quiero ${cursos ? "comprar" : "encargar"}: ${resumen}${promoTxt}\n\n${lineasDatos}`);
   window.open(`https://wa.me/56920679622?text=${mensaje}`, "_blank");
 });
 
@@ -1509,7 +1526,10 @@ async function revisarPagoEnLinea() {
 }
 function mostrarPagoEnLinea() {
   const envio = despachoCarrito();
-  const ver = !!(pagoEnLinea && pagoEnLinea.activo && pagoEnLinea.desde && !(envio && envio.otra));
+  const cursos = soloCursos();
+  // «cursos» lo informa la función «pagos» cuando ya sabe cobrarlos (administracion/funcion-pagos.ts).
+  const conCurso = Object.values(cart).some(esCurso);
+  const ver = !!(pagoEnLinea && pagoEnLinea.activo && (pagoEnLinea.desde || cursos) && !(envio && envio.otra) && (!conCurso || pagoEnLinea.cursos));
   const pago = document.getElementById("cartPago");
   if (ver && pago.hidden) animarCarrito(pago, [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }], 300);
   pago.hidden = !ver;
@@ -1517,10 +1537,10 @@ function mostrarPagoEnLinea() {
   document.getElementById("cartPagoNota").hidden = !ver;
   desplegar(document.getElementById("cartCorreo"), !!(ver && pagoEnLinea.correo));   // solo lo pide la pasarela
   const notaFecha = document.getElementById("cartFechaNota");
-  if (notaFecha) notaFecha.hidden = !ver;   // falta si el navegador guardó la página anterior
+  if (notaFecha) notaFecha.hidden = !ver || cursos;   // falta si el navegador guardó la página anterior
   const wsp = document.getElementById("cartCheckout");
   if (!ver) return wsp.removeAttribute("aria-label");
-  if (notaFecha) notaFecha.textContent = `Con pago en línea: desde el ${fechaCorta(pagoEnLinea.desde)}.`;
+  if (notaFecha && !cursos) notaFecha.textContent = `Con pago en línea: desde el ${fechaCorta(pagoEnLinea.desde)}.`;
   document.getElementById("cartCheckoutTxt").textContent = "WhatsApp";
   wsp.setAttribute("aria-label", "Pedir por WhatsApp");
   document.getElementById("cartPagoNota").innerHTML = (pagoEnLinea.prueba ? "<b>MODO PRUEBA: no se cobra dinero.</b>" : "") +
@@ -1529,11 +1549,11 @@ function mostrarPagoEnLinea() {
 document.getElementById("cartPagar").addEventListener("click", async () => {
   const items = Object.values(cart);
   if (!items.length || !validarDatosCarrito()) return;
-  if (campoCarrito("telefono").value.replace(/\D/g, "").length < 8) return errorCarrito("Para pagar en línea escribe tu teléfono: lo usamos para coordinar la entrega.", campoCarrito("telefono"));
+  if (campoCarrito("telefono").value.replace(/\D/g, "").length < 8) return errorCarrito(`Para pagar en línea escribe tu teléfono: ${soloCursos() ? "ahí te enviamos el curso por WhatsApp" : "lo usamos para coordinar la entrega"}.`, campoCarrito("telefono"));
   if (pagoEnLinea.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(campoCarrito("correo").value.trim())) {
     return errorCarrito("Para pagar en línea escribe tu correo: ahí te llegará el comprobante del pago.", campoCarrito("correo"));
   }
-  if (campoCarrito("fecha").value < pagoEnLinea.desde) {
+  if (!soloCursos() && campoCarrito("fecha").value < pagoEnLinea.desde) {
     return errorCarrito(`Para pagar en línea necesitamos ${pagoEnLinea.horas} horas de anticipación: elige desde el ${fechaTexto(pagoEnLinea.desde).toLowerCase()}. Si lo necesitas antes, escríbenos por WhatsApp.`, campoCarrito("fecha"));
   }
   guardarDatosCliente();
@@ -1565,8 +1585,8 @@ document.getElementById("cartPagar").addEventListener("click", async () => {
     });
     if (!r.url) return errorCarrito(r.error || "No pudimos preparar el pago. Intenta de nuevo o escríbenos por WhatsApp.", r.campo && campoCarrito(r.campo));
     if (!pagoEnLinea.prueba) trackEvent("begin_checkout", { currency: "CLP", value: r.total, items: items.map(analyticsItem) });
-    // La boleta se recupera si la persona vuelve sin pagar.
-    try { sessionStorage.setItem(CARRITO_GUARDADO, JSON.stringify(items.map((it) => [it.id, it.label, it.qty]).concat(placa ? [["placa", placa.texto, 1]] : []))); } catch (e) { /* modo privado */ }
+    // La boleta queda guardada: se recupera si la persona vuelve sin pagar.
+    guardarCarrito();
     // El botón sigue «cargando» hasta que se abre la pasarela (o si la persona vuelve atrás).
     abriendo = true;
     window.addEventListener("pageshow", (e) => { if (e.persisted) listo(); }, { once: true });
@@ -1578,14 +1598,32 @@ document.getElementById("cartPagar").addEventListener("click", async () => {
     if (!abriendo) listo();
   }
 });
-// Vuelve a armar la boleta (con los precios de hoy) si quedó un pago a medias.
-// La página /pago/ la borra cuando el pago fue aprobado.
-function recuperarCarrito() {
+// La boleta se guarda mientras la pestaña está abierta: así no se pierde al visitar
+// otra página del sitio (los cursos se agregan desde cursos-online/).
+let carritoLeido = false;   // hasta recuperar lo guardado no se escribe encima
+function guardarCarrito() {
+  if (!carritoLeido) return;
+  const placa = placaCarrito();
+  try {
+    sessionStorage.setItem(CARRITO_GUARDADO, JSON.stringify(Object.values(cart).map((it) => [it.id, it.label, it.qty]).concat(placa && placa.texto ? [["placa", placa.texto, 1]] : [])));
+  } catch (e) { /* modo privado */ }
+}
+window.addEventListener("pagehide", guardarCarrito);
+// Vuelve a armar la boleta con los precios de hoy. La página /pago/ la borra
+// cuando el pago fue aprobado.
+async function recuperarCarrito() {
   try {
     const guardado = JSON.parse(sessionStorage.getItem(CARRITO_GUARDADO) || "[]");
-    sessionStorage.removeItem(CARRITO_GUARDADO);
-    if (Object.keys(cart).length) return;
+    const cursos = window.GC_SITIO && GC_SITIO.cursos && guardado.some(([id]) => /^curso-/.test(id)) ? await GC_SITIO.cursos() : [];
+    const encendida = (s) => !document.documentElement.classList.contains("sin-" + s);
+    carritoLeido = true;
     guardado.forEach(([id, label, qty]) => {
+      const curso = encendida("cursos") && cursos.find((x) => x.id === id && x.venta);
+      if (curso) {
+        cart[`${id}::${label}`] = { id, name: curso.nombre, label, price: curso.precio, emoji: "📘", category: "cursos", qty: 1 };
+        return;
+      }
+      if (cart[`${id}::${label}`] || !encendida("catalogo")) return;
       if (id === "placa" && campoCarrito("placa")) {
         campoCarrito("placa").checked = true;
         campoCarrito("placa_texto").value = label;
@@ -1597,6 +1635,14 @@ function recuperarCarrito() {
     });
     if (Object.keys(cart).length) { renderCart(); revisarPagoEnLinea(); }
   } catch (e) { /* sin boleta guardada */ }
+  carritoLeido = true;
+  // Llegó con «Ver mi carrito» desde otra página: se abre la boleta.
+  const url = new URL(location.href);
+  if (url.searchParams.has("carrito")) {
+    url.searchParams.delete("carrito");
+    history.replaceState(null, "", url);
+    openCart();
+  }
 }
 
 // ---------- Mensaje animado de "formulario enviado" ----------

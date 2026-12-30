@@ -437,10 +437,10 @@ html.anonuevo .vitrina{position:relative;}
   text-align:center;
   font-family:"Great Vibes", cursive;
   font-size:1.55rem;
-  color:#F4C24A;
-  text-shadow:0 0 12px rgba(244,194,74,0.35);
+  line-height:1.25;
+  color:#121B3E;   /* azul noche del letrero: el pie de página es claro */
 }
-.ano-saludo::before, .ano-saludo::after{content:"✦"; margin:0 10px; font-family:serif; font-size:0.8rem; vertical-align:middle; animation:anoTitila 2.2s var(--ano-ease) infinite;}
+.ano-saludo::before, .ano-saludo::after{content:"✦"; margin:0 10px; color:#8A5A12; font-family:serif; font-size:0.8rem; vertical-align:middle; animation:anoTitila 2.2s var(--ano-ease) infinite;}
 .ano-saludo::after{animation-delay:-1.1s;}
 
 /* ==========================================================

@@ -490,6 +490,31 @@
   margin:0;
 }
 .curso-cta{align-self:stretch;justify-content:center;margin-top:auto;text-align:center;}
+.curso-card .btn.is-agregado{background:#1F7A45;color:#fff;}
+.curso-duda{align-self:center;padding:4px 8px;font-size:0.86rem;font-weight:600;color:var(--gold-deep);text-underline-offset:3px;}
+.curso-duda:hover{color:var(--espresso);}
+
+/* Aviso «está en tu carrito» (abajo, al centro) */
+.curso-agregado{
+  position:fixed;left:50%;bottom:20px;z-index:60;transform:translateX(-50%);
+  display:flex;align-items:center;gap:12px;
+  width:max-content;max-width:calc(100vw - 32px);box-sizing:border-box;
+  padding:12px 14px 12px 20px;border-radius:18px;
+  background:var(--espresso);color:var(--cream);
+  box-shadow:0 18px 40px -14px rgba(30,15,6,0.65);
+  animation:cursoAgregado 0.3s cubic-bezier(0.32,0.72,0,1);
+}
+@keyframes cursoAgregado{from{opacity:0;transform:translate(-50%,20px);}}
+.curso-agregado p{margin:0;line-height:1.35;overflow-wrap:anywhere;}
+.curso-agregado .btn{flex:none;padding:10px 18px;}
+.curso-agregado button{flex:none;border:0;background:none;padding:8px;color:inherit;opacity:0.85;font:inherit;font-size:0.86rem;text-decoration:underline;text-underline-offset:3px;cursor:pointer;}
+.curso-agregado button:hover{opacity:1;}
+body:has(.curso-agregado) .whatsapp-float{display:none;}
+@media (max-width:600px){
+  .curso-agregado{flex-wrap:wrap;justify-content:center;width:calc(100vw - 32px);text-align:center;}
+  .curso-agregado p{flex-basis:100%;}
+}
+@media (prefers-reduced-motion:reduce){.curso-agregado{animation:none;}}
 
 /* Sello destacado en el centro de la vista previa (campo "etiqueta" en CURSOS, p. ej. "Preventa").
    Colores de la marca: café oscuro con letras y doble borde dorado, que resaltan sobre la lámina

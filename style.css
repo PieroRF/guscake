@@ -3000,6 +3000,10 @@ a.resena-autor:hover{color:var(--gold-deep);}
 .cart-pago-nota b{display:block; color:#A3263A;}
 .cart-pago-nota a{color:inherit; text-decoration:underline;}
 .cart-pago-nota svg{display:inline-block; width:13px; height:13px; margin-right:2px; vertical-align:-2px; color:#1F7A45;}
+.cart-panel.solo-cursos .cart-fisico, .cart-panel:not(.solo-cursos) .cart-legal-cursos{display:none !important;}
+.cart-nota-curso{grid-column:1 / -1; margin:0; padding:10px 13px; border-radius:12px; background:#F6ECD3; font-size:0.84rem; line-height:1.45; color:var(--espresso);}
+.cart-cant--pdf{padding:5px 10px; font-size:0.78rem; white-space:nowrap; font-weight:600; color:var(--espresso-soft);}
+a.cart-btn{text-decoration:none;}
 .cart-fecha-nota{grid-column:1 / -1; margin:-4px 0 0; font-size:0.78rem; line-height:1.4; color:var(--espresso-soft);}
 .cart-datos-error{animation:cartSuave 0.25s var(--ease) both; margin:0 0 10px; padding:9px 13px; border-radius:12px; background:#FCECEE; color:#A3263A; font-size:0.86rem; font-weight:500;}
 @media (max-height:740px){

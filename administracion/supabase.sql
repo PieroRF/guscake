@@ -323,19 +323,19 @@ drop policy if exists contenido_editar on public.contenido;
 create policy contenido_editar on public.contenido for all to authenticated
   using (public.es_activo()) with check (public.es_activo());
 grant select on public.contenido to anon;
--- Más claves: «secciones» (encender o apagar Avisos, Arma tu torta y Banquetería
--- en la página) y «vitrina» (el orden de las categorías de la vitrina).
+-- Más claves: «secciones» (encender o apagar cada sección de la página), «cursos»
+-- (nombre, precio y estado de los cursos online) y «vitrina» (el orden de las categorías de la vitrina).
 alter table public.contenido drop constraint if exists contenido_clave_check;
 alter table public.contenido add constraint contenido_clave_check
-  check (clave in ('avisos', 'arma_torta', 'banqueteria', 'secciones', 'vitrina', 'bloqueos', 'galeria', 'faq', 'quiz', 'ofertas'));
--- Las «ventanas al entrar» ya no existen: en Avisos quedan solo las
--- decoraciones de temporada y las promociones con descuento.
+  check (clave in ('avisos', 'arma_torta', 'banqueteria', 'secciones', 'vitrina', 'bloqueos', 'galeria', 'faq', 'quiz', 'ofertas', 'cursos'));
+-- Las «ventanas al entrar» de la planilla antigua ya no existen: en Avisos quedan las
+-- decoraciones de temporada, las promociones y los avisos creados en el panel.
 update public.contenido
    set filas = coalesce((select jsonb_agg(f) from jsonb_array_elements(filas) f
-                          where f->>'tipo' in ('navidad', 'anonuevo', 'promo')), '[]'::jsonb),
+                          where f->>'tipo' in ('navidad', 'anonuevo', 'promo', 'aviso')), '[]'::jsonb),
        actualizado = now()
  where clave = 'avisos'
-   and exists (select 1 from jsonb_array_elements(filas) f where coalesce(f->>'tipo', '') not in ('navidad', 'anonuevo', 'promo'));
+   and exists (select 1 from jsonb_array_elements(filas) f where coalesce(f->>'tipo', '') not in ('navidad', 'anonuevo', 'promo', 'aviso'));
 grant select, insert, update, delete on public.contenido to authenticated;
 
 -- Fotos de los productos (almacenamiento público de solo lectura).
@@ -598,6 +598,14 @@ language sql stable security definer set search_path = public as $$
 $$;
 grant execute on function public.dia_bloqueado(date) to anon, authenticated;
 
+-- ¿Todos los productos del pedido son cursos? (códigos curso-1, curso-2…)
+create or replace function public.solo_cursos(items jsonb) returns boolean
+language sql immutable set search_path = public as $$
+  select case when jsonb_typeof(items) = 'array' and jsonb_array_length(items) > 0
+    then not exists (select 1 from jsonb_array_elements(items) e where coalesce(e->>'slug', '') !~ '^curso-[0-9]{1,4}$')
+    else false end;
+$$;
+
 -- Única puerta de entrada para visitantes sin sesión: valida y limita los
 -- datos, y no deja leer ni cambiar nada más.
 create or replace function public.registrar_pedido_web(datos jsonb) returns bigint
@@ -632,7 +640,8 @@ begin
     begin v_envio := greatest(0, least(round(coalesce((datos->>'costo_despacho')::numeric, 0)), 100000))::int; exception when others then v_envio := 0; end;
   end if;
   v_bloqueo := public.dia_bloqueado(v_fecha);
-  if v_bloqueo is not null then
+  -- Un pedido solo de cursos (archivos digitales) no usa un día de entrega.
+  if v_bloqueo is not null and not public.solo_cursos(datos->'items') then
     raise exception '%', v_bloqueo using errcode = '22023';
   end if;
   -- Productos del carrito (limpios y con límites).
@@ -1300,7 +1309,10 @@ begin
       -- El pedido se borró de la base: se vuelve a crear abajo para no perder el pago.
       v_nota := v_nota || E'\nOJO: se pagó con un link, pero el pedido original ya no existe. Se creó de nuevo con sus datos.';
     end if;
-    if (d->>'fecha')::date <= (now() at time zone 'America/Santiago')::date + 1 then
+    if exists (select 1 from jsonb_array_elements(case when jsonb_typeof(d->'items') = 'array' then d->'items' else '[]'::jsonb end) e where e->>'slug' ~ '^curso-[0-9]+$') then
+      v_nota := v_nota || E'\nCURSO ONLINE: envía el PDF al cliente por WhatsApp dentro de 24 horas.';
+    end if;
+    if not public.solo_cursos(d->'items') and (d->>'fecha')::date <= (now() at time zone 'America/Santiago')::date + 1 then
       v_nota := v_nota || E'\nOJO: el pago se aprobó muy cerca de la fecha de entrega. Confírmala con el cliente.';
     end if;
     insert into public.pedidos (cliente, telefono, producto, detalle, fecha_entrega, entrega, direccion,

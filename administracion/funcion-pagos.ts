@@ -55,6 +55,13 @@ const DESPACHO: Record<string, number> = {
 };
 // Extra «Placa con mensaje» de la boleta: el mismo precio que PLACA en script.js y en encargos/arma-tu-torta.js.
 const PLACA = { precio: 1000, palabras: 3, nombre: "Placa con mensaje" };
+// Cursos con que parte la página: los mismos de secciones.js. Dejan de usarse en
+// cuanto se guardan los cursos en el panel (Página web → Cursos).
+const CURSOS_INICIALES = [
+  { n: "1", nombre: "El Merengue perfecto", precio: "5000", estado: "venta", activo: "si" },
+  { n: "2", nombre: "Recetario Tartas", precio: "15000", estado: "venta", activo: "si" },
+];
+const esCurso = (slug: unknown) => /^curso-\d{1,4}$/.test(String(slug ?? ""));
 // Igual que SEASON_DEADLINES de script.js: último día de venta de una categoría.
 const TEMPORADA: Record<string, string> = { navidad: "2026-12-24" };
 
@@ -155,12 +162,15 @@ function primeraFecha(bloqueos: Fila[]) {
 // deno-lint-ignore no-explicit-any
 type Db = any;
 async function leerContenido(db: Db): Promise<Record<string, Fila[]>> {
-  const { data, error } = await db.from("contenido").select("clave, filas").in("clave", ["avisos", "ofertas", "secciones", "bloqueos"]);
+  const { data, error } = await db.from("contenido").select("clave, filas").in("clave", ["avisos", "ofertas", "secciones", "bloqueos", "cursos"]);
   if (error) throw error;
   const c: Record<string, Fila[]> = { avisos: [], ofertas: [], secciones: [], bloqueos: [] };
   for (const f of data ?? []) c[f.clave] = limpias(f.filas);
+  c.cursos ??= CURSOS_INICIALES;
   return c;
 }
+// Secciones apagadas en el panel (Página web → Secciones).
+const apagada = (c: Record<string, Fila[]>, clave: string) => c.secciones.some((s) => s.clave === clave && /^no$/i.test(s.activo ?? ""));
 
 // ---------------------------------------------------------------------
 // Precio real del pedido: mismas reglas que promo.js y script.js, pero con
@@ -183,9 +193,24 @@ function porcentajes(c: Record<string, Fila[]>, hoy: string) {
 
 type Item = { slug: string; nombre: string; opcion: string; precio: number; cantidad: number; nota?: string };
 
-async function calcularItems(db: Db, pedidos: unknown, c: Record<string, Fila[]>): Promise<Item[]> {
-  if (!Array.isArray(pedidos) || !pedidos.length) throw new Aviso("Tu boleta está vacía.");
-  if (pedidos.length > 40) throw new Aviso("Son muchos productos distintos: escríbenos por WhatsApp.");
+// Cursos: archivos digitales, uno por persona. El precio es el del panel.
+function calcularCurso(pedido: { slug?: unknown; nombre?: unknown }, c: Record<string, Fila[]>): Item {
+  const f = c.cursos.find((x) => `curso-${Number(x.n)}` === pedido.slug);
+  const nombre = f?.nombre || texto(pedido.nombre, 80) || "Este curso";
+  const precio = Math.round(Number(f?.precio)) || 0;
+  if (!f || apagada(c, "cursos") || /^no$/i.test(f.activo ?? "") || f.estado === "pronto" || precio <= 0) {
+    throw new Aviso(`«${nombre}» no está a la venta por ahora. Quítalo de la boleta para continuar.`);
+  }
+  return { slug: String(pedido.slug), nombre: texto(nombre, 120), opcion: "Curso en PDF", precio, cantidad: 1 };
+}
+
+async function calcularItems(db: Db, lista: unknown, c: Record<string, Fila[]>): Promise<Item[]> {
+  if (!Array.isArray(lista) || !lista.length) throw new Aviso("Tu boleta está vacía.");
+  if (lista.length > 40) throw new Aviso("Son muchos productos distintos: escríbenos por WhatsApp.");
+  const cursos = [...new Map(lista.filter((p) => esCurso(p?.slug)).map((p) => [p.slug, p])).values()].map((p) => calcularCurso(p, c));
+  const pedidos = lista.filter((p) => !esCurso(p?.slug));
+  if (!pedidos.length) return cursos;
+  if (apagada(c, "catalogo")) throw new Aviso("Por ahora no estamos recibiendo pedidos de la vitrina. Escríbenos por WhatsApp.");
   const slugs = [...new Set(pedidos.map((p) => String(p?.slug ?? "")))];
   const [prods, ocultas] = await Promise.all([
     db.from("productos").select("slug, nombre, categoria, opciones, etiqueta, visible, agotado, hasta").in("slug", slugs),
@@ -197,7 +222,7 @@ async function calcularItems(db: Db, pedidos: unknown, c: Record<string, Fila[]>
   const pctDe = porcentajes(c, hoy);
   const apagadas = new Set((ocultas.data ?? []).map((x: { categoria: string }) => x.categoria));
 
-  return pedidos.map((pedido) => {
+  return pedidos.map((pedido): Item => {
     const p = (prods.data ?? []).find((x: { slug: string }) => x.slug === String(pedido?.slug ?? ""));
     const nombre = p?.nombre || String(pedido?.nombre ?? "Un producto").slice(0, 80);
     const etiqueta = String(p?.etiqueta ?? "").trim();
@@ -218,11 +243,20 @@ async function calcularItems(db: Db, pedidos: unknown, c: Record<string, Fila[]>
     if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 100) throw new Aviso(`Revisa la cantidad de «${nombre}».`);
     const pct = pctDe(p.slug, p.categoria);
     return { slug: p.slug, nombre: p.nombre, opcion: op.label, precio: pct ? Math.round(op.price * (1 - pct / 100)) : op.price, cantidad };
-  });
+  }).concat(cursos);
 }
 
 const texto = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 const plata = (n: number) => "$" + new Intl.NumberFormat("es-CL").format(n);
+
+// La fecha de entrega: con anticipación, sin domingos ni días bloqueados.
+function revisarFecha(fecha: string, bloqueos: Fila[]) {
+  if (!ES_FECHA.test(fecha) || Number.isNaN(Date.parse(fecha)) || masDias(fecha, 0) !== fecha) throw new Aviso("Elige la fecha de entrega.", "fecha");
+  if (!alcanza(fecha)) throw new Aviso(`Para pagar en línea necesitamos ${HORAS_ANTICIPACION} horas de anticipación. Elige otra fecha o escríbenos por WhatsApp.`, "fecha");
+  if (esDomingo(fecha)) throw new Aviso("Los domingos no hacemos entregas. Elige otro día.", "fecha");
+  if (diaBloqueado(fecha, bloqueos)) throw new Aviso("Ese día no recibimos pedidos. Elige otra fecha.", "fecha");
+  if (fecha > masDias(isoChile(new Date()), DIAS_MAXIMO)) throw new Aviso("Esa fecha está muy lejos para pagar en línea. Escríbenos por WhatsApp.", "fecha");
+}
 
 // ---------------------------------------------------------------------
 async function crear(db: Db, d: Record<string, unknown>, origen: string) {
@@ -239,16 +273,15 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
   const correo = texto(d.correo, 80);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo)) throw new Aviso("Escribe un correo válido: ahí te llegará el comprobante del pago.", "correo");
 
+  // ¿Solo cursos? Son archivos digitales: sin fecha de entrega, despacho ni placa.
+  const digital = Array.isArray(d.items) && d.items.length > 0 && d.items.every((p) => esCurso(p?.slug));
+
   // Fecha
-  const fecha = String(d.fecha ?? "");
-  if (!ES_FECHA.test(fecha) || Number.isNaN(Date.parse(fecha)) || masDias(fecha, 0) !== fecha) throw new Aviso("Elige la fecha de entrega.", "fecha");
-  if (!alcanza(fecha)) throw new Aviso(`Para pagar en línea necesitamos ${HORAS_ANTICIPACION} horas de anticipación. Elige otra fecha o escríbenos por WhatsApp.`, "fecha");
-  if (esDomingo(fecha)) throw new Aviso("Los domingos no hacemos entregas. Elige otro día.", "fecha");
-  if (diaBloqueado(fecha, c.bloqueos)) throw new Aviso("Ese día no recibimos pedidos. Elige otra fecha.", "fecha");
-  if (fecha > masDias(isoChile(new Date()), DIAS_MAXIMO)) throw new Aviso("Esa fecha está muy lejos para pagar en línea. Escríbenos por WhatsApp.", "fecha");
+  const fecha = digital ? isoChile(new Date()) : String(d.fecha ?? "");
+  if (!digital) revisarFecha(fecha, c.bloqueos);
 
   // Entrega
-  const entrega = d.entrega === "delivery" ? "delivery" : "retiro";
+  const entrega = !digital && d.entrega === "delivery" ? "delivery" : "retiro";
   let direccion = "", comuna = "", envio = 0;
   if (entrega === "delivery") {
     comuna = String(d.comuna ?? "");
@@ -274,7 +307,7 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
     }
   }
   // Placa con mensaje (extra): no entra en el cupón y su precio lo pone la función.
-  if (d.placa !== undefined && d.placa !== null) {
+  if (!digital && d.placa !== undefined && d.placa !== null) {
     const mensaje = texto(d.placa, 60);
     if (!/[\p{L}\p{N}]/u.test(mensaje)) throw new Aviso("Escribe el mensaje de la placa.", "placa_texto");
     if (mensaje.length > 30 || mensaje.split(" ").length > PLACA.palabras) throw new Aviso(`El mensaje de la placa puede tener hasta ${PLACA.palabras} palabras (30 letras en total).`, "placa_texto");
@@ -301,7 +334,7 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
   const vence = new Date(Date.now() + MINUTOS_PARA_PAGAR * 60e3);
   const linea = (it: Item) => `${it.nombre}${!it.opcion || /^precio único$/i.test(it.opcion) ? "" : ` (${it.opcion})`}${it.nota ? ` “${it.nota}”` : ""}`;
   const datos = {
-    cliente, telefono, fecha, entrega, direccion, items, cupon, descuento, costo_despacho: envio, total,
+    cliente, telefono, fecha, entrega, direccion, items, cupon, descuento, costo_despacho: envio, total, digital,
     producto: items.map((it) => it.slug === "placa" ? `1x Placa “${it.nota}”` : `${it.cantidad}x ${it.nombre} (${it.opcion})`).join(", ").slice(0, 200),
     detalle: items.map((it) => `${it.cantidad} × ${linea(it)} — ${plata(it.precio * it.cantidad)}`).join("\n").slice(0, 2000),
   };
@@ -309,9 +342,10 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
   if (errFila) throw errFila;
   const ref = fila.ref as string;
 
+  const asunto = digital ? "Curso online GusCake" : `Pedido GusCake para el ${fecha.split("-").reverse().join("-")}`;
   const cobro = con === "flow"
-    ? await crearFlow(ref, m, total, fecha, correo, origen)
-    : await crearMP(ref, items, linea, total, cupon, descuento, envio, comuna, correo, fecha, origen, m);
+    ? await crearFlow(ref, m, total, asunto, correo, origen)
+    : await crearMP(ref, items, linea, total, cupon, descuento, envio, comuna, correo, asunto, origen, m);
   if (!cobro.url) {
     await db.from("pagos_web").delete().eq("ref", ref);
     if (cobro.correoMalo) throw new Aviso(`${NOMBRE[con]} no aceptó ese correo. Revísalo e intenta de nuevo.`, "correo");
@@ -343,12 +377,12 @@ async function flow(metodo: "GET" | "POST", servicio: string, m: string, datos: 
   return { ok: r.ok, status: r.status, datos: await r.json().catch(() => null) };
 }
 
-async function crearFlow(ref: string, m: string, total: number, fecha: string, correo: string, origen: string): Promise<Cobro> {
+async function crearFlow(ref: string, m: string, total: number, asunto: string, correo: string, origen: string): Promise<Cobro> {
   const aqui = `${Deno.env.get("SUPABASE_URL")}/functions/v1/pagos`;
   try {
     const r = await flow("POST", "payment/create", m, {
       commerceOrder: ref,
-      subject: `Pedido GusCake para el ${fecha.split("-").reverse().join("-")}`,
+      subject: asunto,
       currency: "CLP",
       amount: String(total),
       email: correo,
@@ -434,7 +468,7 @@ async function mp(metodo: "GET" | "POST", ruta: string, cuerpo?: unknown, clave 
   return { ok: r.ok, status: r.status, datos: await r.json().catch(() => null) };
 }
 
-async function crearMP(ref: string, items: Item[], linea: (it: Item) => string, total: number, cupon: string, descuento: number, envio: number, comuna: string, correo: string, fecha: string, origen: string, m: string): Promise<Cobro> {
+async function crearMP(ref: string, items: Item[], linea: (it: Item) => string, total: number, cupon: string, descuento: number, envio: number, comuna: string, correo: string, asunto: string, origen: string, m: string): Promise<Cobro> {
   // Los montos van como texto y sin decimales. La suma debe dar el total exacto.
   const lineas = descuento
     ? [{ title: `Pedido GusCake (con cupón ${cupon})`, quantity: 1, unit_price: String(total) }]
@@ -442,7 +476,7 @@ async function crearMP(ref: string, items: Item[], linea: (it: Item) => string, 
       ...items.map((it) => ({ title: linea(it).slice(0, 150), quantity: it.cantidad, unit_price: String(it.precio) })),
       ...(envio ? [{ title: `Despacho a ${comuna}`, quantity: 1, unit_price: String(envio) }] : []),
     ];
-  return await ordenMP(ref, lineas, total, `Pedido GusCake para el ${fecha.split("-").reverse().join("-")}`, correo, origen, m, ref);
+  return await ordenMP(ref, lineas, total, asunto, correo, origen, m, ref);
 }
 
 // Crea la orden en Mercado Pago. «clave» evita que un reintento la duplique.
@@ -728,6 +762,9 @@ async function estado(db: Db, d: Record<string, unknown>) {
     fecha: f.datos.fecha, entrega: f.datos.entrega, costo_despacho: f.datos.costo_despacho, descuento: f.datos.descuento,
     items: f.datos.items.map((it: Item) => ({ nombre: it.nombre, opcion: it.opcion, cantidad: it.cantidad, precio: it.precio, ...(it.slug === "placa" && { nota: it.nota }) })),
     url: porPagar ? f.url : "",
+    // Solo cursos: la página del pago no habla de retiro ni de fecha.
+    digital: f.datos.items.length > 0 && f.datos.items.every((it: Item) => esCurso(it.slug)),
+    cursos: f.datos.items.some((it: Item) => esCurso(it.slug)),
     // Link de pago: «motivo» dice por qué no se puede pagar ("" = se puede).
     ...(f.enlace && { enlace: true, abono: f.datos.abono || 0, motivo: motivoLink(f, await leerPedido(db, f.pedido_id)) }),
   };
@@ -793,7 +830,7 @@ Deno.serve(async (req: Request) => {
       if (!habilitado(d.codigo)) return responder({ activo: false });
       const c = await leerContenido(db);
       if (!encendidoEnPanel(c)) return responder({ activo: false });
-      return responder({ activo: true, prueba: modo() !== "real", pasarela: NOMBRE[pasarela()], correo: true, desde: primeraFecha(c.bloqueos), horas: HORAS_ANTICIPACION });
+      return responder({ activo: true, prueba: modo() !== "real", pasarela: NOMBRE[pasarela()], correo: true, desde: primeraFecha(c.bloqueos), horas: HORAS_ANTICIPACION, cursos: true });
     }
     if (d.accion === "crear") {
       const o = req.headers.get("Origin") ?? "";

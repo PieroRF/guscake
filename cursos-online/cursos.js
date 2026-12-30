@@ -21,18 +21,11 @@ const DESCRIPCIONES_TRABAJOS = [
 
 /* =====================================================================
    2. DATOS DE CADA CURSO
-   El número corresponde al archivo cursos-online/pdf/cursoN.pdf
-   (1 = curso1.pdf, 2 = curso2.pdf, ...). El nombre es el que se muestra
-   y el que se envía por WhatsApp al presionar "¡Me interesa!". Precio y
-   descripción son opcionales: si quedan vacíos ("") no se muestran.
-   "etiqueta" (opcional) aparece como sello destacado en el centro de la
-   vista previa, por ejemplo "Preventa" o "Nuevo". Vacía ("") = sin sello.
+   El nombre, la descripción, el precio y el sello de cada curso se editan en
+   Administración → Página web → Cursos (secciones.js los entrega aquí).
+   La vista previa sale del archivo cursos-online/pdf/cursoN.pdf, donde N es
+   el número del curso: si no existe, la tarjeta se muestra con una portada.
    ===================================================================== */
-const CURSOS = {
-  1: { nombre: "El Merengue perfecto", descripcion: "", precio: "$5.000", etiqueta: "" },
-  2: { nombre: "Recetario Tartas", descripcion: "", precio: "$15.000", etiqueta: "" },
-  3: { nombre: "Curso 3", descripcion: "", precio: "", etiqueta: "" },
-};
 
 // Cantidad de láminas (páginas) del PDF que se pueden ver antes del bloqueo.
 const PAGINAS_VISTA_PREVIA = 2;
@@ -40,13 +33,49 @@ const PAGINAS_VISTA_PREVIA = 2;
 // Cantidad total de tarjetas en la sección de cursos. Los cursos publicados (PDF) van primero
 // y los espacios que sobran se completan con tarjetas "Próximamente". Si hay más cursos
 // publicados que este número, se muestran todos igual (sin tarjetas "Próximamente").
-// Si en CURSOS el número de una tarjeta "Próximamente" ya tiene nombre propio, la tarjeta lo anuncia.
 const TOTAL_TARJETAS_CURSOS = 3;
 
 // Segundos que se muestra cada foto del chef (img/chef/fotochef1, fotochef2, ...).
 const SEGUNDOS_POR_FOTO_CHEF = 5;
 
 const WHATSAPP = "56920679622";
+
+/* ---------- Carrito ----------
+   Es el mismo de la portada («Tu boleta», script.js): se guarda mientras la
+   pestaña está abierta. Cada curso es un archivo digital, uno por persona. */
+const CARRITO = "gc_carrito_pago";
+const TIPO_CURSO = "Curso en PDF";
+const VER_CARRITO = "../index.html?carrito=1";
+function leerCarrito() {
+  try { const c = JSON.parse(sessionStorage.getItem(CARRITO) || "[]"); return Array.isArray(c) ? c : []; } catch { return []; }
+}
+const enCarrito = (id) => leerCarrito().some((x) => x[0] === id);
+function agregarAlCarrito(curso) {
+  if (enCarrito(curso.id)) return true;
+  try {
+    sessionStorage.setItem(CARRITO, JSON.stringify([...leerCarrito(), [curso.id, TIPO_CURSO, 1]]));
+  } catch { return false; }
+  window.GC_VISITA?.("carrito", curso.nombre);
+  if (typeof gtag === "function") gtag("event", "add_to_cart", { currency: "CLP", value: curso.precio, items: [{ item_id: curso.id, item_name: curso.nombre, item_category: "Cursos", price: curso.precio, quantity: 1 }] });
+  return true;
+}
+function pintarContador() {
+  const n = leerCarrito().reduce((s, x) => s + (x[0] === "placa" ? 0 : Number(x[2]) || 1), 0);
+  const el = document.getElementById("cartCount");
+  if (el) el.textContent = n;
+}
+pintarContador();
+// Aviso de abajo: confirma lo agregado y lleva a pagar.
+function avisarAgregado(nombre) {
+  document.querySelector(".curso-agregado")?.remove();
+  const caja = document.createElement("div");
+  caja.className = "curso-agregado";
+  caja.setAttribute("role", "status");
+  caja.innerHTML = `<p><b></b> está en tu carrito.</p><a class="btn btn-primary" href="${VER_CARRITO}">Ir a pagar</a><button type="button" aria-label="Seguir mirando">Seguir mirando</button>`;
+  caja.querySelector("b").textContent = nombre;
+  caja.querySelector("button").addEventListener("click", () => caja.remove());
+  document.body.appendChild(caja);
+}
 
 /* ===================================================================== */
 
@@ -263,10 +292,8 @@ async function buscarSerie(base) {
     }
   }
 
-  function enlaceWhatsApp(n, datos) {
-    const texto =
-      `Hola GusCake, me interesa el curso "${datos.nombre}" (curso ${n}) ` +
-      "que vi en la página de cursos online. ¿Me pueden indicar cómo comprarlo?";
+  function enlaceWhatsApp(datos) {
+    const texto = `Hola GusCake, tengo una consulta sobre el curso "${datos.nombre}" que vi en la página de cursos online.`;
     return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}`;
   }
 
@@ -275,9 +302,25 @@ async function buscarSerie(base) {
   const ICONO_OJO =
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
 
-  function crearTarjeta(n) {
-    const datos = { nombre: `Curso ${n}`, descripcion: "", precio: "", etiqueta: "", ...(CURSOS[n] || {}) };
-    const wa = enlaceWhatsApp(n, datos);
+  // Los botones de compra (el de la tarjeta y el de la lámina final) dicen lo mismo.
+  function pintarBotones(card, curso) {
+    const dentro = curso.venta && enCarrito(curso.id);
+    card.querySelectorAll("[data-comprar]").forEach((b) => {
+      b.classList.toggle("is-agregado", dentro);
+      b.textContent = dentro ? "✓ En tu carrito · Ir a pagar" : b.dataset.comprar;
+    });
+  }
+  function comprar(card, curso) {
+    if (enCarrito(curso.id)) { location.href = VER_CARRITO; return; }
+    if (!agregarAlCarrito(curso)) { window.open(enlaceWhatsApp(curso), "_blank", "noopener"); return; }
+    pintarContador();
+    pintarBotones(card, curso);
+    avisarAgregado(curso.nombre);
+  }
+
+  function crearTarjeta(datos) {
+    const n = datos.n;
+    const wa = enlaceWhatsApp(datos);
     const card = document.createElement("article");
     card.className = "curso-card";
     card.innerHTML = `
@@ -295,7 +338,8 @@ async function buscarSerie(base) {
         <h3 class="curso-nombre"></h3>
         <p class="curso-desc" hidden></p>
         <p class="curso-precio" hidden></p>
-        <a class="btn btn-primary curso-cta" target="_blank" rel="noopener">¡Me interesa!</a>
+        ${datos.venta ? '<button type="button" class="btn btn-primary curso-cta" data-comprar="Agregar al carrito">Agregar al carrito</button>' : ""}
+        <a class="${datos.venta ? "curso-duda" : "btn btn-primary curso-cta"}" target="_blank" rel="noopener" data-wa>${datos.venta ? "Preguntar por WhatsApp" : "Consultar por WhatsApp"}</a>
       </div>`;
     card.querySelector(".curso-nombre").textContent = datos.nombre;
     if (datos.descripcion) {
@@ -305,11 +349,13 @@ async function buscarSerie(base) {
     }
     if (datos.precio) {
       const p = card.querySelector(".curso-precio");
-      p.textContent = datos.precio;
+      p.textContent = "$" + datos.precio.toLocaleString("es-CL");
       p.hidden = false;
     }
-    card.querySelector(".curso-cta").href = wa;
-    card.dataset.wa = wa;
+    card.querySelector("[data-wa]").href = wa;
+    card.addEventListener("click", (e) => { if (e.target.closest("[data-comprar]")) comprar(card, datos); });
+    card._curso = datos;
+    pintarBotones(card, datos);
     // Sello destacado en el centro de la vista previa (p. ej. "Preventa").
     if (datos.etiqueta) {
       const sello = document.createElement("span");
@@ -328,8 +374,7 @@ async function buscarSerie(base) {
     '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   // Tarjeta de un curso que aún no se publica: mismo diseño que las demás, con portada "Próximamente".
-  function crearProximo(n) {
-    const propio = CURSOS[n]?.nombre && CURSOS[n].nombre !== `Curso ${n}` ? CURSOS[n].nombre : "";
+  function crearProximo(n, propio = "") {
     const card = document.createElement("article");
     card.className = "curso-card curso-card--proximo";
     card.innerHTML = `
@@ -450,12 +495,12 @@ async function buscarSerie(base) {
           <p class="curso-fin-texto">${restantes > 0
             ? `Las otras ${restantes} ${restantes === 1 ? "lámina es exclusiva" : "láminas son exclusivas"} para quienes adquieren el curso.`
             : "El curso completo es exclusivo para quienes lo adquieren."}</p>
-          <a class="btn btn-primary" target="_blank" rel="noopener">¡Lo quiero!</a>
+          ${card._curso.venta ? '<button type="button" class="btn btn-primary" data-comprar="¡Lo quiero!">¡Lo quiero!</button>' : ""}
         </div>`;
-      fin.querySelector("a").href = card.dataset.wa;
       laminas.push(fin);
 
       contenedor.replaceChildren(...laminas);
+      pintarBotones(card, card._curso);
       if (total > 1) card.querySelector(".curso-meta").textContent += ` · ${total} láminas`;
       activarCarrusel(card);
     } catch (err) {
@@ -465,31 +510,34 @@ async function buscarSerie(base) {
   }
 
   (async () => {
-    const encontrados = [];
-    let huecos = 0;
-    for (let n = 1; huecos < MAX_HUECOS; n++) {
-      if (await existe(`${CARPETA}${n}.pdf`)) {
-        encontrados.push(n);
-        huecos = 0;
-      } else {
-        huecos++;
-      }
-    }
+    const lista = await GC_SITIO.cursos();
+    const conPdf = await Promise.all(lista.map((c) => (c.pronto ? false : existe(`${CARPETA}${c.n}.pdf`))));
     grid.replaceChildren();
-    const tarjetas = encontrados.map((n) => {
-      const card = crearTarjeta(n);
+    const tarjetas = [];
+    lista.forEach((c, i) => {
+      if (c.pronto) return void grid.appendChild(crearProximo(c.n, c.nombre));
+      const card = crearTarjeta(c);
       grid.appendChild(card);
-      return [n, card];
+      if (conPdf[i]) return void tarjetas.push([c.n, card]);
+      // Curso sin muestra en PDF: portada con su nombre en vez de la vista previa.
+      card.querySelector(".curso-laminas").innerHTML = `<div class="curso-lamina is-activa"><div class="curso-portada-proxima"><span class="curso-proxima-numero"></span><span class="curso-proxima-linea"></span><span class="curso-proxima-sub">Documento PDF</span></div></div>`;
+      card.querySelector(".curso-proxima-numero").textContent = c.nombre;
+      card.querySelector(".curso-etiqueta").remove();
     });
     // Tarjetas "Próximamente" hasta completar TOTAL_TARJETAS_CURSOS.
-    const siguiente = (encontrados.at(-1) || 0) + 1;
-    const proximos = Math.max(0, TOTAL_TARJETAS_CURSOS - encontrados.length);
+    const siguiente = Math.max(0, ...lista.map((c) => c.n)) + 1;
+    const proximos = Math.max(0, TOTAL_TARJETAS_CURSOS - lista.length);
     for (let k = 0; k < proximos; k++) grid.appendChild(crearProximo(siguiente + k));
+    // Al volver con la flecha «atrás», los botones y el contador se ponen al día.
+    window.addEventListener("pageshow", () => {
+      pintarContador();
+      grid.querySelectorAll(".curso-card").forEach((card) => card._curso && pintarBotones(card, card._curso));
+    });
     ajustarTitulos();
     document.fonts?.ready.then(ajustarTitulos); // vuelve a medir cuando carga la tipografía del sitio
     let espera;
     window.addEventListener("resize", () => { clearTimeout(espera); espera = setTimeout(ajustarTitulos, 150); });
-    if (!encontrados.length) return;
+    if (!tarjetas.length) return;
 
     let pdfjs;
     try {
