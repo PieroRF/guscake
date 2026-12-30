@@ -1323,15 +1323,16 @@
     if (!$h || !S.perfil) return;
     const a = new Date(), dos = (n) => String(n).padStart(2, "0"), dia = iso(a);
     $h.querySelector("[data-hora]").textContent = dos(a.getHours()) + ":" + dos(a.getMinutes());
-    $h.querySelector("[data-seg]").textContent = ":" + dos(a.getSeconds());
     const sinRed = navigator.onLine === false || PV.falla;
     if ($h.classList.contains("is-sin-red") !== sinRed) {
       $h.classList.toggle("is-sin-red", sinRed);
+      $h.querySelector("[data-vivo]").textContent = sinRed ? "Sin conexión" : "En vivo";
       $h.title = sinRed ? "Sin conexión: los pedidos nuevos no están llegando" : "En vivo: el panel se actualiza solo";
     }
     if ($h.dataset.dia !== dia) {
       $h.dataset.dia = dia;
-      $h.querySelector("[data-fecha]").textContent = a.toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
+      $h.querySelector("[data-semana]").textContent = a.toLocaleDateString("es-CL", { weekday: "long" });
+      $h.querySelector("[data-fecha]").textContent = a.toLocaleDateString("es-CL", { day: "numeric", month: "long" });
       $h.querySelector("[data-fecha-corta]").textContent = a.toLocaleDateString("es-CL", { weekday: "short", day: "numeric", month: "short" });
       if (diaReloj && diaReloj !== dia) pedirRefresco();   // pasó la medianoche: «hoy» es otro día
       diaReloj = dia;
@@ -1358,12 +1359,11 @@
     return m ? m[1] : "";
   }
 
-  // Saludo e inicial de la franja superior
+  // Saludo de Inicio
   const saludoTop = () => {
     const primer = String(S.perfil.nombre || "").trim().split(/\s+/)[0];
     return primer ? "Hola, " + primer : S.user.email;
   };
-  const inicialTop = () => (String(S.perfil.nombre || S.user.email || "?").trim()[0] || "?").toUpperCase();
 
   function pintarShell() {
     const nombre = S.perfil.nombre || S.user.email;
@@ -1383,13 +1383,13 @@
       '<div class="tl-shell">' +
       '<header class="tl-top tl-top--' + rolCls + '">' +
       '<div class="tl-top-marca"><span class="tl-top-logo"><img src="../img/logo-icon.png" alt=""></span>' +
-      '<div class="tl-top-tit"><strong>Administración</strong><small>GusCake</small></div></div>' +
-      '<div class="tl-top-reloj" id="top-reloj" title="En vivo: el panel se actualiza solo"><b><i aria-hidden="true"></i><span data-hora></span><span data-seg></span></b><small><span data-fecha></span><span data-fecha-corta></span></small></div>' +
+      '<div class="tl-top-tit"><strong>GusCake</strong><small>Administración</small></div></div>' +
+      '<div class="tl-top-reloj" id="top-reloj" title="En vivo: el panel se actualiza solo"><b data-hora></b><span class="tl-top-fecha"><strong data-semana></strong><span data-fecha></span></span><span class="tl-top-corta" data-fecha-corta></span><span class="tl-top-vivo"><i aria-hidden="true"></i><span data-vivo>En vivo</span></span></div>' +
+      '<button type="button" class="tl-icono-btn tl-top-campana" id="btn-avisos" aria-label="Avisos" title="Avisos" aria-haspopup="dialog" aria-expanded="false">' + IC.campana + '<span class="tl-top-badge" hidden></span></button>' +
       '<a class="tl-top-user" href="#/perfil" title="Mi perfil">' +
-      '<span class="tl-top-avatar" aria-hidden="true">' + esc(inicialTop()) + "</span>" +
+      '<span class="tl-top-avatar" aria-hidden="true">' + (admin ? IC.corona : IC.gorro) + "</span>" +
       '<span class="tl-top-quien"><span class="tl-top-nombre">' + esc(nombre) + '</span><span class="tl-top-rol">' + (admin ? IC.corona : IC.gorro) + esc(rolTxt(S.perfil.rol)) + "</span></span></a>" +
-      '<div class="tl-top-botones"><button type="button" class="tl-icono-btn tl-top-campana" id="btn-avisos" aria-label="Avisos" title="Avisos" aria-haspopup="dialog" aria-expanded="false">' + IC.campana + '<span class="tl-top-badge" hidden></span></button>' +
-      '<button type="button" class="tl-icono-btn" id="btn-salir" aria-label="Cerrar sesión" title="Cerrar sesión">' + IC.salir + "</button></div></header>" +
+      '<button type="button" class="tl-icono-btn" id="btn-salir" aria-label="Cerrar sesión" title="Cerrar sesión">' + IC.salir + "</button></header>" +
       '<nav class="tl-nav" aria-label="Secciones">' +
       enlaces + "</nav>" +
       '<main class="tl-main" id="main" tabindex="-1"></main>' +
@@ -6605,8 +6605,6 @@
         S.perfil = Object.assign({}, S.perfil, nuevo || { nombre: d.nombre, telefono: d.telefono });
         const span = document.querySelector(".tl-top-nombre");
         if (span) span.textContent = S.perfil.nombre || S.user.email;
-        const av = document.querySelector(".tl-top-avatar");
-        if (av) av.textContent = inicialTop();
         toast("Datos guardados");
       } catch (ex) { toast(errMsg(ex), true); }
     });

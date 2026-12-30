@@ -793,68 +793,57 @@ button.tl-item:hover{border-color:var(--oro);}
 }
 
 /* =====================================================================
-   Franja superior renovada: color según el perfil, ícono junto al título
-   (corona = administrador, gorro de chef = usuario), reloj y avisos.
+   Franja superior: marca · hora y fecha · avisos y quién eres.
+   Un solo color de fondo; el ícono dorado dice el tipo de perfil
+   (corona = administrador, gorro de chef = usuario).
    ===================================================================== */
 :root{ --alto-top:72px; }
-.tl-top{
-  gap:14px; overflow:hidden; isolation:isolate;
-  background:linear-gradient(115deg, #1A0E06 0%, #2E1A0E 52%, #4A2C18 100%);
-  box-shadow:0 6px 22px rgba(31,17,8,0.22);
-}
-.tl-top::before{ /* brillo suave detrás del logo */
-  content:""; position:absolute; z-index:-1; left:-60px; top:-90px; width:300px; height:240px;
-  background:radial-gradient(closest-side, rgba(243,207,127,0.28), transparent);
-}
-.tl-top::after{ /* línea de color en el borde inferior */
-  content:""; position:absolute; left:0; right:0; bottom:0; height:3px;
-  background:linear-gradient(90deg, #F3CF7F, var(--oro) 45%, #B8862F);
-}
-.tl-top--admin{background:linear-gradient(115deg, #1A0E06 0%, #2E1A0E 45%, #3E2457 100%);}
-.tl-top--admin::after{background:linear-gradient(90deg, #F3CF7F, var(--oro) 35%, #9B6FD6 75%, var(--admin));}
-.tl-top-marca{gap:12px;}
-.tl-top-logo{flex:none; width:44px; height:44px; border-radius:50%; padding:2px; background:linear-gradient(135deg, #F3CF7F, var(--oro-2)); box-shadow:0 0 0 3px rgba(243,207,127,0.15);}
-.tl-top--admin .tl-top-logo{background:linear-gradient(135deg, #F3CF7F, #9B6FD6);}
-.tl-top-logo img, .tl-top-marca .tl-top-logo img{width:100%; height:100%; border-radius:50%; display:block; background:#fff;}
-.tl-top-tit{display:flex; flex-direction:column; min-width:0; line-height:1.15;}
-.tl-top-tit strong{display:flex; align-items:center; gap:8px; font-family:var(--f-titulo); font-style:italic; font-size:1.3rem; white-space:nowrap; letter-spacing:0.01em;}
-.tl-top-tit small{margin-top:3px; font-family:var(--f-num); font-size:0.62rem; letter-spacing:0.14em; text-transform:uppercase; color:#E9C77E; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
-.tl-top--admin .tl-top-tit small{color:#D3BDF5;}
-/* Fecha y hora en vivo: el punto verde late mientras el panel se actualiza solo */
-.tl-top-reloj{flex:none; display:grid; justify-items:end; gap:2px; line-height:1.15; white-space:nowrap;}
-.tl-top-reloj b{display:flex; align-items:center; font-family:var(--f-num); font-size:1.02rem; font-weight:700; font-variant-numeric:tabular-nums;}
-.tl-top-reloj [data-seg]{color:rgba(255,255,255,0.5); font-weight:400;}
-.tl-top-reloj i{width:7px; height:7px; margin-right:8px; border-radius:50%; background:#5BD08A; animation:tlVivo 2.4s ease-out infinite;}
-.tl-top-reloj.is-sin-red i{background:#FFB454; animation:none;}
-.tl-top-reloj small{font-size:0.74rem; color:rgba(255,255,255,0.66);}
-.tl-top-reloj small span{display:inline-block;}
-.tl-top-reloj small span::first-letter{text-transform:uppercase;}
-.tl-top-reloj [data-fecha-corta]{display:none;}
-@keyframes tlVivo{0%{box-shadow:0 0 0 0 rgba(91,208,138,0.55);} 70%, 100%{box-shadow:0 0 0 7px rgba(91,208,138,0);}}
+.tl-top{gap:14px; background:var(--cafe); border-bottom:2px solid var(--oro); box-shadow:0 4px 18px rgba(31,17,8,0.16);}
+.tl-top-marca{flex:none; gap:12px;}
+.tl-top-logo, .tl-top-marca .tl-top-logo img{width:46px; height:46px; border-radius:50%; display:block;}
+.tl-top-logo{flex:none; box-shadow:0 0 0 2px var(--oro);}
+.tl-top-tit{display:grid; gap:1px; line-height:1.2; min-width:0;}
+.tl-top-marca .tl-top-tit strong{font-family:var(--f-titulo); font-style:normal; font-weight:700; font-size:1.25rem; white-space:nowrap;}
+.tl-top-tit small{font-size:0.78rem; color:#E9C77E; white-space:nowrap;}
+/* Fecha y hora en vivo */
+.tl-top-reloj{flex:none; display:flex; align-items:center; gap:12px; margin-right:auto; white-space:nowrap; font-variant-numeric:lining-nums tabular-nums;}
+.tl-top-reloj b{font-size:1.75rem; font-weight:600; line-height:1; letter-spacing:-0.01em;}
+.tl-top-fecha{display:grid; gap:1px; line-height:1.25; font-size:0.8rem; color:rgba(255,255,255,0.72);}
+.tl-top-fecha strong{font-size:0.88rem; font-weight:600; color:#fff;}
+.tl-top-fecha strong::first-letter{text-transform:uppercase;}
+.tl-top-corta{display:none;}
+.tl-top-vivo{display:flex; align-items:center; gap:7px; margin-left:6px; padding:5px 11px 5px 10px; border-radius:999px; background:rgba(91,208,138,0.14); color:#A9E8C2; font-size:0.76rem; font-weight:600; line-height:1.2;}
+.tl-top-vivo i{flex:none; width:7px; height:7px; border-radius:50%; background:#5BD08A; animation:tlVivo 2.4s ease-out infinite;}
+.is-sin-red .tl-top-vivo{background:rgba(255,180,84,0.18); color:#FFD19A;}
+.is-sin-red .tl-top-vivo i{background:#FFB454; animation:none;}
+@keyframes tlVivo{0%{box-shadow:0 0 0 0 rgba(91,208,138,0.55);} 70%, 100%{box-shadow:0 0 0 6px rgba(91,208,138,0);}}
 /* Quién eres: nombre completo y tipo de perfil. Lleva a «Mi perfil». */
-.tl-top-user{gap:10px; padding:4px 16px 4px 5px; border-radius:999px; color:#fff; text-decoration:none; background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.13); transition:background 0.2s;}
-.tl-top-user:hover{background:rgba(255,255,255,0.14);}
-.tl-top-quien{display:grid; gap:2px; line-height:1.2; min-width:0;}
-.tl-top-user .tl-top-nombre{max-width:min(340px, 26vw); font-weight:600; font-size:0.92rem;}
-.tl-top-rol{display:flex; align-items:center; gap:5px; font-size:0.74rem; font-weight:600; color:#FFE3A3;}
-.tl-top--admin .tl-top-rol{color:#DCC8FA;}
-.tl-top-rol svg{flex:none; width:14px; height:14px; color:#FFD978;}
-.tl-top-botones{flex:none; display:flex; gap:8px;}
+.tl-top-user{gap:11px; padding:4px 10px 4px 5px; border-radius:14px; color:#fff; text-decoration:none; transition:background 0.2s;}
+.tl-top-user:hover{background:rgba(255,255,255,0.09);}
+.tl-top-user:focus-visible, .tl-top .tl-icono-btn:focus-visible{outline:2px solid var(--oro); outline-offset:2px;}
+.tl-top-quien{display:grid; gap:1px; line-height:1.25; min-width:0;}
+.tl-top-user .tl-top-nombre{max-width:340px; font-weight:600; font-size:0.92rem;}
+.tl-top-rol{display:flex; align-items:center; gap:5px; font-size:0.78rem; color:#E9C77E;}
+.tl-top-rol svg{display:none; flex:none; width:14px; height:14px;}
+.tl-top-avatar{flex:none; display:grid; place-items:center; width:42px; height:42px; border-radius:12px; background:var(--oro); color:var(--cafe);}
+.tl-top-avatar svg{width:23px; height:23px;}
+.tl-top--usuario .tl-top-avatar{background:var(--crema-2);}
+.tl-top .tl-icono-btn{flex:none; width:42px; height:42px; border:0; border-radius:12px; background:rgba(255,255,255,0.09);}
+.tl-top .tl-icono-btn:hover{background:rgba(255,255,255,0.18);}
 .tl-top-campana{position:relative;}
 .tl-top-campana[aria-expanded="true"]{background:rgba(255,255,255,0.2) !important;}
 .tl-top-badge{
   position:absolute; top:-5px; right:-5px; min-width:19px; height:19px; padding:0 5px; border-radius:999px;
-  display:grid; place-items:center; background:#E5484D; color:#fff; font-size:0.68rem; font-weight:700; line-height:1; box-shadow:0 0 0 2px #2E1A0E;
+  display:grid; place-items:center; background:#E5484D; color:#fff; font-size:0.68rem; font-weight:700; line-height:1; box-shadow:0 0 0 2px var(--cafe);
 }
 .tl-top-badge[hidden]{display:none;}
-.tl-top--admin .tl-top-badge{box-shadow:0 0 0 2px #3A2350;}
 .tl-top-campana.is-sonando svg{transform-origin:50% 10%; animation:tlCampana 0.9s ease;}
 .tl-top-campana.is-sonando .tl-top-badge{animation:tlBadge 0.4s cubic-bezier(0.2, 1.4, 0.4, 1);}
 @keyframes tlCampana{0%, 100%{transform:none;} 15%{transform:rotate(16deg);} 35%{transform:rotate(-13deg);} 55%{transform:rotate(9deg);} 75%{transform:rotate(-5deg);}}
 @keyframes tlBadge{from{transform:scale(0.3);}}
 
 /* En pantallas muy angostas «Cerrar sesión» queda en «Más» */
-@media (max-width:360px){ .tl-top-botones #btn-salir{display:none;} }
+@media (max-width:360px){ .tl-top #btn-salir{display:none;} }
 
 /* ---------- Lista de avisos (campana) ---------- */
 .tl-avisos-caja{
@@ -907,30 +896,40 @@ button.tl-av:hover{background:var(--crema-2);}
 .is-pagado .tl-flp-tiempo{background:var(--verde);}
 .is-contando .tl-flp-tiempo{animation:tlTiempo 12s linear forwards;}
 @keyframes tlTiempo{to{transform:scaleX(0);}}
-.tl-top-avatar{
-  flex:none; display:grid; place-items:center; width:38px; height:38px; border-radius:50%;
-  font-family:var(--f-titulo); font-weight:700; font-size:1.05rem; color:#2B1D12;
-  background:#FBF1DA; box-shadow:0 0 0 2px var(--oro);
+/* Computador: la marca mide lo mismo que el menú lateral y la hora parte donde parte el contenido */
+@media (min-width:900px){
+  .tl-top{padding:0 22px 0 0; gap:12px;}
+  .tl-top-marca{align-self:stretch; width:var(--lateral); padding-left:18px; border-right:1px solid rgba(255,255,255,0.13);}
+  .tl-top-reloj{padding-left:10px;}
+  .tl-top-user{margin-left:4px;}
 }
-.tl-top--admin .tl-top-avatar{background:#F1E9FC; color:var(--admin); box-shadow:0 0 0 2px #9B6FD6;}
-.tl-top .tl-icono-btn{border-radius:50%; width:38px; height:38px; background:rgba(255,255,255,0.06);}
-.tl-top .tl-icono-btn:hover{background:rgba(255,255,255,0.14);}
+@media (min-width:900px) and (max-width:1199px){
+  .tl-top-user .tl-top-nombre{white-space:normal; line-height:1.2;}
+  .tl-top-vivo{margin:0; padding:5px; background:none !important;}
+  .tl-top-vivo span{display:none;}
+}
+/* Tablet y celular: la hora arriba y la fecha corta debajo */
+@media (max-width:899px){
+  .tl-top-reloj{order:2; display:grid; grid-template-columns:auto auto; justify-content:end; align-items:center; gap:2px 7px; margin:0;}
+  .tl-top-reloj b{grid-area:1 / 2; font-size:1.02rem;}
+  .tl-top-vivo{grid-area:1 / 1; justify-self:end; margin:0; padding:0; background:none !important;}
+  .tl-top-vivo span, .tl-top-fecha{display:none;}
+  .tl-top-corta{display:block; grid-area:2 / 1 / 3 / 3; justify-self:end; font-size:0.72rem; line-height:1.3; color:rgba(255,255,255,0.72);}
+  .tl-top-corta::first-letter{text-transform:uppercase;}
+  .tl-top-user{order:1; margin-left:auto;}
+  .tl-top-user .tl-top-nombre{white-space:normal; line-height:1.2;}
+  .tl-top-campana{order:3;}
+  .tl-top #btn-salir{order:4;}
+}
 @media (max-width:599px){
-  .tl-top{padding-top:calc(9px + env(safe-area-inset-top)); padding-bottom:11px; gap:10px;}
+  .tl-top{padding:calc(9px + env(safe-area-inset-top)) 12px 9px; gap:8px;}
   /* En el celular manda quién eres: logo, nombre, hora y botones */
   .tl-top-tit, .tl-top-avatar{display:none;}
-  .tl-top-marca{flex:none;}
-  .tl-top-logo{width:38px; height:38px;}
-  .tl-top-user{order:1; flex:1; padding:0; border:0; background:none !important;}
-  .tl-top-user .tl-top-nombre{max-width:100%; font-size:0.88rem; line-height:1.2; white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;}
-  .tl-top-reloj{order:2;}
-  .tl-top-reloj b{font-size:0.9rem;}
-  .tl-top-reloj i{margin-right:6px;}
-  .tl-top-reloj small{font-size:0.7rem;}
-  .tl-top-reloj [data-seg], .tl-top-reloj [data-fecha]{display:none;}
-  .tl-top-reloj [data-fecha-corta]{display:inline-block;}
-  .tl-top-botones{order:3; gap:6px;}
-  .tl-top .tl-icono-btn{width:36px; height:36px;}
+  .tl-top-logo, .tl-top-marca .tl-top-logo img{width:40px; height:40px;}
+  .tl-top-user{flex:1; margin:0; padding:0 2px; background:none !important;}
+  .tl-top-user .tl-top-nombre{max-width:100%; font-size:0.88rem; line-height:1.2; white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3;}
+  .tl-top-rol svg{display:block;}
+  .tl-top .tl-icono-btn{width:38px; height:38px;}
   .tl-avisos-caja{left:10px; right:10px; width:auto; top:calc(76px + env(safe-area-inset-top)); max-height:calc(100dvh - 76px - var(--barra) - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); transform-origin:85% 0;}
 }
 
