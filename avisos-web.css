@@ -38,6 +38,7 @@
 .gcav-franja, .gcav-cinta{z-index:41; font-size:0.92rem; line-height:1.35; animation:gcavBaja 0.35s ease;}
 @keyframes gcavBaja{from{opacity:0; transform:translateY(-100%);}}
 .gcav-franja{padding:10px 48px; text-align:center;}
+.gcav-franja p{max-width:110ch; margin:0 auto; text-wrap:pretty;}
 .gcav-franja .gcav-x, .gcav-cinta .gcav-x{top:50%; right:6px; transform:translateY(-50%);}
 .gcav-link{
   display:inline-block;
@@ -61,6 +62,11 @@
 /* El texto se pierde antes del botón de cerrar, no por debajo. */
 .gcav-cinta::after{content:""; position:absolute; inset:0 0 0 auto; width:46px; background:var(--av-2); box-shadow:-10px 0 12px 2px var(--av-2);}
 .gcav-cinta .gcav-x{z-index:2;}
+@media (max-width:600px){
+  /* En el celular el botón va en su propia línea: el texto usa todo el ancho */
+  .gcav-franja .gcav-link{display:table; margin:8px 0 2px;}
+  .gcav-link{max-width:100%; white-space:normal;}
+}
 .gcav-cinta .gcav-link{position:relative; z-index:1; flex:none; margin:0 0 0 10px; box-shadow:-18px 0 16px 6px var(--av-2);}
 
 /* ---------- Mensaje flotante (abajo a la izquierda, sobre el botón del quiz) ---------- */
@@ -69,7 +75,9 @@
   left:20px;
   bottom:100px;
   z-index:44;
-  width:min(320px, calc(100vw - 32px));
+  width:min(340px, calc(100vw - 32px));
+  max-height:calc(100dvh - 190px);
+  overflow-y:auto;
   padding:16px 44px 16px 18px;
   border:1px solid rgba(255,255,255,0.22);
   border-radius:16px;
@@ -110,11 +118,18 @@ body:has(.cookie-banner) .gcav-flotante, html.carrito-abierto .gcav-flotante{dis
   text-align:center;
 }
 .gcav-cartel h2{margin:0 0 8px; font-family:"Fraunces", Georgia, serif; font-size:clamp(1.35rem, 3.4vw, 1.9rem); line-height:1.2; color:var(--av-luz);}
-.gcav-cartel p{max-width:62ch; margin:0 auto; line-height:1.55;}
+.gcav-cartel p{max-width:62ch; margin:0 auto; font-size:1.02rem; line-height:1.55; text-wrap:pretty;}
+.gcav-cartel h2{text-wrap:balance;}
+.gcav-cartel p, .gcav-flotante p{white-space:pre-line;}   /* respeta los saltos de línea del panel */
 .gcav-cartel .gcav-x{top:10px; right:10px;}
-@media (max-width:600px){ .gcav-cartel{padding:20px 16px;} .gcav-cartel-in{padding:28px 24px;} }
+@media (max-width:600px){ .gcav-cartel{padding:20px 16px;} .gcav-cartel-in{padding:48px 22px 26px;} }
 
 .gcav p, .gcav strong, .gcav h2{overflow-wrap:anywhere;}
+@media (max-width:600px){
+  .gcav-cinta:has(.gcav-link){flex-wrap:wrap; padding:9px 0;}
+  .gcav-cinta:has(.gcav-link) .gcav-pista{flex:1 0 100%;}
+  .gcav-cinta .gcav-link{margin:8px 60px 0 18px; box-shadow:none;}
+}
 @media (prefers-reduced-motion:reduce){
   .gcav{animation:none;}
   .gcav-pista{animation:none;}

@@ -4107,8 +4107,8 @@
   // Dibujo en miniatura de la página con el aviso puesto.
   function previaAviso(r) {
     const f = FORMATOS_AVISO[r.formato] ? r.formato : "franja";
-    const titulo = CON_TITULO.indexOf(f) !== -1 && r.titulo ? "<b>" + esc(corto(r.titulo, 60)) + "</b>" : "";
-    const texto = "<span>" + esc(corto(r.texto, f === "cinta" ? 60 : 130) || "Aquí va tu texto") + "</span>";
+    const titulo = CON_TITULO.indexOf(f) !== -1 && r.titulo ? "<b>" + esc(r.titulo) + "</b>" : "";
+    const texto = "<span>" + esc(r.texto || "Aquí va tu texto") + "</span>";
     const boton = r.enlace ? "<em>" + esc(corto(r.boton, 24) || "Ver más") + "</em>" : "";
     const aviso = '<div class="tl-avp tl-avp--' + f + '" data-c="' + esc(r.color || "dorado") + '">' +
       (f === "cinta" ? '<div class="tl-avp-cinta">' + (texto + "<i>✦</i>").repeat(4) + "</div>" + boton : titulo + texto + boton) + "</div>";

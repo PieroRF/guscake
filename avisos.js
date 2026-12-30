@@ -13,14 +13,19 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const reduce = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  // Cada letra en su propio span: la ola de luz recorre el título.
+  // Cada letra en su propio span: la ola de luz recorre el título. Las letras
+  // van agrupadas por palabra para que un título largo baje de línea sin cortarlas.
   // Los emojis quedan enteros y sin el relleno dorado.
+  const signos = (t) => (window.Intl && Intl.Segmenter ? Array.from(new Intl.Segmenter("es").segment(t), (x) => x.segment) : Array.from(t));
   function letras(texto) {
     let i = 0;
-    return Array.from(String(texto)).map((ch) => {
-      if (/\p{Extended_Pictographic}|\uFE0F/u.test(ch)) return '<span class="gca-emoji" aria-hidden="true">' + esc(ch) + "</span>";
-      return '<span class="l" style="--i:' + (i++) + '" aria-hidden="true">' + esc(ch) + "</span>";
-    }).join("");
+    return String(texto).trim().split(/\s+/).map((palabra) => {
+      const partes = signos(palabra);
+      return '<span class="gca-palabra' + (partes.length > 16 ? " gca-palabra--larga" : "") + '" aria-hidden="true">' + partes.map((ch) =>
+        /\p{Extended_Pictographic}|\p{Regional_Indicator}|\uFE0F/u.test(ch)
+          ? '<span class="gca-emoji">' + esc(ch) + "</span>"
+          : '<span class="l" style="--i:' + (i++) + '">' + esc(ch) + "</span>").join("") + "</span>";
+    }).join(" ");
   }
 
   function abrir(o) {
@@ -30,28 +35,32 @@
     const externo = /^https?:\/\//i.test(enlace) && new URL(enlace).origin !== location.origin;
     const base = (window.GC_SITIO && window.GC_SITIO.base) || "";   // el logo se encuentra desde cualquier página
     const focos = Array.from({ length: 14 }, (_, k) => '<i style="--k:' + k + '"></i>').join("");
-    const titulo = o.titulo || o.texto || "";
-    const texto = o.titulo ? o.texto : "";
+    // El dorado de neón es para títulos y frases cortas. Un mensaje largo sin
+    // título va como texto normal, grande y claro, para que se pueda leer.
+    const frase = !o.titulo && String(o.texto || "").trim().length <= 32;
+    const titulo = o.titulo || (frase ? o.texto : "") || "";
+    const texto = frase ? "" : o.texto || "";
+    const claseTexto = "gca-texto" + (titulo ? "" : " gca-texto--solo") + (texto.length > 120 ? " gca-texto--largo" : "");
 
     const ov = document.createElement("div");
     ov.className = "gca-overlay";
     ov.dataset.tema = tema;
     ov.innerHTML =
-      '<div class="gca" role="dialog" aria-modal="true" aria-labelledby="gcaTitulo"' + (texto ? ' aria-describedby="gcaTexto"' : "") + ">" +
+      '<div class="gca" role="dialog" aria-modal="true" aria-labelledby="' + (titulo ? "gcaTitulo" : "gcaTexto") + '"' + (titulo && texto ? ' aria-describedby="gcaTexto"' : "") + ">" +
         '<div class="gca-swing">' +
           '<span class="gca-cuerda gca-cuerda--izq" aria-hidden="true"></span><span class="gca-cuerda gca-cuerda--der" aria-hidden="true"></span>' +
           '<div class="gca-cartel">' +
             '<span class="gca-brillo" aria-hidden="true"></span>' +
             '<span class="gca-sello" aria-hidden="true"><img src="' + base + 'img/logo.svg" alt="" onerror="this.onerror=null;this.src=\'' + base + 'img/logo-icon.png\'"></span>' +
             '<button type="button" class="gca-cerrar" aria-label="Cerrar">×</button>' +
-            '<i class="gca-destello" style="--x:12%;--y:22%;--d:0s" aria-hidden="true"></i>' +
-            '<i class="gca-destello" style="--x:88%;--y:30%;--d:-1.3s" aria-hidden="true"></i>' +
-            '<i class="gca-destello" style="--x:76%;--y:78%;--d:-2.6s" aria-hidden="true"></i>' +
+            '<i class="gca-destello" style="--x:8%;--y:20%;--d:0s" aria-hidden="true"></i>' +
+            '<i class="gca-destello" style="--x:94%;--y:52%;--d:-1.3s" aria-hidden="true"></i>' +
+            '<i class="gca-destello" style="--x:7%;--y:80%;--d:-2.6s" aria-hidden="true"></i>' +
             '<div class="gca-cuerpo">' +
               (o.eyebrow ? '<p class="gca-eyebrow">' + esc(o.eyebrow) + "</p>" : "") +
               (o.porcentaje ? '<div class="gca-pct" aria-hidden="true"><b>' + esc(o.porcentaje) + "<small>%</small></b><span>dcto.</span></div>" : "") +
-              '<h2 class="gca-titulo" id="gcaTitulo"><span class="gca-sr">' + esc(titulo) + "</span>" + letras(titulo) + "</h2>" +
-              (texto ? '<p class="gca-texto" id="gcaTexto">' + esc(texto) + "</p>" : "") +
+              (titulo ? '<h2 class="gca-titulo" id="gcaTitulo"><span class="gca-sr">' + esc(titulo) + "</span>" + letras(titulo) + "</h2>" : "") +
+              (texto ? '<p class="' + claseTexto + '" id="gcaTexto">' + esc(texto) + "</p>" : "") +
               (o.detalle ? '<p class="gca-detalle">' + esc(o.detalle) + "</p>" : "") +
               (o.reloj ? '<p class="gca-label">Termina en</p><div class="gca-reloj" role="timer" aria-live="off">' +
                 '<span><b data-u="d">00</b><small>días</small></span><span><b data-u="h">00</b><small>horas</small></span>' +
@@ -67,15 +76,25 @@
       "</div>";
     document.body.appendChild(ov);
 
-    // El título va en una sola línea: si no cabe, la letra se achica en proporción.
+    // El título va en una línea si cabe con buena letra; si no, baja a varias líneas.
     const h = ov.querySelector(".gca-titulo");
+    const LETRA_MIN = 26;
     const ajustar = () => {
-      h.style.fontSize = "";
-      let size = parseFloat(getComputedStyle(h).fontSize);
-      for (let i = 0; i < 6 && h.scrollWidth > h.clientWidth + 1; i++) {
-        size = Math.floor(size * (h.clientWidth / h.scrollWidth) * 2) / 2;
+      if (!h) return;
+      const achicar = (size, min) => {
         h.style.fontSize = size + "px";
-      }
+        for (let i = 0; i < 6 && size > min && h.scrollWidth > h.clientWidth + 1; i++) {
+          size = Math.max(min, Math.floor(size * (h.clientWidth / h.scrollWidth) * 2) / 2);
+          h.style.fontSize = size + "px";
+        }
+      };
+      h.classList.remove("is-varias");
+      h.style.fontSize = "";
+      const normal = parseFloat(getComputedStyle(h).fontSize);
+      achicar(normal, LETRA_MIN);
+      if (h.scrollWidth <= h.clientWidth + 1) return;
+      h.classList.add("is-varias");
+      achicar(titulo.length > 40 ? LETRA_MIN : Math.min(normal, 31), 18);
     };
     ajustar();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(ajustar);
