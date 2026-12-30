@@ -4,7 +4,7 @@ Es la zona de gestión interna de la pastelería. Tiene:
 
 - **Inicio** (incluye los pedidos): resumen del día, el **calendario de pedidos** en grande, el detalle del día elegido, la pestaña **Pendientes** y, abajo, cuadros pequeños con las **próximas entregas** (hoy, mañana, resto de la semana y atrasados). Desde aquí se crean y editan los pedidos. El botón café **Nuevo pedido** está siempre a la vista en todas las secciones: flotando abajo a la derecha en el celular y la tablet (al bajar por la página se encoge a un «+»), y arriba del menú en el computador. (Lo ven quienes pueden modificar pedidos.)
 - **Costos y gastos**, en dos pestañas: **Costos** (insumos con su precio de compra y recetas; calcula el precio sugerido de cada producto) y **Gastos** (gastos por mes y por categoría).
-- **Página web:** todo lo que se ve en guscake.cl, en pestañas: **Secciones** (enciende o apaga cada parte de la página), **Avisos**, **Catálogo** (la vitrina: precios, fotos, disponible/agotado, categorías), **Cupones y ofertas**, **Arma tu torta**, **Galería**, **Cursos**, **Banquetería**, **Preguntas frecuentes**, **Quiz** y **Ajustes** (valor hora, gastos fijos, ganancia, redondeo, avisos de entregas y partida de la ruta).
+- **Página web:** todo lo que se ve en guscake.cl, en cinco pestañas: **Secciones** (enciende o apaga cada parte, en el orden de la página), **Productos** (Catálogo, Arma tu torta, Cursos y Banquetería), **Promociones** (Avisos y Cupones y ofertas), **Contenido** (Galería, Quiz y Preguntas frecuentes) y **Ajustes** (valor hora, gastos fijos, ganancia, redondeo, avisos de entregas y partida de la ruta).
 - Las direcciones antiguas (#/cobro, #/gastos, #/ajustes) siguen funcionando: llevan a su nueva pestaña.
 - **Mi perfil:** nombre, teléfono, notificaciones y cambio de contraseña.
 - **Panel de control** (solo el administrador, en color morado): pestañas **Actividad** (quién está conectado y qué cambió el equipo) y **Usuarios** (agregar personas, elegir su tipo de perfil y qué pueden modificar, o quitarles el acceso).
@@ -124,7 +124,7 @@ Los clientes que visitan la página pública son anónimos. Cuántos hay en este
 ### 11. Cargar los productos de la vitrina (una sola vez)
 1. Vuelve a ejecutar **todo** `supabase.sql` en el SQL Editor. Se puede repetir sin perder datos, y agrega lo nuevo: inventario, estado de pago, mapa y fotos.
 2. Abre `productos-iniciales.sql`, copia todo, pégalo en una consulta nueva y pulsa **Run**. Así se copian al inventario los 31 productos que hoy están en la planilla de Google.
-3. Desde ese momento la vitrina de guscake.cl se maneja desde **Página web → Productos**. La pestaña de productos de la planilla de Google queda solo como respaldo: se usa únicamente si el inventario está vacío o Supabase no responde.
+3. Desde ese momento la vitrina de guscake.cl se maneja desde **Página web → Productos → Catálogo**. La pestaña de productos de la planilla de Google queda solo como respaldo: se usa únicamente si el inventario está vacío o Supabase no responde.
 
 ### 12. Pasar el resto de la planilla al panel (una sola vez)
 En **Página web** (en el celular está en la barra de abajo) están las pestañas **Catálogo** y estas tres: **Avisos** (promociones y mensajes), **Arma tu torta** (opciones y precios) y **Banquetería** (productos, precios por unidad y fotos de la galería).
@@ -215,13 +215,13 @@ El cliente paga el 100% en la boleta de la página, para entregas con 48 horas d
 
 Todo se maneja en **Página web**, sin tocar la planilla ni el código.
 
-- **Secciones** reúne los interruptores de toda la página, en el orden del menú: Historia, Catálogo, Encargos (con Arma tu torta), Galería, Cursos, Banquetería y Precios Mayoristas; y abajo Avisos, Preguntas frecuentes, Quiz y el pago en línea. Se guarda al tocar. Una sección apagada desaparece del menú y su página, si tiene, dice que está en pausa y ofrece WhatsApp. **En todo el panel, rojo es apagado y verde es encendido** (secciones, productos, categorías, cupones, avisos).
+- **Secciones** recorre guscake.cl de arriba hacia abajo: los Avisos, el menú (Historia, Catálogo, Encargos con Arma tu torta, Galería, Cursos, Banquetería y Precios Mayoristas), el Quiz y el pago en línea, y las Preguntas frecuentes del pie. Dentro de Catálogo están las **categorías** en el orden de la vitrina; al tocar una se despliegan sus **productos**, cada uno con su interruptor. Se guarda al tocar. Una sección apagada desaparece del menú y su página, si tiene, dice que está en pausa y ofrece WhatsApp. **En todo el panel, rojo es apagado y verde es encendido** (secciones, productos, categorías, cupones, avisos).
 - **Cursos**: nombre, descripción, precio, sello y estado (*a la venta* o *próximamente*) de cada curso. El cliente lo agrega al carrito y lo paga con Mercado Pago, solo o junto a otros productos. **El PDF no se envía solo**: el pedido llega al panel con el botón **Enviar PDF**, que abre el WhatsApp del cliente, y tú adjuntas el archivo. Los cupones también valen para cursos; las promociones no. La vista previa de la página sale de `cursos-online/pdf/cursoN.pdf` (N es el número del curso).
 - **Avisos** tiene tres grupos:
   - **Avisos propios**: «Nuevo aviso» → eliges cómo se ve (*franja superior*, *cinta en movimiento*, *mensaje flotante*, *ventana* o *cartel dentro de la página*), el color, el texto, un botón opcional, si sale solo en la portada o en todas las páginas, y las fechas. Antes de guardar ves cómo queda. Se muestra uno por formato: el primero de la lista que esté encendido. Si el visitante lo cierra, no vuelve a salir en esa visita. Si hay una promoción con cuenta regresiva, su ventana sale primero.
   - **Decoraciones de temporada**: *Navidad* (la misma de siempre) y *Año Nuevo* (fuegos artificiales, confeti, letrero con el año). Se enciende una a la vez: al encender una, la otra se apaga. Puedes ponerles fechas «desde / hasta». Mientras no se guarde nada en Avisos, la Navidad sigue sus fechas de siempre (1 de noviembre al 1 de enero).
   - **Promociones con descuento**: porcentaje, categorías con descuento y fechas. La vitrina muestra el precio tachado, la boleta aplica el descuento y aparece la ventana con la cuenta regresiva.
-- El mismo interruptor de cada sección está también arriba de su pestaña. La pestaña apagada se ve en rojo con la marca «apagada».
+- El mismo interruptor de cada sección está también arriba de su pestaña. La parte apagada se ve en rojo con la marca «apagada», y su pestaña de arriba lleva un punto rojo.
 - **Cupones y ofertas** tiene dos partes:
   - **Ofertas por producto**: «Nueva oferta» → eliges cualquier producto del inventario, el descuento (5 %, 10 %… o el que escribas) y cuánto dura (*Solo hoy*, *Hoy y mañana*, *Hasta el domingo*, *Una semana* o *Elegir fechas*; el último día vale hasta las 23:59). Antes de publicar ves cómo quedan los precios de cada tamaño. En guscake.cl el producto muestra la cinta «Oferta −10 % · solo hoy», el precio normal tachado y el rebajado; la boleta y el WhatsApp llevan el descuento. Al terminar, la página vuelve sola al precio normal. El interruptor de cada oferta la apaga al instante sin borrarla; tócala para editarla o eliminarla, y «Borrar las ofertas terminadas» limpia la lista. Una oferta por producto manda sobre la promoción de su categoría (no se suman) y funciona aunque la sección Avisos esté apagada. Si el producto está oculto o agotado, el panel lo advierte.
   - **Cupones**: crea códigos de descuento (por ejemplo VERANO10) por porcentaje o monto fijo, con compra mínima, fechas y límite de usos. El cliente lo escribe en la boleta de guscake.cl y se valida en el momento. Cada cupón muestra si está activo, programado o vencido, y cuántas veces se usó. También puedes elegir un cupón al anotar un pedido.
@@ -307,7 +307,7 @@ Hay dos tipos de perfil:
 | Costos | Insumos, recetas y cálculo de cobro |
 | Gastos | Anotar y editar gastos |
 | Reportes | Reporte del mes, ranking y clientes (solo ver) |
-| Productos y ofertas | Página web → Catálogo, categorías, Cupones y ofertas |
+| Productos y ofertas | Página web → Productos (Catálogo) y Promociones (Cupones y ofertas) |
 | Contenido de la página | Página web → Secciones, Avisos, Arma tu torta, Galería, Cursos, Banquetería, Preguntas frecuentes, Quiz y Ajustes |
 
 Cada área tiene tres niveles: **No**, **Solo ver** (puede revisar el área pero no cambiar nada, por ejemplo ver los costos sin tocar las recetas; arriba aparece el aviso «Solo puedes ver esta sección») y **Ver y modificar**. Los atajos (Todo, Solo ver todo, Ventas, Cocina, Página web) marcan varias áreas de una vez.
@@ -346,7 +346,7 @@ precio de 1 kg = (insumos + mano de obra) ÷ peso de la preparación × 1.000
 
 **Ejemplo (muffins):** la masa cuesta $4.625 en insumos, más 1 hora de trabajo ($4.000), y ya horneada pesa 1.400 g. Un muffin de 150 g se lleva 150 ÷ 1.400 = 10,7 % de eso. Con $200 de empaque, 10 % de gastos y 60 % de ganancia, cuesta $1.237 y el sugerido es **$2.000 por unidad**; el kilo sale a **$11.000**. La caja de 6 (900 g) sale con la misma receta: sugerido **$10.500**.
 
-- **Peso de cada tamaño:** se escribe en Página web → Productos (columna «Peso (g)») o directo en la receta, en la tabla «Productos que salen de esta preparación». No se muestra en la página.
+- **Peso de cada tamaño:** se escribe en Página web → Productos → Catálogo (columna «Peso (g)») o directo en la receta, en la tabla «Productos que salen de esta preparación». No se muestra en la página.
 - **Peso de la preparación:** se suma solo con los insumos (gramos y ml). Como al hornear se pierde agua, lo más exacto es pesar el resultado y escribirlo en «Peso final».
 - **Insumos por unidad** (huevos): en Insumos indica cuánto pesa cada uno (por ejemplo, 55 g) para que cuenten en el peso. Las cajas o velas no se comen: déjalas sin peso.
 - **Sin peso:** si un producto de un solo tamaño no tiene peso, se entiende que es la preparación completa (por ejemplo, una torta entera). Si tiene varios tamaños, cada uno necesita su peso; si falta, aparece «Falta el peso».

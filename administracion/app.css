@@ -709,6 +709,12 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-grupo-cab--admin .tl-subtabs{border-bottom-color:var(--admin-3);}
 .tl-grupo-cab--admin .tl-subtabs a.is-activo{color:var(--admin); border-bottom-color:var(--admin);}
 .tl-grupo-cab--admin .tl-subtabs a:hover{background:rgba(255,255,255,0.7);}
+/* Partes de la pestaña abierta (Productos → Catálogo, Arma tu torta…) */
+.tl-partes{display:flex; gap:4px; width:fit-content; max-width:100%; margin-top:14px; padding:4px; border-radius:14px; background:var(--crema-2); overflow-x:auto; scrollbar-width:none;}
+.tl-partes::-webkit-scrollbar{display:none;}
+.tl-partes a{flex:none; padding:8px 16px; border-radius:10px; color:var(--suave); font-size:0.9rem; font-weight:600; text-decoration:none; white-space:nowrap; transition:background 0.15s, color 0.15s;}
+.tl-partes a:hover{color:var(--texto);}
+.tl-partes a.is-activo{background:#fff; color:var(--texto); box-shadow:0 2px 8px rgba(43,29,18,0.12);}
 /* El título de cada pestaña es más chico que el de la sección */
 .tl-sub > .tl-head{margin-top:0;}
 .tl-sub > .tl-head h1{font-size:1.25rem;}
@@ -780,6 +786,9 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-usuario .tl-rolchip{font-size:0.68rem; padding:2px 8px;}
 @media (max-width:599px){
   .tl-subtabs a{padding:9px 9px; font-size:0.85rem;}
+  .tl-subtabs a[data-partes~="secciones"], .tl-subtabs a[data-partes~="secciones"] ~ a{flex:1 0 auto; padding:9px 3px; font-size:0.77rem; text-align:center;}
+  .tl-partes{width:auto;}
+  .tl-partes a{flex:1 0 auto; padding:8px 11px; font-size:0.84rem; text-align:center;}
   .tl-grupo-cab--admin{padding:14px 12px 0;}
 }
 
@@ -1199,7 +1208,7 @@ button.tl-av:hover{background:var(--crema-2);}
 .tl-seccion-web-txt strong{font-size:0.95rem; color:var(--texto);}
 .tl-seccion-web-txt small{font-size:0.84rem; color:var(--suave); line-height:1.4;}
 .tl-seccion-web-sw{flex:none;}
-.tl-subtabs a.is-off::after{content:"apagada"; margin-left:6px; font-size:0.66rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#fff; background:var(--off); padding:2px 6px; border-radius:999px; vertical-align:2px;}
+.tl-partes a.is-off::after{content:"apagada"; margin-left:6px; font-size:0.66rem; font-weight:700; text-transform:uppercase; letter-spacing:0.06em; color:#fff; background:var(--off); padding:2px 6px; border-radius:999px; vertical-align:2px;}
 .tl-pago-web{min-height:76px;}
 .tl-pago-web .tl-seccion-web{flex-wrap:wrap;}
 .tl-pago-web .tl-seccion-web-txt{flex-basis:220px;}
@@ -2592,7 +2601,14 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 }
 .tl-chip.is-off{color:var(--off); border-color:var(--off-linea); background:var(--off-fondo);}
 .tl-chip.is-off.is-activo{background:var(--off); border-color:var(--off); color:#fff;}
-.tl-subtabs a.is-off{color:var(--off);}
+.tl-partes a.is-off{color:var(--off);}
+.tl-subtabs a.tiene-off::after{content:""; display:inline-block; width:7px; height:7px; margin-left:6px; border-radius:50%; background:var(--off); vertical-align:middle;}
+@media (max-width:599px){
+  .tl-subtabs a.tiene-off{position:relative;}
+  .tl-subtabs a.tiene-off::after{position:absolute; width:6px; height:6px; margin:0 0 0 1px; transform:translateY(-1px); vertical-align:baseline;}
+  /* En las listas, el texto del interruptor va debajo para dejarle lugar al nombre */
+  .tl-prod:not(.tl-prod--inv) > .tl-prod-vis{flex-direction:column; gap:3px; font-size:0.7rem;}
+}
 
 /* ---------- Página web → Secciones ---------- */
 .tl-swec-menu{padding:12px 16px 14px; border-radius:16px; background:var(--cafe);}
@@ -2618,6 +2634,23 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-swec-ed{padding:7px 12px; border:1px solid var(--linea); border-radius:999px; background:#fff; color:var(--cafe-3); font-size:0.8rem; font-weight:600; text-decoration:none;}
 .tl-swec-ed:hover{border-color:var(--oro);}
 .tl-swec .tl-cat-switch{grid-column:4;}
+/* Categorías y productos, dentro de Catálogo */
+.tl-swcat{margin:4px 0 8px 26px; padding-left:14px; border-left:2px solid var(--linea);}
+.tl-swcat.is-cerrado{opacity:0.55;}
+.tl-swcat-fila{display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:0 12px; padding:0 10px 0 0; border-radius:12px;}
+.tl-swcat-fila + .tl-swcat-fila{margin-top:2px;}
+.tl-swcat-fila.is-off{background:var(--off-fondo); box-shadow:inset 4px 0 0 var(--off);}
+.tl-swcat-fila.is-abierta:not(.is-off){background:var(--crema);}
+.tl-swcat-abrir{border-radius:12px; display:flex; align-items:center; gap:10px; min-width:0; padding:9px 10px; border:0; background:none; color:inherit; font-family:inherit; text-align:left; cursor:pointer;}
+.tl-swcat-abrir svg{flex:none; width:16px; height:16px; color:var(--suave); transform:rotate(-90deg); transition:transform 0.2s;}
+.is-abierta > .tl-swcat-abrir svg{transform:none;}
+.tl-swcat-abrir strong{display:block; font-size:0.9rem;}
+.tl-swcat-abrir small{display:block; margin-top:1px; font-size:0.78rem; color:var(--suave);}
+.tl-swcat-fila > ul{grid-column:1 / -1; margin:0 -10px 0 0 !important; padding:2px 0 8px 36px !important;}
+.tl-swprod{display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 10px 7px 0; border-top:1px solid var(--linea); font-size:0.88rem;}
+.tl-swprod.is-off > span:first-child{color:var(--off);}
+.tl-swprod em{margin-left:4px; font-size:0.74rem; font-style:normal; font-weight:600; color:var(--suave);}
+.tl-swcat .tl-cat-txt{min-width:5.6em;}
 .tl-swec .tl-cat-txt{min-width:5.6em;}
 @media (max-width:600px){
   .tl-swec-caja{padding:14px 10px 8px;}
@@ -2627,6 +2660,12 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
   .tl-swec .tl-cat-txt{min-width:5.6em; text-align:center;}
   .tl-swec-ed{grid-column:2; grid-row:2; justify-self:start; padding:4px 12px;}
   .tl-swec--dentro{margin-left:14px;}
+  .tl-swcat{margin-left:10px; padding-left:6px;}
+  .tl-swcat-fila{padding-right:8px;}
+  .tl-swcat-fila > ul{margin-right:-8px !important; padding-left:32px !important;}
+  .tl-swprod{padding-right:8px;}
+  .tl-swcat .tl-cat-switch{flex-direction:column; gap:3px; font-size:0.72rem;}
+  .tl-swcat .tl-cat-txt{text-align:center;}
 }
 
 /* ---------- Avisos: formato, color y vista previa ---------- */

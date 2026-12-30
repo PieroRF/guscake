@@ -676,19 +676,28 @@
   const GRUPOS = {
     web: {
       titulo: "Página web",
-      texto: "Todo lo que se ve en guscake.cl. En «Secciones» enciendes o apagas cada parte con un botón.",
+      texto: "Todo lo que se ve en guscake.cl. En «Secciones» enciendes o apagas cada parte, en el orden de la página.",
       tabs: [
         ["secciones", "Secciones", vistaSecciones, "web"],
-        ["avisos", "Avisos", vistaHoja("avisos"), "web"],
         ["productos", "Catálogo", vistaInventario, "productos"],
-        ["cupones", "Cupones y ofertas", vistaCupones, "productos"],
         ["arma_torta", "Arma tu torta", vistaHoja("arma_torta"), "web"],
-        ["galeria", "Galería", vistaHoja("galeria"), "web"],
         ["cursos", "Cursos", vistaHoja("cursos"), "web"],
         ["banqueteria", "Banquetería", vistaHoja("banqueteria"), "web"],
-        ["faq", "Preguntas frecuentes", vistaHoja("faq"), "web"],
+        ["avisos", "Avisos", vistaHoja("avisos"), "web"],
+        ["cupones", "Cupones y ofertas", vistaCupones, "productos"],
+        ["galeria", "Galería", vistaHoja("galeria"), "web"],
         ["quiz", "Quiz", vistaQuiz, "web"],
+        ["faq", "Preguntas frecuentes", vistaHoja("faq"), "web"],
         ["ajustes", "Ajustes", vistaAjustes, "web"],
+      ],
+      // Lo que se ve arriba: pocas pestañas, y dentro de cada una sus partes (en el orden de la página).
+      // Las direcciones no cambian: «Cupones y ofertas» sigue siendo #/web/cupones.
+      carpetas: [
+        ["Secciones", ["secciones"]],
+        ["Productos", ["productos", "arma_torta", "cursos", "banqueteria"]],
+        ["Promociones", ["avisos", "cupones"]],
+        ["Contenido", ["galeria", "quiz", "faq"]],
+        ["Ajustes", ["ajustes"]],
       ],
     },
     costos: {
@@ -730,16 +739,25 @@
       const tabs = g.tabs.filter((x) => !x[3] || tienePermiso(x[3]));
       if (!tabs.length) { location.replace(location.pathname + "#/" + rutaInicial()); return; }
       const sub = tabs.find((x) => x[0] === subRuta()) || tabs[0];
+      // Cada carpeta con las partes que este usuario puede ver; sin carpetas, cada pestaña va sola.
+      const carpetas = (g.carpetas || tabs.map((x) => [x[1], [x[0]]]))
+        .map((c) => [c[0], c[1].map((k) => tabs.find((x) => x[0] === k)).filter(Boolean)]).filter((c) => c[1].length);
+      const carpeta = carpetas.find((c) => c[1].indexOf(sub) > -1);
+      const marca = (si) => (si ? ' class="is-activo" aria-current="page"' : "");
       main.innerHTML =
         '<div class="tl-grupo-cab' + (g.admin ? " tl-grupo-cab--admin" : "") + '">' +
         '<div class="tl-grupo-tit"><h1>' + (g.admin ? iconoRol("admin") : "") + esc(g.titulo) + "</h1><p>" + esc(g.texto) + "</p></div>" +
-        '<nav class="tl-subtabs" aria-label="' + esc(g.titulo) + '">' + tabs.map((x) =>
-          '<a href="#/' + clave + "/" + x[0] + '"' + (x === sub ? ' class="is-activo" aria-current="page"' : "") + ">" + esc(x[1]) + "</a>").join("") +
-        "</nav></div>" +
+        '<nav class="tl-subtabs" aria-label="' + esc(g.titulo) + '">' + carpetas.map((c) =>
+          '<a href="#/' + clave + "/" + c[1][0][0] + '" data-partes="' + c[1].map((x) => x[0]).join(" ") + '"' + marca(c === carpeta) + ">" + esc(c[0]) + "</a>").join("") + "</nav>" +
+        (carpeta[1].length > 1 ? '<nav class="tl-partes" aria-label="' + esc(carpeta[0]) + '">' + carpeta[1].map((x) =>
+          '<a href="#/' + clave + "/" + x[0] + '" data-parte="' + x[0] + '"' + marca(x === sub) + ">" + esc(x[1]) + "</a>").join("") + "</nav>" : "") +
+        "</div>" +
         '<div class="tl-sub">' + ESQUELETO.replace('<div class="tl-esq tl-esq--tit"></div><div class="tl-esq tl-esq--sub"></div>', "") + "</div>";
       // En pantallas angostas la pestaña abierta puede quedar fuera de la vista: se centra.
-      const barra = main.querySelector(".tl-subtabs"), abierta = barra.querySelector(".is-activo");
-      const centrar = () => { barra.scrollLeft = abierta.offsetLeft - barra.offsetLeft - (barra.clientWidth - abierta.offsetWidth) / 2; };
+      const centrar = () => main.querySelectorAll(".tl-subtabs, .tl-partes").forEach((barra) => {
+        const abierta = barra.querySelector(".is-activo");
+        if (abierta) barra.scrollLeft = abierta.offsetLeft - barra.offsetLeft - (barra.clientWidth - abierta.offsetWidth) / 2;
+      });
       centrar();
       document.title = sub[1] + " · " + g.titulo + " · Administración GusCake";
       if (clave === "web") leerSecciones().then(() => { if (vigente()) { marcarSubtabs(); centrar(); } });
@@ -748,13 +766,18 @@
   }
   // Las pestañas de secciones apagadas en la página llevan una marca «apagada».
   function marcarSubtabs() {
-    document.querySelectorAll('.tl-subtabs a[href^="#/web/"]').forEach((a) => {
-      const tab = a.getAttribute("href").split("/")[2];
-      const k = tab === "productos" ? "catalogo" : tab;
-      if (!SECCION_INFO[k]) return;
-      const off = SEC_WEB[k] === false;
-      a.classList.toggle("is-off", off);
-      a.title = off ? "Sección apagada en guscake.cl" : "";
+    if (rutaActual() !== "web") return;
+    const clave = (tab) => (tab === "productos" ? "catalogo" : tab);
+    const apagada = (tab) => !!SECCION_INFO[clave(tab)] && SEC_WEB[clave(tab)] === false;
+    document.querySelectorAll(".tl-partes a[data-parte]").forEach((a) => {
+      a.classList.toggle("is-off", apagada(a.dataset.parte));
+      a.title = apagada(a.dataset.parte) ? "Sección apagada en guscake.cl" : "";
+    });
+    // La pestaña de arriba lleva un punto rojo si alguna de sus partes está apagada.
+    document.querySelectorAll(".tl-subtabs a[data-partes]").forEach((a) => {
+      const off = a.dataset.partes.split(" ").filter(apagada).map((t) => SECCION_INFO[clave(t)].nombre);
+      a.classList.toggle("tiene-off", off.length > 0);
+      a.title = off.length ? "Apagado en guscake.cl: " + off.join(", ") : "";
     });
   }
   // Direcciones antiguas que ahora viven dentro de un grupo.
@@ -2025,18 +2048,32 @@
   // categorías encendidas y en temporada, en el mismo orden de la página. Las
   // categorías y productos nuevos aparecen solos. Devuelve [{ slug, nombre, productos }].
   const TEMPORADA_CAT = { navidad: "2026-12-24" };   // misma fecha que SEASON_DEADLINES en script.js
+  const enTemporada = (pr) => { const h = pr.hasta || TEMPORADA_CAT[pr.categoria]; return !h || hoyIso() <= h; };
+  // Orden de la vitrina, igual que en guscake.cl (aplicarOrdenVitrina y renderGrid en script.js): las
+  // categorías como se dejaron en el panel y, dentro de cada una, el orden manual o de menor a mayor precio.
+  const ES_PORCION = /^\s*(1\s+)?(porci[oó]n|trozo)(\s+de\s+torta)?\s*$/i;
+  function precioVitrina(pr) {
+    // La página ordena por el tamaño que viene elegido: el más barato que no sea una porción suelta.
+    const ops = (pr.opciones || []).filter((o) => num(o.price) > 0).sort((a, b) => num(a.price) - num(b.price));
+    const o = ops.find((x) => !ES_PORCION.test(x.label || "")) || ops[0];
+    return o ? num(o.price) : Infinity;
+  }
+  function categoriasEnOrden(filas) {
+    const base = Object.keys(CATEGORIAS_VITRINA);
+    const lugar = (c) => { const k = (filas || []).findIndex((x) => x.categoria === c); return k > -1 ? k : 1000 + base.indexOf(c); };
+    return base.slice().sort((a, b) => lugar(a) - lugar(b));
+  }
+  const esManual = (filas, c) => (filas || []).some((x) => x.categoria === c && /^s[ií]$/i.test(x.manual || ""));
+  function productosEnOrden(lista, c, manual) {
+    return lista.filter((p) => p.categoria === c).sort((a, b) => {
+      const pa = precioVitrina(a), pb = precioVitrina(b);
+      return (manual || pa === pb ? 0 : pa - pb) || (a.orden || 0) - (b.orden || 0) || a.id - b.id;
+    });
+  }
   function catalogoVenta(cat) {
-    const filas = cat.vitrina || [], base = Object.keys(CATEGORIAS_VITRINA), hoy = hoyIso();
-    const lugar = (c) => { const k = filas.findIndex((x) => x.categoria === c); return k > -1 ? k : 1000 + base.indexOf(c); };
-    const manual = (c) => filas.some((x) => x.categoria === c && /^s[ií]$/i.test(x.manual || ""));
-    const minimo = (pr) => { const l = (pr.opciones || []).map((o) => num(o.price)).filter((n) => n > 0); return l.length ? Math.min.apply(null, l) : Infinity; };
-    const vigente = (pr) => { const h = pr.hasta || TEMPORADA_CAT[pr.categoria]; return !h || hoy <= h; };
-    return base.filter((c) => !(cat.apagadas && cat.apagadas.has(c))).sort((a, b) => lugar(a) - lugar(b))
-      .map((c) => ({
-        slug: c, nombre: CATEGORIAS_VITRINA[c],
-        productos: cat.productos.filter((pr) => pr.categoria === c && vigente(pr))
-          .sort((a, b) => (manual(c) ? 0 : minimo(a) - minimo(b) || 0) || (a.orden || 0) - (b.orden || 0)),
-      })).filter((g) => g.productos.length);
+    return categoriasEnOrden(cat.vitrina).filter((c) => !(cat.apagadas && cat.apagadas.has(c)))
+      .map((c) => ({ slug: c, nombre: CATEGORIAS_VITRINA[c], productos: productosEnOrden(cat.productos.filter(enTemporada), c, esManual(cat.vitrina, c)) }))
+      .filter((g) => g.productos.length);
   }
   // Sección de un pedido (formulario y detalle): título con ícono, línea divisoria y su botón.
   const seccion = (icono, titulo, cuerpo, boton) => '<section class="tl-sec"><div class="tl-sec-cab"><h3>' + icono + titulo + "</h3>" + (boton || "") + "</div>" + cuerpo + "</section>";
@@ -2998,7 +3035,7 @@
               '<div class="tl-tabs tl-tabs--mini tl-rc-filtro" role="tablist">' + [["todos", "Todos"], ["sin", "Sin receta (" + (entradas.length - conReceta) + ")"], ["con", "Con receta"]]
                 .map((x) => '<button type="button" role="tab" data-filtro="' + x[0] + '" class="' + (EC.filtro === x[0] ? "is-activo" : "") + '">' + x[1] + "</button>").join("") + "</div></div>" +
               '<p class="tl-rc-ayuda">La receta es la <strong>preparación completa</strong> (toda la masa, todo el relleno). Cada producto se lleva la parte que le toca según su <strong>peso</strong>.</p>'
-            : '<div class="tl-vacio" style="margin-bottom:14px">Aún no hay productos en la vitrina. Cuando los agregues en <a href="#/web/productos">Página web → Productos</a> aparecerán aquí para completar su receta.</div>') +
+            : '<div class="tl-vacio" style="margin-bottom:14px">Aún no hay productos en la vitrina. Cuando los agregues en <a href="#/web/productos">Página web → Productos → Catálogo</a> aparecerán aquí para completar su receta.</div>') +
           grupos.map((g) => '<h3 class="tl-grupo">' + esc(CATEGORIAS_VITRINA[g.c] || g.c) + " <span>(" + g.items.filter((x) => x[0].receta).length + "/" + g.items.length + ")</span></h3>" +
             '<ul class="tl-lista">' + g.items.map((x) => x[0].receta
               ? filaReceta(x[0].receta, x[0], 'data-acc="receta" data-id="' + x[0].receta.id + '" data-e="' + x[1] + '"')
@@ -3536,18 +3573,8 @@
     // Orden de la vitrina: las categorías en el orden elegido y, dentro de cada una,
     // los productos por precio (como siempre) o en el orden manual que se haya elegido.
     const manual = new Set((vitrinaFilas || []).filter((f) => /^s[ií]$/i.test(f.manual || "")).map((f) => f.categoria));
-    function ordenCategorias() {
-      const base = Object.keys(CATEGORIAS_VITRINA);
-      const pos = new Map((vitrinaFilas || []).map((f, k) => [f.categoria, k]));
-      return base.slice().sort((a, b) => (pos.has(a) ? pos.get(a) : 1000 + base.indexOf(a)) - (pos.has(b) ? pos.get(b) : 1000 + base.indexOf(b)));
-    }
-    const precioMin = (p) => { const ps = (p.opciones || []).map((o) => num(o.price)).filter((n) => n > 0); return ps.length ? Math.min.apply(null, ps) : Infinity; };
-    function delaCategoria(cat, lista) {
-      const items = (lista || productos).filter((p) => p.categoria === cat);
-      return manual.has(cat)
-        ? items.sort((a, b) => (a.orden || 0) - (b.orden || 0) || a.id - b.id)
-        : items.sort((a, b) => precioMin(a) - precioMin(b) || (a.orden || 0) - (b.orden || 0));
-    }
+    const ordenCategorias = () => categoriasEnOrden(vitrinaFilas);
+    const delaCategoria = (cat, lista) => productosEnOrden(lista || productos, cat, manual.has(cat));
     async function guardarVitrina(cats) {
       const filas = cats.map((c) => ({ categoria: c, manual: manual.has(c) ? "si" : "no" }));
       try { await api.guardarContenido("vitrina", filas); }
@@ -3623,7 +3650,8 @@
               (g.items.length > 1 ? '<p class="tl-orden-modo">' + (esManual
                 ? 'Productos en el orden que elegiste. <button type="button" class="tl-enlace" data-acc="por-precio" data-slug="' + esc(g.c) + '">Volver a ordenar por precio</button>'
                 : "Productos ordenados por precio, de menor a mayor.") + "</p>" : "") +
-              (off ? '<p class="tl-cat-aviso">Apagada: ninguno de estos productos se muestra en la página. Enciéndela para volver a mostrarlos.</p>' : "") +
+              (off ? '<p class="tl-cat-aviso">Apagada: ninguno de estos productos se muestra en la página. Enciéndela para volver a mostrarlos.</p>'
+                : g.items.length && !g.items.some(enTemporada) ? '<p class="tl-cat-aviso">Terminó la temporada: aunque esté encendida, la página ya no muestra estos productos.</p>' : "") +
               (!g.items.length ? '<div class="tl-cat-vacia"><span>Esta categoría aún no tiene productos. No se muestra en la página hasta que tenga al menos uno.</span>' +
                 '<span class="tl-cat-vacia-acc"><button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="sumar-cat" data-slug="' + esc(g.c) + '">' + IC.mas + "Productos que ya existen</button>" +
                 '<button type="button" class="tl-btn tl-btn--oro tl-btn--sm" data-acc="nuevo" data-en="' + esc(g.c) + '">' + IC.mas + "Producto nuevo</button></span></div>" : "") +
@@ -3756,31 +3784,35 @@
       if (e.target.dataset.seccion) { await cambiarSeccion(e.target); return pintar(); }
       // Encender o apagar una categoría completa en la página
       const cat = e.target.dataset.catVis;
-      if (cat) {
-        const encender = e.target.checked;
-        e.target.disabled = true;
-        try {
-          if (encender) await api.borrarDonde("categorias_ocultas", "categoria", cat);
-          else await api.crear("categorias_ocultas", { categoria: cat }).catch((ex) => { if (!ex || ex.code !== "23505") throw ex; });
-          if (encender) apagadas.delete(cat); else apagadas.add(cat);
-          toast(encender ? CATEGORIAS_VITRINA[cat] + " encendida: se muestra en la página" : CATEGORIAS_VITRINA[cat] + " apagada: no se muestra en la página");
-        } catch (ex) { toast(errMsg(ex), true); }
-        return pintar();
-      }
+      if (cat) { await cambiarCategoria(e.target, cat, apagadas); return pintar(); }
       if (e.target.dataset.k !== "visible") return;
       const li = e.target.closest("[data-id]");
       const p = productos.find((x) => String(x.id) === li.dataset.id);
-      const valor = e.target.checked;
-      e.target.disabled = true;
-      try {
-        await api.actualizar("productos", p.id, { visible: valor, actualizado: new Date().toISOString() });
-        p.visible = valor;
-        toast(valor ? "«" + p.nombre + "» publicado en la vitrina" : "«" + p.nombre + "» oculto de la vitrina");
-        li.classList.toggle("is-oculto", !valor);
-        li.querySelector(".tl-prod-vis span").textContent = valor ? "En vitrina" : "Oculto";
-      } catch (ex) { e.target.checked = !valor; toast(errMsg(ex), true); }
-      finally { e.target.disabled = false; }
+      await cambiarVisible(e.target, p);
+      li.classList.toggle("is-oculto", !p.visible);
+      li.querySelector(".tl-prod-vis span").textContent = p.visible ? "En vitrina" : "Oculto";
     };
+  }
+  // Interruptores de una categoría y de un producto (Catálogo y Secciones).
+  async function cambiarCategoria(input, cat, apagadas) {
+    const encender = input.checked;
+    input.disabled = true;
+    try {
+      if (encender) await api.borrarDonde("categorias_ocultas", "categoria", cat);
+      else await api.crear("categorias_ocultas", { categoria: cat }).catch((ex) => { if (!ex || ex.code !== "23505") throw ex; });
+      if (encender) apagadas.delete(cat); else apagadas.add(cat);
+      toast(encender ? CATEGORIAS_VITRINA[cat] + " encendida: se muestra en la página" : CATEGORIAS_VITRINA[cat] + " apagada: no se muestra en la página");
+    } catch (ex) { toast(errMsg(ex), true); }
+  }
+  async function cambiarVisible(input, p) {
+    const valor = input.checked;
+    input.disabled = true;
+    try {
+      await api.actualizar("productos", p.id, { visible: valor, actualizado: new Date().toISOString() });
+      p.visible = valor;
+      toast(valor ? "«" + p.nombre + "» publicado en la vitrina" : "«" + p.nombre + "» oculto de la vitrina");
+    } catch (ex) { input.checked = !valor; toast(errMsg(ex), true); }
+    finally { input.disabled = false; }
   }
 
   function formCategoria(alGuardar) {
@@ -4128,11 +4160,26 @@
     marcarSubtabs();
   }
 
-  // Página web → Secciones: todos los interruptores juntos, en el orden del menú de la página.
+  // Página web → Secciones: todos los interruptores juntos, recorriendo guscake.cl de arriba hacia abajo.
+  // Dentro de Catálogo van sus categorías y productos, en el orden de la vitrina.
+  const ZONAS_WEB = [
+    ["Arriba de la página", ["avisos"]],
+    ["Menú de la página", ["historia", "catalogo", "encargos", "arma_torta", "galeria", "cursos", "banqueteria", "mayoristas"]],
+    ["Botón flotante y carrito", ["quiz", "pago"]],
+    ["Pie de página", ["faq"]],
+  ];
+  let catAbierta = "";   // categoría desplegada en Secciones
   async function vistaSecciones(main, vigente) {
-    await leerSecciones();
+    const conProductos = puedeEditar("productos");
+    const lee = (f) => (conProductos ? f().catch(() => null) : null);
+    const [productos, ocultas, nuevas, vitrina] = await Promise.all([
+      lee(() => api.listar("productos", { orden: ["orden", "id"] })), lee(() => api.listar("categorias_ocultas")),
+      lee(() => api.listar("categorias", { orden: ["orden", "creado"] })), lee(() => api.leerContenido("vitrina")), leerSecciones(),
+    ]);
     if (!vigente()) return;
-    const claves = Object.keys(SECCION_INFO);
+    if (conProductos) cargarCategorias(nuevas);
+    const apagadas = new Set((ocultas || []).map((c) => c.categoria));
+    const claves = [].concat.apply([], ZONAS_WEB.map((z) => z[1]));
     const encendida = (k) => SEC_WEB[k] !== false;
     const fila = (k) => {
       const s = SECCION_INFO[k], on = encendida(k);
@@ -4143,6 +4190,22 @@
         (s.editar ? '<a class="tl-swec-ed" href="#/web/' + s.editar + '" aria-label="Editar ' + esc(s.nombre) + '">Editar</a>' : "") +
         '<label class="tl-cat-switch"><input type="checkbox" role="switch" aria-label="' + esc(s.nombre) + '" data-seccion="' + k + '"' + (on ? " checked" : "") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (on ? "Encendido" : "Apagado") + "</span></label></li>";
     };
+    const interruptor = (dato, nombre, on, f) => '<label class="tl-cat-switch"><input type="checkbox" role="switch" aria-label="' + esc(nombre) + '" ' + dato + (on ? " checked" : "") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (on ? "Encendid" : "Apagad") + f + "</span></label>";
+    // Categorías de la vitrina: al presionar una se despliegan sus productos.
+    function filasCatalogo() {
+      if (!productos || !ocultas) return "";
+      const cats = categoriasEnOrden(vitrina).map((c) => [c, productosEnOrden(productos, c, esManual(vitrina, c))]).filter((g) => g[1].length);
+      if (!cats.length) return "";
+      const cerrado = !encendida("catalogo");
+      return '<li class="tl-swcat' + (cerrado ? " is-cerrado" : "") + '"><ul>' + cats.map(([c, l]) => {
+        const on = !apagadas.has(c), abierta = catAbierta === c, ven = l.filter((p) => p.visible && enTemporada(p)).length;
+        const nota = !on ? "No se muestra en la vitrina" : !l.some(enTemporada) ? "Terminó la temporada: la página ya no la muestra" : ven === l.length ? ven + (ven === 1 ? " producto a la vista" : " productos a la vista") : ven + " de " + l.length + " a la vista";
+        return '<li class="tl-swcat-fila' + (on ? "" : " is-off") + (abierta ? " is-abierta" : "") + '"><button type="button" class="tl-swcat-abrir" data-abrir-cat="' + esc(c) + '" aria-expanded="' + abierta + '">' + IC.abajo +
+          "<span><strong>" + esc(CATEGORIAS_VITRINA[c]) + "</strong><small>" + nota + "</small></span></button>" + interruptor('data-cat-vis="' + esc(c) + '"', CATEGORIAS_VITRINA[c], on, "a") +
+          (abierta ? "<ul>" + l.map((p) => '<li class="tl-swprod' + (p.visible ? "" : " is-off") + '"><span>' + esc(p.nombre) + (p.agotado || /^agotado$/i.test(p.etiqueta || "") ? ' <em>Agotado</em>' : "") + "</span>" +
+            interruptor('data-prod-vis="' + p.id + '"', p.nombre, p.visible, "o") + "</li>").join("") + "</ul>" : "") + "</li>";
+      }).join("") + "</ul></li>";
+    }
     function pintar() {
       const off = claves.filter((k) => !encendida(k));
       main.innerHTML =
@@ -4150,12 +4213,28 @@
         '<div class="tl-head-btns"><a class="tl-btn tl-btn--sec" href="../" target="_blank" rel="noopener">Ver la página</a></div></div>' +
         '<div class="tl-swec-menu"><small>Así se ve el menú</small><div>' + claves.filter((k) => SECCION_INFO[k].menu).map((k) => "<span" + (encendida(k) ? "" : ' class="is-off"') + ">" + esc(SECCION_INFO[k].nombre) + "</span>").join("") + "</div></div>" +
         '<p class="tl-swec-res' + (off.length ? " is-off" : "") + '" role="status">' + (off.length ? "<strong>" + (off.length === 1 ? "1 apagada" : off.length + " apagadas") + ":</strong> " + esc(off.map((k) => SECCION_INFO[k].nombre).join(", ")) : "<strong>Todo encendido</strong>") + "</p>" +
-        '<section class="tl-card tl-swec-caja"><h2>Menú de la página</h2><ul>' + claves.filter((k) => SECCION_INFO[k].menu || SECCION_INFO[k].dentro).map(fila).join("") + "</ul></section>" +
-        '<section class="tl-card tl-swec-caja"><h2>También en la página</h2><ul>' + claves.filter((k) => !SECCION_INFO[k].menu && !SECCION_INFO[k].dentro).map(fila).join("") + "</ul></section>";
+        ZONAS_WEB.map(([titulo, ks]) => '<section class="tl-card tl-swec-caja"><h2>' + titulo + "</h2><ul>" + ks.map((k) => fila(k) + (k === "catalogo" ? filasCatalogo() : "")).join("") + "</ul></section>").join("");
     }
     pintar();
+    main.onclick = (e) => {
+      const b = e.target.closest("[data-abrir-cat]");
+      if (!b) return;
+      const c = b.dataset.abrirCat;
+      catAbierta = catAbierta === c ? "" : c;
+      pintar();
+      main.querySelector('[data-abrir-cat="' + c + '"]').focus({ preventScroll: true });
+    };
     main.onchange = async (e) => {
-      const k = e.target.dataset.seccion;
+      const d = e.target.dataset, k = d.seccion;
+      if (d.catVis || d.prodVis) {
+        if (d.catVis) await cambiarCategoria(e.target, d.catVis, apagadas);
+        else await cambiarVisible(e.target, productos.find((p) => String(p.id) === d.prodVis));
+        if (!vigente()) return;
+        pintar();
+        const mismo = main.querySelector(d.catVis ? '[data-cat-vis="' + d.catVis + '"]' : '[data-prod-vis="' + d.prodVis + '"]');
+        if (mismo) mismo.focus({ preventScroll: true });
+        return;
+      }
       if (!k) return;
       await cambiarSeccion(e.target);
       if (!vigente()) return;
