@@ -263,6 +263,7 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
 - Ábrelo, confírmalo con el cliente por WhatsApp, completa lo que falte (hora, abono) y pulsa **Marcar como revisado**. Si lo editas y guardas, también queda como revisado.
 - El precio que llega es el estimado de la página. Las cotizaciones de banquetería llegan como «Banquetería: N unidades (cotización)», con el detalle de productos.
 - Si un cliente no termina de enviar el WhatsApp, el pedido igual queda anotado. Si no se concreta, pulsa **Eliminar → Pedido cancelado**.
+- Todos los pedidos de la página exigen **36 horas de anticipación** (también los del carrito que se envían por WhatsApp; Banquetería, 3 días). El cliente elige la **hora** entre las 09:00 y las 18:30, o «Por coordinar», y llega anotada en el pedido.
 - Protección contra abusos: como máximo 40 pedidos web por hora y 3 por teléfono cada 10 minutos. Si alguien pulsa dos veces, no se duplica.
 
 **Pedidos repetidos**

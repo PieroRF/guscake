@@ -252,7 +252,7 @@ const plata = (n: number) => "$" + new Intl.NumberFormat("es-CL").format(n);
 // La fecha de entrega: con anticipación, sin domingos ni días bloqueados.
 function revisarFecha(fecha: string, bloqueos: Fila[]) {
   if (!ES_FECHA.test(fecha) || Number.isNaN(Date.parse(fecha)) || masDias(fecha, 0) !== fecha) throw new Aviso("Elige la fecha de entrega.", "fecha");
-  if (!alcanza(fecha)) throw new Aviso(`Para pagar en línea necesitamos ${HORAS_ANTICIPACION} horas de anticipación. Elige otra fecha o escríbenos por WhatsApp.`, "fecha");
+  if (!alcanza(fecha)) throw new Aviso(`Los pedidos se encargan con al menos ${HORAS_ANTICIPACION} horas de anticipación. Elige otra fecha.`, "fecha");
   if (esDomingo(fecha)) throw new Aviso("Los domingos no hacemos entregas. Elige otro día.", "fecha");
   if (diaBloqueado(fecha, bloqueos)) throw new Aviso("Ese día no recibimos pedidos. Elige otra fecha.", "fecha");
   if (fecha > masDias(isoChile(new Date()), DIAS_MAXIMO)) throw new Aviso("Esa fecha está muy lejos para pagar en línea. Escríbenos por WhatsApp.", "fecha");
@@ -279,6 +279,8 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
   // Fecha
   const fecha = digital ? isoChile(new Date()) : String(d.fecha ?? "");
   if (!digital) revisarFecha(fecha, c.bloqueos);
+  // Hora elegida en la boleta, en horario de atención ("" = por coordinar).
+  const hora = !digital && /^(09|1[0-8]):[03]0$/.test(String(d.hora ?? "")) ? String(d.hora) : "";
 
   // Entrega
   const entrega = !digital && d.entrega === "delivery" ? "delivery" : "retiro";
@@ -334,7 +336,7 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
   const vence = new Date(Date.now() + MINUTOS_PARA_PAGAR * 60e3);
   const linea = (it: Item) => `${it.nombre}${!it.opcion || /^precio único$/i.test(it.opcion) ? "" : ` (${it.opcion})`}${it.nota ? ` “${it.nota}”` : ""}`;
   const datos = {
-    cliente, telefono, fecha, entrega, direccion, items, cupon, descuento, costo_despacho: envio, total, digital,
+    cliente, telefono, fecha, hora, entrega, direccion, items, cupon, descuento, costo_despacho: envio, total, digital,
     producto: items.map((it) => it.slug === "placa" ? `1x Placa “${it.nota}”` : `${it.cantidad}x ${it.nombre} (${it.opcion})`).join(", ").slice(0, 200),
     detalle: items.map((it) => `${it.cantidad} × ${linea(it)} — ${plata(it.precio * it.cantidad)}`).join("\n").slice(0, 2000),
   };
@@ -664,7 +666,7 @@ async function link(db: Db, d: Record<string, unknown>, req: Request) {
     lista.reduce((s, it) => s + it.precio * it.cantidad, 0) - (p.descuento || 0) + (p.costo_despacho || 0) === p.total;
   const items = lista.length ? lista.map((it) => (cuadra ? it : { ...it, precio: 0 })) : [{ slug: "", nombre: p.producto, opcion: "", precio: 0, cantidad: 1 }];
   const datos = {
-    cliente: p.cliente, telefono: p.telefono, fecha: p.fecha_entrega, entrega: p.entrega, direccion: p.direccion, items,
+    cliente: p.cliente, telefono: p.telefono, fecha: p.fecha_entrega, hora: String(p.hora_entrega ?? "").slice(0, 5), entrega: p.entrega, direccion: p.direccion, items,
     cupon: p.cupon ?? "", descuento: cuadra ? p.descuento || 0 : 0, costo_despacho: cuadra ? p.costo_despacho || 0 : 0,
     total: p.total, abono: p.abono || 0, producto: p.producto, detalle: p.detalle ?? "", por: quien.user.id,
   };
@@ -761,7 +763,7 @@ async function estado(db: Db, d: Record<string, unknown>) {
   // Nada de nombre, teléfono ni dirección: el enlace podría compartirse.
   return {
     estado: f.estado, pasarela: NOMBRE[f.pasarela], prueba: f.modo !== "real", total: f.total, pedido: f.pedido_id,
-    fecha: f.datos.fecha, entrega: f.datos.entrega, costo_despacho: f.datos.costo_despacho, descuento: f.datos.descuento,
+    fecha: f.datos.fecha, hora: f.datos.hora ?? "", entrega: f.datos.entrega, costo_despacho: f.datos.costo_despacho, descuento: f.datos.descuento,
     items: f.datos.items.map((it: Item) => ({ nombre: it.nombre, opcion: it.opcion, cantidad: it.cantidad, precio: it.precio, ...(it.slug === "placa" && { nota: it.nota }) })),
     url: porPagar ? f.url : "",
     // Solo cursos: la página del pago no habla de retiro ni de fecha.

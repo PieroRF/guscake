@@ -26,7 +26,7 @@
   // Encabezado con el logo (y una marca con el resultado) y el contenido debajo.
   function pintar(tipo, icono, titulo, html, r) {
     const entrega = !r || !r.items || !(r.fecha || r.digital) || r.motivo && r.estado !== "aprobado" ? ""
-      : r.digital ? IC.archivo + "Archivo PDF por WhatsApp" : IC.entrega + "<span>" + (r.entrega === "delivery" ? "Entrega a domicilio" : "Retiro en tienda") + " · <b>" + dia(r.fecha) + "</b></span>";
+      : r.digital ? IC.archivo + "Archivo PDF por WhatsApp" : IC.entrega + "<span>" + (r.entrega === "delivery" ? "Entrega a domicilio" : "Retiro en tienda") + " · <b>" + dia(r.fecha) + (r.hora ? ", " + esc(r.hora) : "") + "</b></span>";
     caja.innerHTML = '<header class="pago-cab">' +
       '<a class="pago-logo" href="../" aria-label="GusCake, ir al inicio"><img src="../img/logo-icon.png" alt="" width="104" height="104">' +
       (icono ? `<span class="pago-marca pago-marca--${tipo}" aria-hidden="true">${icono}</span>` : "") + "</a>" +
@@ -137,9 +137,9 @@
       }
       return pintar("si", "✓", "¡Pago recibido!",
         (r.enlace ? "<p>¡Gracias! Tu pago quedó registrado en tu pedido.</p>" : r.digital ? "<p>¡Gracias por tu compra! Te enviaremos el <b>PDF por WhatsApp</b> dentro de 24 horas en días de atención.</p>"
-          : `<p>Tu pedido quedó confirmado. Te escribiremos por WhatsApp para coordinar la hora de entrega${r.cursos ? " y enviarte el curso" : ""}.</p>`) + detalle(r) +
+          : `<p>Tu pedido quedó confirmado. Te escribiremos por WhatsApp para ${r.hora ? "confirmar la entrega" : "coordinar la hora de entrega"}${r.cursos ? " y enviarte el curso" : ""}.</p>`) + detalle(r) +
         "<p>Guarda una captura de esta pantalla.</p>" + (r.digital ? wa(`¡Hola! Pagué en línea ${pedidoDe(r)}. ¿Me envían el PDF?`, "Pedir mi PDF por WhatsApp", true)
-          : wa(`¡Hola! Pagué en línea ${pedidoDe(r)}. ${r.enlace ? "¡Gracias!" : "¿Coordinamos la hora?"}`, r.enlace ? "Avisar por WhatsApp" : "Coordinar la hora por WhatsApp", true)) + inicio("Volver a la vitrina"), r);
+          : wa(`¡Hola! Pagué en línea ${pedidoDe(r)}. ${r.enlace || r.hora ? "¡Gracias!" : "¿Coordinamos la hora?"}`, r.enlace || r.hora ? "Avisar por WhatsApp" : "Coordinar la hora por WhatsApp", true)) + inicio("Volver a la vitrina"), r);
     }
     if (r.estado === "pendiente") return pintar("duda", "…", "Tu pago está en revisión", `<p>${esc(r.pasarela || "La pasarela de pago")} todavía lo está revisando. <b>No pagues de nuevo.</b> Cuando se apruebe, tu pedido quedará confirmado y te escribiremos.</p>` + detalle(r) + wa("Hola, hice un pago en línea y aparece en revisión.", "Escribir por WhatsApp", true) + inicio("Volver a la vitrina"), r);
     if (r.estado === "rechazado") return pintar("no", "✕", "El pago no se aprobó", "<p>No se hizo ningún cobro. Puedes intentar con otra tarjeta o medio de pago.</p>" + detalle(r) + (reintentar(r) || inicio("Intentar de nuevo", true)) + wa("Hola, no pude pagar en línea mi pedido. ¿Me ayudan?", "Pedir ayuda por WhatsApp") + (r.url ? inicio("Volver a mi boleta") : ""), r);

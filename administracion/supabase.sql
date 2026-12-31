@@ -631,6 +631,8 @@ declare
   v_envio    int := 0;   -- despacho según la comuna (despacho.js); ya viene sumado en el total
   v_bloqueo  text;
   v_gemelo   jsonb;
+  -- Hora elegida en la boleta (vacía = por coordinar).
+  v_hora     time := case when datos->>'hora' ~ '^(09|1[0-8]):[03]0$' then (datos->>'hora')::time end;
 begin
   begin v_fecha := (datos->>'fecha')::date; exception when others then v_fecha := null; end;
   begin v_total := greatest(0, least(round(coalesce((datos->>'total')::numeric, 0)), 10000000))::int; exception when others then v_total := 0; end;
@@ -684,24 +686,30 @@ begin
    where origen = 'web' and cliente = upper(v_cliente) and producto = v_producto and fecha_entrega = v_fecha
      and creado > now() - interval '15 minutes' and estado <> 'cancelado'
    limit 1;
-  if v_id is not null then return v_id; end if;
+  if v_id is not null then
+    -- Si lo reenvía con otra hora, vale la última (mientras el equipo no lo haya revisado).
+    update public.pedidos set hora_entrega = v_hora
+     where id = v_id and not web_revisado and telefono = v_tel and v_hora is not null and hora_entrega is distinct from v_hora;
+    return v_id;
+  end if;
   -- Si el equipo ya lo ingresó en el panel, tampoco: se deja anotado en ese pedido.
   v_gemelo := jsonb_build_object('cliente', v_cliente, 'telefono', v_tel, 'producto', v_producto, 'detalle', v_detalle,
-                                 'fecha', v_fecha, 'entrega', v_entrega, 'direccion', v_dir, 'items', v_items);
+                                 'fecha', v_fecha, 'hora', to_char(v_hora, 'HH24:MI'), 'entrega', v_entrega, 'direccion', v_dir, 'items', v_items);
   v_id := public.pedido_gemelo(v_gemelo, v_total, true);
   if v_id is not null then
     update public.pedidos p
        set notas = btrim(p.notas || E'\nEl cliente también lo envió desde guscake.cl: no se creó otro pedido.' || public.datos_distintos(p, v_gemelo), E'\n')
      where p.id = v_id and position('también lo envió desde guscake.cl' in p.notas) = 0;
+    update public.pedidos set hora_entrega = v_hora where id = v_id and hora_entrega is null and v_hora is not null;
     return v_id;
   end if;
 
   insert into public.pedidos (cliente, telefono, producto, detalle, fecha_entrega, entrega, direccion,
                               total, abono, estado, pago, notas, origen, web_revisado, web_notificado, creado_por,
-                              items, cupon, descuento, costo_despacho)
+                              items, cupon, descuento, costo_despacho, hora_entrega)
   values (v_cliente, v_tel, v_producto, v_detalle, v_fecha, v_entrega, case when v_entrega = 'delivery' then v_dir else '' end,
           v_total, 0, 'pendiente', 'pendiente', v_notas, 'web', false, false, null,
-          v_items, v_cupon, v_desc, v_envio)
+          v_items, v_cupon, v_desc, v_envio, v_hora)
   returning id into v_id;
   return v_id;
 end $$;
@@ -1304,6 +1312,8 @@ language sql stable set search_path = public as $$
            case when d->>'entrega' = 'delivery' then ', con despacho a ' || coalesce(d->>'direccion', '') else ', con retiro' end || '.'
       when p.entrega = 'delivery' and public.texto_simple(p.direccion) <> public.texto_simple(d->>'direccion')
       then E'\nDirección que escribió en la página: ' || coalesce(d->>'direccion', '') || '.' else '' end ||
+    case when p.hora_entrega is not null and coalesce(d->>'hora', '') <> '' and to_char(p.hora_entrega, 'HH24:MI') <> d->>'hora'
+      then E'\nHora que eligió en la página: ' || (d->>'hora') || '.' else '' end ||
     case when btrim(coalesce(d->>'detalle', '')) <> '' and position(public.texto_simple(d->>'detalle') in public.texto_simple(p.detalle)) = 0
       then E'\nDetalle que escribió en la página: ' || left(btrim(d->>'detalle'), 600) else '' end;
 $$;
@@ -1489,6 +1499,7 @@ begin
              set pago = 'pagado',
                  notas = btrim(notas || E'\n' || v_nota || E'\nSe unió a este pedido, que ya estaba en el panel: no se creó otro.' || public.datos_distintos(p, d), E'\n'),
                  telefono = case when telefono = '' then coalesce(d->>'telefono', '') else telefono end,
+                 hora_entrega = coalesce(hora_entrega, nullif(d->>'hora', '')::time),
                  pago_pasarela = v.pasarela, pago_id = p_pago_id, pago_operacion = '', pago_estado = 'aprobado',
                  pago_devuelto = coalesce(p_devuelto, 0), pago_prueba = false,
                  web_revisado = case when origen = 'web' then false else web_revisado end
@@ -1515,10 +1526,10 @@ begin
     end if;
     insert into public.pedidos (cliente, telefono, producto, detalle, fecha_entrega, entrega, direccion,
                                 total, abono, estado, pago, notas, origen, web_revisado, web_notificado, creado_por,
-                                items, cupon, descuento, costo_despacho, pago_pasarela, pago_id, pago_estado, pago_devuelto, pago_prueba)
+                                items, cupon, descuento, costo_despacho, pago_pasarela, pago_id, pago_estado, pago_devuelto, pago_prueba, hora_entrega)
     values (d->>'cliente', d->>'telefono', case when v.modo = 'prueba' then 'PRUEBA · ' else '' end || (d->>'producto'), d->>'detalle',
             (d->>'fecha')::date, d->>'entrega', d->>'direccion', v.total, 0, 'pendiente', 'pagado', v_nota, 'web', false, false, null,
-            d->'items', d->>'cupon', (d->>'descuento')::int, (d->>'costo_despacho')::int, v.pasarela, p_pago_id, 'aprobado', coalesce(p_devuelto, 0), v.modo = 'prueba')
+            d->'items', d->>'cupon', (d->>'descuento')::int, (d->>'costo_despacho')::int, v.pasarela, p_pago_id, 'aprobado', coalesce(p_devuelto, 0), v.modo = 'prueba', nullif(d->>'hora', '')::time)
     returning id into v_id;
     update public.pagos_web set estado = 'aprobado', pago_id = p_pago_id, pedido_id = v_id where ref = p_ref;
     return v_id;
