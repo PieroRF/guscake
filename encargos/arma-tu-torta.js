@@ -43,7 +43,10 @@ async function leerContenidoPanel(clave) {
 
 const ARMA_TORTA_AJUSTES = {
   mensajeMax: 28,          // largo máximo del mensaje escrito en la torta
-  anticipacionDias: 2,     // fecha más próxima que se puede elegir (48 horas)
+  // Anticipación mínima, contada hasta la apertura del día de entrega. Es la misma
+  // regla de administracion/funcion-pagos.ts: si la cambias, cámbiala en los dos.
+  anticipacionHoras: 36,
+  horaApertura: 9,
   whatsapp: "56920679622",
   // Extra "Placa con mensaje". El mismo precio está en script.js y en
   // administracion/funcion-pagos.ts (PLACA): si lo cambias, cámbialo en los tres.
@@ -263,7 +266,8 @@ const TORTA_RESPALDO = [
     // ---------- Fechas ----------
     const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     const minDate = new Date();
-    minDate.setDate(minDate.getDate() + A.anticipacionDias);
+    minDate.setHours(minDate.getHours() + A.anticipacionHoras);
+    if (minDate > new Date(minDate.getFullYear(), minDate.getMonth(), minDate.getDate(), A.horaApertura)) minDate.setDate(minDate.getDate() + 1);
     const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
     const MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
     const fechaLarga = (iso) => {
@@ -360,7 +364,7 @@ const TORTA_RESPALDO = [
             <label class="at-field">
               <span>¿Para cuándo la necesitas? <small class="at-required">(obligatorio)</small></span>
               <input type="date" id="atFecha" min="${isoDate(minDate)}" required>
-              <small class="at-hint" id="atFechaHint">Pide con al menos 48 horas de anticipación. Entregamos de lunes a sábado.</small>
+              <small class="at-hint" id="atFechaHint">Pide con al menos ${A.anticipacionHoras} horas de anticipación. Entregamos de lunes a sábado.</small>
             </label>
             <label class="at-field">
               <span>Mensaje escrito en la torta <small>(opcional, sin costo)</small></span>
@@ -749,7 +753,7 @@ const TORTA_RESPALDO = [
       } catch (e) { /* sin conexión */ }
     }
 
-    const FECHA_AYUDA = "Pide con al menos 48 horas de anticipación. Entregamos de lunes a sábado.";
+    const FECHA_AYUDA = `Pide con al menos ${A.anticipacionHoras} horas de anticipación. Entregamos de lunes a sábado.`;
     fechaInput.addEventListener("change", () => {
       const v = fechaInput.value;
       fechaHint.classList.remove("is-error");
@@ -758,7 +762,7 @@ const TORTA_RESPALDO = [
       if (v) {
         const [y, m, d] = v.split("-").map(Number);
         if (v < isoDate(minDate)) {
-          fechaHint.textContent = "Necesitamos al menos 48 horas para prepararla. Elige una fecha posterior.";
+          fechaHint.textContent = `Necesitamos al menos ${A.anticipacionHoras} horas para prepararla. Elige desde el ${fechaLarga(isoDate(minDate))}.`;
           fechaHint.classList.add("is-error");
           fechaInput.value = "";
         } else if (new Date(y, m - 1, d).getDay() === 0) {

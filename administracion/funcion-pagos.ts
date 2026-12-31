@@ -38,7 +38,7 @@
 // =====================================================================
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const HORAS_ANTICIPACION = 48;   // solo para pagos en línea
+const HORAS_ANTICIPACION = 36;   // solo para pagos en línea (Arma tu torta usa la misma: encargos/arma-tu-torta.js)
 const HORA_APERTURA = 9;         // el plazo se cuenta hasta la apertura (09:00) del día de entrega
 const DIAS_MAXIMO = 120;
 const MINUTOS_PARA_PAGAR = 60;
@@ -589,7 +589,7 @@ async function revisarMP(db: Db, id: string, avisada = "") {
 
 // ---------------------------------------------------------------------
 // Link de pago: el equipo aprueba un pedido del panel y le manda al cliente
-// un link para pagar lo que falta. Aquí no rigen las 48 horas ni el
+// un link para pagar lo que falta. Aquí no rigen las 36 horas ni el
 // interruptor del panel: lo aprobó una persona del equipo.
 // ---------------------------------------------------------------------
 type Pedido = { id: number; total: number; abono: number; pago: string; estado: string };

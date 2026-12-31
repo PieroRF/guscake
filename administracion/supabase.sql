@@ -337,6 +337,10 @@ update public.contenido
  where clave = 'avisos'
    and exists (select 1 from jsonb_array_elements(filas) f where coalesce(f->>'tipo', '') not in ('navidad', 'anonuevo', 'promo', 'aviso'));
 grant select, insert, update, delete on public.contenido to authenticated;
+-- La anticipación mínima bajó de 48 a 36 horas: se corrige en las preguntas frecuentes guardadas.
+update public.contenido
+   set filas = replace(filas::text, 'al menos 48 horas de anticipación', 'al menos 36 horas de anticipación')::jsonb, actualizado = now()
+ where clave = 'faq' and position('al menos 48 horas de anticipación' in filas::text) > 0;
 
 -- Fotos de los productos (almacenamiento público de solo lectura).
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)

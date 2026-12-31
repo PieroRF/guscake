@@ -158,7 +158,7 @@ En **Página web → Ajustes → Avisos de entregas → Enviar los correos de av
 - **Mi perfil → Enviar un aviso de prueba** manda la prueba a los correos de la lista.
 
 ### 16. Pago en línea con Mercado Pago
-El cliente paga el 100% en la boleta de la página, para entregas con 48 horas de anticipación o más. El pedido entra al panel, ya pagado, solo cuando Mercado Pago confirma el pago. Otras comunas, productos «Por encargo», Arma tu torta y Banquetería siguen por WhatsApp.
+El cliente paga el 100% en la boleta de la página, para entregas con 36 horas de anticipación o más (contadas hasta las 09:00 del día de entrega: hasta las 21:00 se puede pedir para pasado mañana). El pedido entra al panel, ya pagado, solo cuando Mercado Pago confirma el pago. Otras comunas, productos «Por encargo», Arma tu torta y Banquetería siguen por WhatsApp.
 
 > ⚠️ El **Access Token** y la **clave secreta** van solo en los secretos de Supabase. Nunca en un archivo de la página, un correo o un chat.
 
@@ -193,7 +193,7 @@ El cliente paga el 100% en la boleta de la página, para entregas con 48 horas d
 2. Pulsa el ícono de la cadena 🔗 (**Enviar link de pago**), junto a **Comprobante**, y luego **Enviar por WhatsApp**. El mensaje ya lleva el monto y el link. También puedes copiarlo.
 3. El cliente abre el link, escribe su correo y paga. El pedido queda **pagado solo** y aparece un aviso en el panel.
 - Cobra lo que falta: el total menos el abono. Dura 24 horas; si se vence o cambias el total, vuelve a pulsar el botón y envía el nuevo.
-- Funciona aunque el **Pago en línea** esté desactivado para los clientes, y no exige las 48 horas. Solo con Mercado Pago y en modo real.
+- Funciona aunque el **Pago en línea** esté desactivado para los clientes, y no exige las 36 horas. Solo con Mercado Pago y en modo real.
 - Si el cliente ya te transfirió, márcalo como pagado: el link deja de servir. Si alcanzó a pagar dos veces, el pedido dice **PAGO REPETIDO** en las notas y debes devolver uno.
 - Necesita el `supabase.sql` y el `funcion-pagos.ts` actualizados (en ese orden).
 
