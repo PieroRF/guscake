@@ -38,7 +38,7 @@
 // =====================================================================
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const HORAS_ANTICIPACION = 36;   // solo para pagos en línea (Arma tu torta usa la misma: encargos/arma-tu-torta.js)
+const HORAS_ANTICIPACION = 36;   // solo para pagos en línea
 const HORA_APERTURA = 9;         // el plazo se cuenta hasta la apertura (09:00) del día de entrega
 const DIAS_MAXIMO = 120;
 const MINUTOS_PARA_PAGAR = 60;
@@ -53,7 +53,7 @@ const DESPACHO: Record<string, number> = {
   "San Pedro de la Paz": 3000,
   "Chiguayante": 5000,
 };
-// Extra «Placa personalizada de chocolate» de la boleta: el mismo precio que PLACA en script.js y en encargos/arma-tu-torta.js.
+// Extra «Placa personalizada de chocolate» de la boleta: el mismo precio que PLACA en script.js.
 const PLACA = { precio: 1000, palabras: 3, nombre: "Placa personalizada de chocolate" };
 // Cursos con que parte la página: los mismos de secciones.js. Dejan de usarse en
 // cuanto se guardan los cursos en el panel (Página web → Cursos).
@@ -230,7 +230,6 @@ async function calcularItems(db: Db, lista: unknown, c: Record<string, Fila[]>):
     if (!p || !p.visible || p.agotado || /^agotado$/i.test(etiqueta) || apagadas.has(p.categoria) || (limite && hoy > limite)) {
       throw new Aviso(`«${nombre}» ya no está disponible. Quítalo de la boleta para continuar.`);
     }
-    if (/^(solo )?por encargo$/i.test(etiqueta)) throw new Aviso(`«${nombre}» se vende solo por encargo: coordínalo por WhatsApp.`);
     const opcion = String(pedido?.opcion ?? "").trim();
     // Mismos tamaños que muestra la vitrina: los 6 primeros, con precio, de menor a mayor.
     const op = (Array.isArray(p.opciones) ? p.opciones : []).slice(0, 6)

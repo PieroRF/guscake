@@ -1687,10 +1687,9 @@ html:not(.no-splash) .hero-in{
 }
 /* Cada etiqueta tiene su propio color e ícono, para no confundirlas:
      Destacado café y dorado ★ · Nuevo verde ✨ · Edición limitada morado ⏳
-     Por encargo azul 📅 · Agotado gris ✕ (esquinas rectas) · Próximamente turquesa 🔔
+     Agotado gris ✕ (esquinas rectas) · Próximamente turquesa 🔔
      Oferta rojo (.product-oferta) · cualquier otro texto, dorado. */
 .product-tag--nuevo::before,
-.product-tag--encargo::before,
 .product-tag--agotado::before,
 .product-tag--soon::before{margin-right:5px;}
 /* con oferta a la derecha, la etiqueta baja a la otra esquina para que no se tapen */
@@ -1931,36 +1930,6 @@ html:not(.no-splash) .hero-in{
   cursor:not-allowed;
   transform:none;
 }
-/* Producto "Por encargo" (etiqueta "Por encargo" en la planilla): foto en blanco y negro
-   para mostrar que no está en la vitrina del día a día; al pasar el cursor recupera un
-   poco de color. El botón "Encargar" lleva al formulario de pedidos especiales. */
-.product-card--encargo .product-photo{
-  filter:grayscale(1) contrast(1.05);
-  transition:filter 0.5s var(--ease);
-}
-.product-card--encargo:hover .product-photo{filter:grayscale(0.55) contrast(1.05);}
-.product-tag--encargo{
-  z-index:2; /* el filtro gris de la foto la dibujaría encima de la etiqueta */
-  background:#1D5FB4;
-  color:#ffffff;
-  box-shadow:0 4px 12px rgba(29,95,180,0.4);
-}
-.product-tag--encargo::before{content:"📅";}
-.encargo-btn{
-  display:inline-block;
-  background:transparent;
-  color:var(--espresso);
-  border:1.5px solid var(--espresso);
-  border-radius:8px;
-  padding:7px 13px;
-  font-family:var(--font-mono);
-  font-size:0.78rem;
-  text-decoration:none;
-  cursor:pointer;
-  transition:background 0.35s var(--ease), color 0.35s var(--ease), transform 0.3s var(--ease);
-}
-.encargo-btn:hover{background:var(--espresso); color:var(--cream); transform:translateY(-1px);}
-
 /* ---------- NOSOTROS ---------- */
 .nosotros{
   padding:96px 0;
@@ -3819,7 +3788,7 @@ html.legal-modal-open{overflow:hidden;}
   .hero-actions, .hero-facts{justify-content:flex-start;}
 }
 main :is(.hero-text, .historia-texto, .nosotros-copy p, .pedidos-text, .chef-bio,
-         .banqueteria-texto, .armatorta-sub, .legal-lead, .legal-doc p, .legal-doc li){
+         .banqueteria-texto, .legal-lead, .legal-doc p, .legal-doc li){
   text-align:justify;
   text-align-last:left;
   -webkit-hyphens:auto;

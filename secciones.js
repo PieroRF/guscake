@@ -17,14 +17,13 @@
   const URL_BASE = "https://qnouwlstcidixjdqzbpk.supabase.co";
   const CLAVE = "sb_publishable_UTjz04Yr4UYXg9wlzpcQJQ_FiihhVt8";
   const CACHE = "gc_secciones";
-  const SECCIONES = ["historia", "catalogo", "encargos", "arma_torta", "galeria", "cursos", "banqueteria", "mayoristas", "faq", "quiz", "avisos"];
+  const SECCIONES = ["historia", "catalogo", "galeria", "cursos", "banqueteria", "mayoristas", "faq", "quiz", "avisos"];
   const html = document.documentElement;
   // Dirección de la portada, sirva desde donde sirva esta página («./» o «../»).
   const BASE = new URL("./", (document.currentScript && document.currentScript.src) || location.href).href;
   const WHATSAPP = "https://wa.me/56920679622";
   // Secciones con página propia: qué dice esa página cuando la sección está apagada.
   const PAGINAS = {
-    encargos: [/\/encargos(\/|$)/, "Encargos en pausa", "Por ahora no estamos recibiendo encargos por la página."],
     galeria: [/\/galeria(\/|$)/, "Galería en pausa", "Estamos preparando nuevas fotos de nuestras tortas."],
     cursos: [/\/cursos-online(\/|$)/, "Cursos en pausa", "Por ahora los cursos online no están a la venta."],
     banqueteria: [/\/banqueteria-catering(\/|$)/, "Banquetería en pausa", "Por ahora no estamos tomando pedidos de banquetería."],
@@ -82,16 +81,12 @@
     "html.sin-historia #nosotros, html.sin-historia a[href$='#nosotros']{display:none !important;}" +
     "html.sin-catalogo #vitrina, html.sin-catalogo a[href$='#vitrina'], html.sin-catalogo .quiz-fab, html.sin-catalogo .quiz-modal{display:none !important;}" +
     "html.sin-catalogo.sin-cursos .cart-btn{display:none !important;}" +
-    "html.sin-encargos a[href*='encargos/']:not(.encargo-btn){display:none !important;}" +
-    "html.sin-encargos .encargo-btn{pointer-events:none; opacity:0.6; font-size:0;}" +
-    "html.sin-encargos .encargo-btn::after{content:'En pausa'; font-size:0.85rem;}" +
     "html.sin-galeria a[href*='galeria/']{display:none !important;}" +
     "html.sin-cursos a[href*='cursos-online']{display:none !important;}" +
     "html.sin-mayoristas a[href*='mayoristas.html']{display:none !important;}" +
     "html.sin-faq a[href*='preguntas-frecuentes']{display:none !important;}" +
     "html.gc-pausada main > *:not(.gc-seccion-off), html.gc-pausada header a[aria-current='page']{display:none !important;}" +
     "html.sin-banqueteria a[href*='banqueteria-catering']{display:none !important;}" +
-    "html.sin-arma_torta #arma-tu-torta, html.sin-arma_torta .pedidos-alt, html.sin-arma_torta a[href$='#arma-tu-torta']{display:none !important;}" +
     "html.sin-quiz .quiz-fab, html.sin-quiz .quiz-modal{display:none !important;}" +
     ".gc-seccion-off{max-width:640px; margin:80px auto; padding:34px 26px; width:calc(100% - 40px); box-sizing:border-box; text-align:center; border-radius:22px;" +
     "background:#fff; border:1px solid rgba(120,80,40,0.18); box-shadow:0 18px 40px -22px rgba(40,20,5,0.45);" +

@@ -381,8 +381,6 @@ function productsFromRecords(records) {
       ...(/^destacad[oa]$/i.test(tag) && { tagVariant: "destacado" }),
       ...(/^nuevo$/i.test(tag) && { tagVariant: "nuevo" }),
       ...(/^edici[oó]n limitada$/i.test(tag) && { tagVariant: "limitada" }),
-      // "Por encargo" o "Solo por encargo": foto en gris y botón "Encargar" en vez de "Agregar".
-      ...(/^(solo )?por encargo$/i.test(tag) && { tagVariant: "encargo" }),
     };
   }).filter(Boolean);
 }
@@ -470,29 +468,6 @@ async function loadProductsFromInventario() {
   }
 }
 
-// Contenido que el pastelero edita en Administración → Página web (avisos,
-// arma tu torta, banquetería). Devuelve las filas con las mismas columnas que
-// tenía la planilla, o null si esa sección aún no existe en el panel o no
-// responde (entonces se usa la planilla de Google).
-async function leerContenidoPanel(clave) {
-  if (!INVENTARIO.url) return null;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  try {
-    const res = await fetch(`${INVENTARIO.url}/rest/v1/contenido?clave=eq.${clave}&select=filas`, {
-      headers: { apikey: INVENTARIO.key }, signal: controller.signal, cache: "no-store",
-    });
-    if (!res.ok) return null;
-    const [fila] = await res.json();
-    if (!fila || !Array.isArray(fila.filas)) return null;
-    return fila.filas.map(o => Object.fromEntries(Object.entries(o || {}).map(([k, v]) => [k, String(v ?? "").trim()])));
-  } catch (_) {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function loadProducts() {
   try {
     if (await loadProductsFromInventario()) return;
@@ -571,15 +546,10 @@ function cardHTML(p, selected = defaultOption(p)) {
   // Producto agotado (misma etiqueta roja "Agotado"): se ve igual que
   // cualquier tarjeta pero con el botón de compra deshabilitado.
   const isAgotado = p.tagVariant === "agotado";
-  // Producto "Por encargo": no se vende en el día a día. Foto en gris y, en vez de
-  // "Agregar", un botón "Encargar" que lleva al formulario de pedidos especiales (encargos/).
-  const isEncargo = p.tagVariant === "encargo";
-  const actionBtn = isEncargo
-    ? `<a href="encargos/#pedidos" class="encargo-btn" data-encargo="${p.name}">Encargar</a>`
-    : `<button class="add-btn${isAgotado ? " add-btn--agotado" : ""}" data-id="${p.id}"${isAgotado ? " disabled" : ""}>${isAgotado ? "Agotado" : "Agregar"}</button>`;
+  const actionBtn = `<button class="add-btn${isAgotado ? " add-btn--agotado" : ""}" data-id="${p.id}"${isAgotado ? " disabled" : ""}>${isAgotado ? "Agotado" : "Agregar"}</button>`;
 
   return `
-    <article class="product-card${isAgotado ? " product-card--agotado" : ""}${isEncargo ? " product-card--encargo" : ""}" data-id="${p.id}">
+    <article class="product-card${isAgotado ? " product-card--agotado" : ""}" data-id="${p.id}">
       <div class="product-media">
         ${p.tag ? `<span class="product-tag${p.tagVariant ? ` product-tag--${p.tagVariant}` : ""}">${p.tag}</span>` : ""}
         ${ofertaDe(p) && !isAgotado ? `<span class="product-oferta" title="Oferta ${ofertaDe(p).hasta}">Oferta −${ofertaDe(p).porcentaje}%<small>${ofertaDe(p).hasta}</small></span>` : ""}
@@ -986,7 +956,7 @@ function despachoCarrito() {
   return { comuna: v, costo: v ? GC_DESPACHO.tarifa(v) : 0 };
 }
 // Extra de la boleta: placa con un mensaje personalizado. El precio también está
-// en administracion/funcion-pagos.ts y en encargos/arma-tu-torta.js: si lo cambias, cámbialo en los tres.
+// en administracion/funcion-pagos.ts: si lo cambias, cámbialo en los dos.
 const PLACA = { precio: 1000, palabras: 3, nombre: "Placa personalizada de chocolate" };
 // null = sin placa. {texto, precio}; el texto puede estar vacío mientras lo escriben.
 function placaCarrito() {
@@ -1139,19 +1109,6 @@ function renderCart() {
   if (cuponCarrito && !desc && total < (cuponCarrito.minimo || 0)) mensajeCupon(`El cupón ${cuponCarrito.codigo} aplica en compras desde ${clp(cuponCarrito.minimo)}.`);
   else if (cuponCarrito && desc) mensajeCupon(`Cupón ${cuponCarrito.codigo} aplicado: ${cuponCarrito.tipo === "monto" ? clp(cuponCarrito.valor) : cuponCarrito.valor + "%"} de descuento.`, true);
 }
-
-// Botón "Encargar" (productos por encargo): lleva al formulario de pedidos
-// especiales de la página de Encargos y deja escrito el producto con el
-// tamaño elegido (encargos/encargos.js lee el parámetro "encargo").
-vitrinaEl.addEventListener("click", (e) => {
-  const link = e.target.closest(".encargo-btn");
-  if (!link) return;
-  e.preventDefault();
-  const chip = link.closest(".product-card").querySelector(".price-chip.active");
-  const texto = `Quiero encargar: ${link.dataset.encargo}${chip ? ` (${chip.dataset.label})` : ""}.`;
-  document.body.classList.add("is-leaving");
-  setTimeout(() => { window.location.href = `encargos/?encargo=${encodeURIComponent(texto)}#pedidos`; }, 320);
-});
 
 vitrinaEl.addEventListener("click", (e) => {
   const btn = e.target.closest(".add-btn");
@@ -1309,8 +1266,8 @@ function fechaTexto(iso) {
   const t = new Date(a, m - 1, d).toLocaleDateString("es-CL", { weekday: "long", day: "numeric", month: "long" });
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
-// Anticipación mínima de los encargos, contada hasta la apertura del día de entrega. La misma
-// regla está en encargos/arma-tu-torta.js y administracion/funcion-pagos.ts (HORAS_ANTICIPACION).
+// Anticipación mínima de los pedidos, contada hasta la apertura del día de entrega. La misma
+// regla está en administracion/funcion-pagos.ts (HORAS_ANTICIPACION).
 const HORAS_ANTICIPACION = 36, HORA_APERTURA = 9, HORA_CIERRE = 19;
 function fechaMinima() {
   const d = new Date(Date.now() + HORAS_ANTICIPACION * 3600e3);
@@ -1350,7 +1307,7 @@ function mostrarDireccion() {
 function guardarDatosCliente() {
   try {
     localStorage.setItem(DATOS_CLIENTE, JSON.stringify({
-      // «nombre» y «direccion» completos los usan Arma tu torta y Banquetería.
+      // «nombre» y «direccion» completos los usa Banquetería.
       nombre: nombreCarrito(), telefono: campoCarrito("telefono").value,
       entrega: entregaCarrito(), direccion: direccionCarrito(),
       ...Object.fromEntries(CAMPOS_BOLETA.map((n) => [n, campoCarrito(n).value])),
@@ -1749,7 +1706,7 @@ async function recuperarCarrito() {
         return mostrarPlaca();
       }
       const p = PRODUCTS.find((x) => x.id === id);
-      const o = p && !p.tagVariant?.match(/agotado|encargo/) && p.prices.find((x) => x.label === label);
+      const o = p && p.tagVariant !== "agotado" && p.prices.find((x) => x.label === label);
       if (o) cart[`${id}::${label}`] = { id, name: p.name, label, price: o.price, emoji: p.emoji, category: p.category, qty };
     });
     if (Object.keys(cart).length) { renderCart(); revisarPagoEnLinea(); }
@@ -1763,92 +1720,6 @@ async function recuperarCarrito() {
     openCart();
   }
 }
-
-// ---------- Mensaje animado de "formulario enviado" ----------
-// Se comparte con mayoristas.html (allí hay una copia de esta función).
-function showFormSuccess(message) {
-  const anterior = document.querySelector(".form-success");
-  if (anterior) anterior.remove();
-
-  const overlay = document.createElement("div");
-  overlay.className = "form-success";
-  overlay.setAttribute("role", "dialog");
-  overlay.setAttribute("aria-live", "assertive");
-  overlay.innerHTML = `
-    <div class="form-success-card">
-      <svg class="form-success-check" viewBox="0 0 52 52" aria-hidden="true">
-        <circle cx="26" cy="26" r="24"></circle>
-        <path d="M14 27l8 8 16-16"></path>
-      </svg>
-      <p class="form-success-title">¡Formulario enviado correctamente!</p>
-      <p class="form-success-text">${message}</p>
-      <button type="button" class="btn btn-primary form-success-close">Cerrar</button>
-    </div>
-  `;
-  document.body.appendChild(overlay);
-
-  const cerrar = () => {
-    overlay.classList.add("is-closing");
-    setTimeout(() => overlay.remove(), 300);
-  };
-  overlay.addEventListener("click", (e) => {
-    if (e.target === overlay || e.target.classList.contains("form-success-close")) cerrar();
-  });
-  document.addEventListener("keydown", function esc(e) {
-    if (e.key === "Escape") {
-      cerrar();
-      document.removeEventListener("keydown", esc);
-    }
-  });
-  setTimeout(cerrar, 6000);
-}
-
-// ---------- Formulario de encargos ----------
-// El formulario mayorista vive en mayoristas.html con su propio script,
-// pero usa este mismo endpoint de Formspree y correo de destino.
-function wireFormspreeForm(formId, okMessage) {
-  const form = document.getElementById(formId);
-  if (!form) return;
-  const note = document.getElementById("formNote");
-
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-
-    // Honeypot anti-spam: si el campo trampa viene lleno, es un bot -> se descarta.
-    if (form.elements._gotcha && form.elements._gotcha.value) return;
-
-    // Ningún campo puede quedar vacío: si falta algo, el navegador
-    // muestra el aviso y no se envía.
-    if (!form.checkValidity()) {
-      form.reportValidity();
-      return;
-    }
-
-    const formData = new FormData(form);
-
-    fetch(form.action, {
-      method: "POST",
-      body: formData,
-      headers: { Accept: "application/json" },
-    })
-      .then((response) => {
-        if (response.ok) {
-          form.reset();
-          showFormSuccess(okMessage);
-        } else if (note) {
-          note.textContent = "No pudimos enviarlo. Escríbenos directo por WhatsApp, por favor.";
-        }
-      })
-      .catch(() => {
-        if (note) note.textContent = "No pudimos enviarlo. Escríbenos directo por WhatsApp, por favor.";
-      })
-      .finally(() => {
-        if (note) setTimeout(() => (note.textContent = ""), 5000);
-      });
-  });
-}
-
-// El formulario de encargos ahora vive en encargos/ (ver encargos/encargos.js).
 
 // ---------- Carrusel de fotos del hero ----------
 const HERO_SLIDES = [

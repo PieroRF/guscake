@@ -183,7 +183,7 @@ create table if not exists public.productos (
   descripcion  text    not null default '',
   categoria    text    not null check (categoria ~ '^[a-z0-9-]{1,40}$'),  -- tortas, tartas… o una categoría nueva
   opciones     jsonb   not null default '[]'::jsonb,  -- [{"label":"Torta 10 porciones","price":25500}, …]
-  etiqueta     text    not null default '',      -- Destacado, Nuevo, Agotado, Edición limitada, Por encargo
+  etiqueta     text    not null default '',      -- Destacado, Nuevo, Agotado, Edición limitada
   imagen       text    not null default '',      -- foto de respaldo en la carpeta img/productos
   foto         text    not null default '',      -- foto subida desde el panel (o enlace de Drive)
   visible      boolean not null default true,    -- publicado en la vitrina
@@ -310,11 +310,10 @@ grant select on public.productos to anon;
 grant select, insert, update, delete on public.productos to authenticated;
 
 -- ---------- Contenido de la página (lo que antes se editaba en la planilla) ----------
--- Una fila por pestaña: avisos (ventana emergente), arma_torta (opciones y
--- precios de «Arma tu torta») y banqueteria (cotizador y galería). «filas»
--- guarda la lista con las mismas columnas que tenía la planilla.
+-- Una fila por pestaña: avisos (ventana emergente) y
+-- banqueteria (cotizador y galería). «filas» guarda la lista con las mismas columnas que tenía la planilla.
 create table if not exists public.contenido (
-  clave        text primary key check (clave in ('avisos', 'arma_torta', 'banqueteria')),
+  clave        text primary key check (clave in ('avisos', 'banqueteria')),
   filas        jsonb not null default '[]'::jsonb,
   actualizado  timestamptz not null default now()
 );
@@ -328,8 +327,26 @@ grant select on public.contenido to anon;
 -- Más claves: «secciones» (encender o apagar cada sección de la página), «cursos»
 -- (nombre, precio y estado de los cursos online) y «vitrina» (el orden de las categorías de la vitrina).
 alter table public.contenido drop constraint if exists contenido_clave_check;
+-- «Encargos» y «Arma tu torta» ya no existen: se quitan sus opciones, sus interruptores,
+-- los botones de avisos que llevaban ahí, la etiqueta «Por encargo» y su mención en las preguntas.
+delete from public.contenido where clave = 'arma_torta';
+update public.contenido
+   set filas = coalesce((select jsonb_agg(f order by n) from jsonb_array_elements(filas) with ordinality t(f, n)
+                          where f->>'clave' not in ('encargos', 'arma_torta')), '[]'::jsonb), actualizado = now()
+ where clave = 'secciones' and filas @? '$[*] ? (@.clave == "encargos" || @.clave == "arma_torta")';
+update public.contenido
+   set filas = (select jsonb_agg(case when f->>'enlace' like 'encargos/%' then f || '{"enlace": "", "boton": ""}' else f end order by n)
+                  from jsonb_array_elements(filas) with ordinality t(f, n)), actualizado = now()
+ where clave = 'avisos' and exists (select 1 from jsonb_array_elements(filas) f where f->>'enlace' like 'encargos/%');
+update public.contenido
+   set filas = replace(replace(replace(filas::text,
+         ', arma tu torta en Encargos o cotiza', ', o cotiza'),
+         ' en el formulario de Encargos o por WhatsApp', ' por WhatsApp'),
+         'en los encargos personalizados', 'en las tortas personalizadas')::jsonb, actualizado = now()
+ where clave = 'faq' and filas::text ~ '(torta en Encargos o cotiza|formulario de Encargos|en los encargos personalizados)';
+update public.productos set etiqueta = '' where etiqueta ~* '^\s*(solo )?por encargo\s*$';
 alter table public.contenido add constraint contenido_clave_check
-  check (clave in ('avisos', 'arma_torta', 'banqueteria', 'secciones', 'vitrina', 'bloqueos', 'galeria', 'faq', 'quiz', 'ofertas', 'cursos'));
+  check (clave in ('avisos', 'banqueteria', 'secciones', 'vitrina', 'bloqueos', 'galeria', 'faq', 'quiz', 'ofertas', 'cursos'));
 -- Las «ventanas al entrar» de la planilla antigua ya no existen: en Avisos quedan las
 -- decoraciones de temporada, las promociones y los avisos creados en el panel.
 update public.contenido
@@ -534,7 +551,7 @@ create trigger ajustes_proteger before update on public.ajustes
 revoke execute on function public.proteger_ajustes() from anon, authenticated, public;
 
 -- ---------- Pedidos hechos en la página web ----------
--- El carrito, «Arma tu torta» y el cotizador de banquetería registran el
+-- El carrito y el cotizador de banquetería registran el
 -- pedido aquí (además del WhatsApp). Llegan como «Pendiente» y marcados como
 -- nuevos hasta que alguien del equipo los revisa.
 alter table public.pedidos add column if not exists origen text not null default 'panel';
@@ -766,7 +783,7 @@ select cron.schedule(
 --   gastos    → Gastos
 --   reportes  → Reportes (solo lectura)
 --   productos → Página web: productos, categorías, cupones y ofertas
---   web       → Página web: avisos, Arma tu torta, Banquetería, galería,
+--   web       → Página web: avisos, Banquetería, galería,
 --               preguntas frecuentes, quiz y ajustes
 -- permisos vacío (null) = todas las áreas (así siguen los usuarios que ya
 -- existían). El administrador siempre puede todo.

@@ -1,7 +1,7 @@
 # Guía SEO — GusCake
 
 Objetivo: aparecer en los primeros lugares de Google, sobre todo en búsquedas
-locales como *"pastelería San Pedro de la Paz"*, *"tortas por encargo Concepción"*,
+locales como *"pastelería San Pedro de la Paz"*, *"tortas Concepción"*,
 *"alfajores artesanales Biobío"*.
 
 > **Realidad importante:** nadie puede *garantizar* el primer lugar. Google ordena

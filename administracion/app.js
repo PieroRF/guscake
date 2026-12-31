@@ -59,7 +59,7 @@
     ["gastos", "Gastos", "Anotar y editar los gastos del negocio."],
     ["reportes", "Reportes", "Ver el reporte del mes, el ranking de productos y los clientes."],
     ["productos", "Productos y ofertas", "Página web: productos de la vitrina, categorías, cupones y ofertas."],
-    ["web", "Contenido de la página", "Página web: avisos, Arma tu torta, Banquetería, galería, preguntas frecuentes, quiz y ajustes."],
+    ["web", "Contenido de la página", "Página web: avisos, Banquetería, galería, preguntas frecuentes, quiz y ajustes."],
   ];
   // Nivel de un área: "editar" (ver y modificar), "ver" (solo mirar) o "" (sin acceso).
   // En permisos se guarda «costos» para modificar y «costos:ver» para solo mirar.
@@ -241,7 +241,7 @@
         const m = String(url || "").match(/\/storage\/v1\/object\/public\/productos\/(.+)$/);
         if (m) await sb.storage.from("productos").remove([decodeURIComponent(m[1])]);
       },
-      // Contenido de la página (avisos, arma tu torta, banquetería). null = aún no existe.
+      // Contenido de la página (avisos, banquetería). null = aún no existe.
       async leerContenido(clave) {
         const r = ok(await sb.from("contenido").select("filas").eq("clave", clave).maybeSingle());
         return r ? r.filas || [] : null;
@@ -684,7 +684,6 @@
       tabs: [
         ["secciones", "Secciones", vistaSecciones, "web"],
         ["productos", "Catálogo", vistaInventario, "productos"],
-        ["arma_torta", "Arma tu torta", vistaHoja("arma_torta"), "web"],
         ["cursos", "Cursos", vistaHoja("cursos"), "web"],
         ["banqueteria", "Banquetería", vistaHoja("banqueteria"), "web"],
         ["avisos", "Avisos", vistaHoja("avisos"), "web"],
@@ -698,7 +697,7 @@
       // Las direcciones no cambian: «Cupones y ofertas» sigue siendo #/web/cupones.
       carpetas: [
         ["Secciones", ["secciones"]],
-        ["Productos", ["productos", "arma_torta", "cursos", "banqueteria"]],
+        ["Productos", ["productos", "cursos", "banqueteria"]],
         ["Promociones", ["avisos", "cupones"]],
         ["Contenido", ["galeria", "quiz", "faq"]],
         ["Ajustes", ["ajustes"]],
@@ -892,7 +891,7 @@
      Actividad del equipo: cada cambio queda anotado y el administrador
      lo ve al instante en una ventana flotante (3 segundos).
      ------------------------------------------------------------------ */
-  const HOJAS_NOMBRE = { avisos: "Avisos", arma_torta: "Arma tu torta", banqueteria: "Banquetería", secciones: "secciones encendidas", vitrina: "orden de la vitrina", bloqueos: "días bloqueados", galeria: "galería «Tortas que hicimos»", faq: "preguntas frecuentes", quiz: "quiz ¿No sabes qué pedir?", ofertas: "ofertas por producto", cursos: "cursos online" };
+  const HOJAS_NOMBRE = { avisos: "Avisos", banqueteria: "Banquetería", secciones: "secciones encendidas", vitrina: "orden de la vitrina", bloqueos: "días bloqueados", galeria: "galería «Tortas que hicimos»", faq: "preguntas frecuentes", quiz: "quiz ¿No sabes qué pedir?", ofertas: "ofertas por producto", cursos: "cursos online" };
   const ACT_TABLAS = {
     pedidos: ["agregó un pedido", "modificó un pedido", "eliminó un pedido"],
     cupones: ["creó un cupón de descuento", "modificó un cupón de descuento", "eliminó un cupón de descuento"],
@@ -3727,10 +3726,10 @@
     });
   }
   const slugCategoria = (t) => sinTilde(t).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-  const ETIQUETAS = ["", "Destacado", "Nuevo", "Agotado", "Edición limitada", "Por encargo"];
+  const ETIQUETAS = ["", "Destacado", "Nuevo", "Agotado", "Edición limitada"];
   // Color de cada etiqueta en la lista (igual que en la vitrina).
   const claseEtiqueta = (t) => /^destacad[oa]$/i.test(t) ? " tl-etq--p-destacado" : /^nuevo$/i.test(t) ? " tl-etq--p-nuevo"
-    : /^edici[oó]n limitada$/i.test(t) ? " tl-etq--p-limitada" : /^(solo )?por encargo$/i.test(t) ? " tl-etq--p-encargo" : "";
+    : /^edici[oó]n limitada$/i.test(t) ? " tl-etq--p-limitada" : "";
   const EI = { cat: "todas", buscar: "", estado: "todos" };
   // Productos guardados para usarlos más adelante: quedan en la base de datos,
   // ocultos y sin categoría de la vitrina (p. ej. al eliminar una categoría).
@@ -4294,7 +4293,7 @@
 
   /* ------------------------------------------------------------------
      PÁGINA WEB: lo que antes se editaba en la planilla de Google
-     (avisos, «Arma tu torta» y banquetería). Los productos de la vitrina
+     (avisos y banquetería). Los productos de la vitrina
      están en Inventario. Cada pestaña se guarda como una lista con las
      mismas columnas que tenía la planilla (tabla «contenido»).
      ------------------------------------------------------------------ */
@@ -4330,8 +4329,6 @@
 
   const COLORES_AVISO = [["dorado", "Dorado"], ["rojo", "Rojo"], ["verde", "Verde"], ["morado", "Morado"], ["naranjo", "Naranjo"], ["rosado", "Rosado"]];
   const COLOR_AVISO_HEX = { dorado: "#D9A94F", rojo: "#B3263A", verde: "#2F7D4F", morado: "#6A3FA0", naranjo: "#C26A1B", rosado: "#D9668A" };
-  const PASOS_TORTA = ["Tamaño", "Bizcocho", "Relleno", "Cobertura", "Extras"];
-  const PASO_DE = { tamano: "Tamaño", tamanos: "Tamaño", bizcocho: "Bizcocho", bizcochos: "Bizcocho", relleno: "Relleno", rellenos: "Relleno", cobertura: "Cobertura", coberturas: "Cobertura", detalle: "Extras", detalles: "Extras", extra: "Extras", extras: "Extras", adicional: "Extras", adicionales: "Extras" };
   const esGaleria = (cat) => /^(galeria|fotos?)$/.test(sinTilde(cat));
   // Avisos: tipo de cada fila (las filas antiguas, sin tipo, son ventanas).
   const tipoAviso = (r) => (["navidad", "anonuevo", "promo", "aviso"].indexOf(r && r.tipo) !== -1 ? r.tipo : "ventana");
@@ -4345,7 +4342,7 @@
     cartel: { nombre: "Cartel en la página", emoji: "🖼️", texto: "Un recuadro ancho dentro de la página." },
   };
   const CON_TITULO = ["flotante", "ventana", "cartel"];
-  const DESTINOS_AVISO = [["", "Sin botón"], ["#vitrina", "Catálogo"], ["encargos/", "Encargos"], ["encargos/#arma-tu-torta", "Arma tu torta"], ["galeria/", "Galería"], ["cursos-online/", "Cursos"],
+  const DESTINOS_AVISO = [["", "Sin botón"], ["#vitrina", "Catálogo"], ["galeria/", "Galería"], ["cursos-online/", "Cursos"],
     ["banqueteria-catering/", "Banquetería"], ["mayoristas.html", "Precios Mayoristas"], ["preguntas-frecuentes/", "Preguntas frecuentes"], ["https://wa.me/56920679622", "WhatsApp"], ["https://www.instagram.com/guscake_cl/", "Instagram"], ["otro", "Otro enlace…"]];
   // Dibujo en miniatura de la página con el aviso puesto.
   function previaAviso(r) {
@@ -4370,8 +4367,6 @@
   const SECCION_INFO = {
     historia: { nombre: "Historia", ico: "📖", menu: true, off: "La portada y el menú no muestran la historia de GusCake.", on: "«Un sueño detrás de cada receta», en la portada." },
     catalogo: { nombre: "Catálogo", ico: "🧁", menu: true, editar: "productos", off: "La vitrina, el quiz y la venta de productos no aparecen en guscake.cl.", on: "La vitrina de productos se ve en la portada." },
-    encargos: { nombre: "Encargos", ico: "📝", menu: true, off: "El menú no muestra Encargos y su página avisa que está en pausa.", on: "La página para pedir tortas por encargo está a la vista." },
-    arma_torta: { nombre: "Arma tu torta", ico: "🎂", dentro: "encargos", editar: "arma_torta", off: "El configurador y sus enlaces no aparecen en la página de Encargos.", on: "El configurador aparece en la página de Encargos." },
     galeria: { nombre: "Galería", ico: "🖼️", menu: true, editar: "galeria", off: "El menú no muestra Galería y su página avisa que está en pausa.", on: "«Tortas que hicimos» está a la vista." },
     cursos: { nombre: "Cursos", ico: "📘", menu: true, editar: "cursos", off: "El menú no muestra Cursos, su página avisa que está en pausa y no se pueden comprar.", on: "Los cursos se ven y se pueden comprar en la página." },
     banqueteria: { nombre: "Banquetería", ico: "🥂", menu: true, editar: "banqueteria", off: "El menú no muestra Banquetería y su página avisa que está en pausa.", on: "La página de Banquetería y su cotizador están a la vista." },
@@ -4407,7 +4402,7 @@
   // Dentro de Catálogo van sus categorías y productos, en el orden de la vitrina.
   const ZONAS_WEB = [
     ["Arriba de la página", ["avisos"]],
-    ["Menú de la página", ["historia", "catalogo", "encargos", "arma_torta", "galeria", "cursos", "banqueteria", "mayoristas"]],
+    ["Menú de la página", ["historia", "catalogo", "galeria", "cursos", "banqueteria", "mayoristas"]],
     ["Botón flotante y carrito", ["quiz", "pago"]],
     ["Pie de página", ["faq"]],
   ];
@@ -4426,10 +4421,9 @@
     const encendida = (k) => SEC_WEB[k] !== false;
     const fila = (k) => {
       const s = SECCION_INFO[k], on = encendida(k);
-      const padre = s.dentro && !encendida(s.dentro);
-      return '<li class="tl-swec' + (on ? "" : " is-off") + (s.dentro ? " tl-swec--dentro" : "") + '">' +
+      return '<li class="tl-swec' + (on ? "" : " is-off") + '">' +
         '<span class="tl-swec-ico" aria-hidden="true">' + s.ico + "</span>" +
-        '<span class="tl-swec-txt"><strong>' + esc(s.nombre) + "</strong><small>" + esc(padre ? "No se ve porque «" + SECCION_INFO[s.dentro].nombre + "» está apagado." : on ? s.on : s.off) + "</small></span>" +
+        '<span class="tl-swec-txt"><strong>' + esc(s.nombre) + "</strong><small>" + esc(on ? s.on : s.off) + "</small></span>" +
         (s.editar ? '<a class="tl-swec-ed" href="#/web/' + s.editar + '" aria-label="Editar ' + esc(s.nombre) + '">Editar</a>' : "") +
         '<label class="tl-cat-switch"><input type="checkbox" role="switch" aria-label="' + esc(s.nombre) + '" data-seccion="' + k + '"' + (on ? " checked" : "") + '><span class="tl-cat-pista" aria-hidden="true"></span><span class="tl-cat-txt">' + (on ? "Encendido" : "Apagado") + "</span></label></li>";
     };
@@ -4500,8 +4494,8 @@
   const EMOJI_FAQ = { "pedidos y anticipacion": "📅", "despacho y retiro": "🚚", "conservacion": "❄️", "alergenos e ingredientes": "🌾", "pagos y cancelaciones": "💳" };
   const FAQ_INICIAL = [
     {"categoria":"Pedidos y anticipación","pregunta":"¿Con cuánta anticipación debo encargar?","respuesta":"Te recomendamos encargar con al menos 36 horas de anticipación. Para banquetería y eventos, con al menos 3 días. Si lo necesitas antes, escríbenos por WhatsApp: según la disponibilidad del día, muchas veces podemos ayudarte.","activo":"si"},
-    {"categoria":"Pedidos y anticipación","pregunta":"¿Cómo hago un pedido?","respuesta":"Elige tus productos en la vitrina y agrégalos a «Tu boleta», arma tu torta en Encargos o cotiza tu mesa dulce en Banquetería. Al enviarnos el pedido por WhatsApp te confirmamos disponibilidad, fecha, costo de despacho y precio total. El pedido queda confirmado cuando recibimos el pago (o el abono, en los encargos personalizados).","activo":"si"},
-    {"categoria":"Pedidos y anticipación","pregunta":"¿Hacen tortas personalizadas?","respuesta":"Sí. Cuéntanos la ocasión, para cuántas personas, los sabores y la idea de decoración (puedes enviarnos fotos de referencia) en el formulario de Encargos o por WhatsApp. En nuestra galería «Tortas que hicimos» puedes ver ejemplos.","activo":"si"},
+    {"categoria":"Pedidos y anticipación","pregunta":"¿Cómo hago un pedido?","respuesta":"Elige tus productos en la vitrina y agrégalos a «Tu boleta», o cotiza tu mesa dulce en Banquetería. Al enviarnos el pedido por WhatsApp te confirmamos disponibilidad, fecha, costo de despacho y precio total. El pedido queda confirmado cuando recibimos el pago (o el abono, en las tortas personalizadas).","activo":"si"},
+    {"categoria":"Pedidos y anticipación","pregunta":"¿Hacen tortas personalizadas?","respuesta":"Sí. Cuéntanos la ocasión, para cuántas personas, los sabores y la idea de decoración (puedes enviarnos fotos de referencia) por WhatsApp. En nuestra galería «Tortas que hicimos» puedes ver ejemplos.","activo":"si"},
     {"categoria":"Despacho y retiro","pregunta":"¿A qué zonas hacen despacho?","respuesta":"Despachamos en San Pedro de la Paz, Concepción y las comunas del Gran Concepción. El costo depende de la comuna y te lo informamos, junto con el precio total, antes de que pagues.","activo":"si"},
     {"categoria":"Despacho y retiro","pregunta":"¿Puedo retirar mi pedido?","respuesta":"Sí. Puedes retirarlo en nuestra fábrica en San Pedro de la Paz (cerca del Condominio Olas), en la fecha y hora acordadas. Atendemos de lunes a sábado, de 09:00 a 19:00.","activo":"si"},
     {"categoria":"Despacho y retiro","pregunta":"¿Qué pasa si no hay nadie para recibir el pedido?","respuesta":"Debe haber una persona para recibirlo en la dirección y el horario acordados. Si no hay nadie, coordinamos contigo una solución; un segundo despacho podría tener un costo adicional, que te informaremos antes.","activo":"si"},
@@ -4603,7 +4597,7 @@
         if (t === "promo") return [
           { k: "titulo", l: "Título", ph: "Ej.: Promoción especial", par: 1 },
           { k: "porcentaje", l: "Descuento (%) *", t: "pct", req: true, par: 1 },
-          { k: "categorias", l: "Categorías con descuento *", t: "cats", req: true, ayuda: "Los demás productos, Arma tu torta, Banquetería y Cursos mantienen su precio." },
+          { k: "categorias", l: "Categorías con descuento *", t: "cats", req: true, ayuda: "Los demás productos, Banquetería y Cursos mantienen su precio." },
           { k: "texto", l: "Texto (opcional)", t: "area", ph: "Vacío = «10% de descuento en productos de Navidad.»" },
         ].concat(fechas, [{ k: "color", l: "Color de la ventana", t: "sel", op: COLORES_AVISO }]);
         const conTitulo = ["formato", CON_TITULO];
@@ -4626,30 +4620,6 @@
         if (!fila.enlace) fila.boton = ""; else if (!fila.boton) fila.boton = "Ver más";
         return fila.enlace === "otro" && !/^https:\/\/[^\s]+\.[^\s]+$/i.test(fila.enlace_otro) ? "Escribe la dirección completa del enlace, por ejemplo https://www.ejemplo.cl." : "";
       },
-    },
-    arma_torta: {
-      pestana: "Arma tu torta", gid: "1102899286", nuevo: "Nueva opción",
-      ayuda: "Opciones y precios del configurador de la página de Encargos. Precio final = precio base del tamaño + el extra del bizcocho, relleno y cobertura (+ los extras marcados).",
-      columnas: ["paso", "opcion", "descripcion", "precio_base", "precio_extra", "disponible", "color"],
-      sw: { k: "disponible", si: "Disponible", no: "Oculta", etiqueta: "Disponible en la página", ayuda: "Desmárcala para ocultarla sin borrarla." },
-      grupo: { k: "paso", de: (r) => PASO_DE[sinTilde(r.paso).replace(/\s+/g, "")] || "", lista: () => PASOS_TORTA },
-      obligatorios: ["Tamaño", "Bizcocho", "Relleno", "Cobertura"],
-      nuevaFila: (g) => ({ paso: g || "Tamaño", disponible: "si" }),
-      ico: (r) => ({ emoji: { "Tamaño": "🎂", Bizcocho: "🧁", Relleno: "🍯", Cobertura: "🍫", Extras: "🍓" }[PASO_DE[sinTilde(r.paso).replace(/\s+/g, "")]] || "🎂" }),
-      titulo: (r) => r.opcion || "(sin nombre)",
-      sub: (r) => {
-        const precio = PASO_DE[sinTilde(r.paso)] === "Tamaño" ? "Precio base " + plata(num(r.precio_base)) : num(r.precio_extra) ? "+ " + plata(num(r.precio_extra)) : "Sin costo extra";
-        return [precio, r.descripcion].filter(Boolean).join(" · ");
-      },
-      muestra: (r) => (/^#[0-9a-f]{6}$/i.test(r.color) ? r.color : ""),
-      campos: [
-        { k: "paso", l: "Paso", t: "sel", op: PASOS_TORTA.map((p) => [p, p]), par: 1 },
-        { k: "opcion", l: "Nombre de la opción *", req: true, ph: "Ej.: Manjar nuez", par: 1 },
-        { k: "descripcion", l: "Descripción corta", ph: "Ej.: Con nueces molidas" },
-        { k: "precio_base", l: "Precio base de la torta ($)", t: "num", si: ["paso", ["Tamaño"]], ayuda: "Precio con bizcocho, relleno y cobertura sin costo extra." },
-        { k: "precio_extra", l: "Precio extra ($)", t: "num", no: ["paso", ["Tamaño"]], ayuda: "Lo que se suma al elegirla. 0 = sin costo extra." },
-        { k: "color", l: "Color en el dibujo (opcional)", t: "color", no: ["paso", ["Tamaño", "Extras"]], ayuda: "Si lo dejas en automático, se adivina por el nombre." },
-      ],
     },
     banqueteria: {
       pestana: "Banquetería", gid: "967917566", nuevo: "Nuevo producto",
@@ -4680,7 +4650,7 @@
     },
     galeria: {
       pestana: "Galería «Tortas que hicimos»", nuevo: "Agregar foto", agregarTxt: "Agregar foto", sinPlanilla: true, ver: "../galeria/",
-      ayuda: "Fotos reales de encargos personalizados para guscake.cl/galeria, filtrables por ocasión. En «Todas» aparecen primero las más nuevas.",
+      ayuda: "Fotos reales de tortas personalizadas para guscake.cl/galeria, filtrables por ocasión. En «Todas» aparecen primero las más nuevas.",
       vacio: "Todavía no hay fotos. Sube la primera con «Agregar foto»: mientras la galería esté vacía, su página muestra un aviso para pedir por WhatsApp y la portada no muestra el bloque.",
       columnas: ["ocasion", "titulo", "descripcion", "foto_drive", "activo", "creado"],
       sw: { k: "activo", si: "Visible", no: "Oculta", etiqueta: "Visible en la página", ayuda: "Desmárcala para ocultarla sin borrarla." },
@@ -4811,15 +4781,14 @@
       const mismos = filas.map((x, j) => j).filter((j) => grupoDe(filas[j]) === grupoDe(r));
       const pos = mismos.indexOf(i);
       const foto = hoja.esFoto && hoja.esFoto(r) ? fotoProducto({ foto: r.foto_drive }) : "";
-      const muestra = hoja.muestra ? hoja.muestra(r) : "";
       const ico = hoja.ico ? hoja.ico(r) : null;
       return '<li class="tl-item tl-prod' + (visible ? "" : " is-oculto") + '" data-i="' + i + '">' +
         '<span class="tl-orden"><button type="button" data-acc="subir" aria-label="Subir"' + (pos <= 0 ? " disabled" : "") + ">" + IC.arriba + "</button>" +
         '<button type="button" data-acc="bajar" aria-label="Bajar"' + (pos >= mismos.length - 1 ? " disabled" : "") + ">" + IC.abajo + "</button></span>" +
         '<button type="button" class="tl-prod-abrir" data-acc="editar" aria-label="Editar">' +
         (hoja.esFoto && hoja.esFoto(r) ? '<span class="tl-prod-foto">' + (foto ? '<img src="' + esc(foto) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : "") + "</span>" : "") +
-        (!(hoja.esFoto && hoja.esFoto(r)) && (muestra || ico)
-          ? '<span class="tl-prod-ico' + (muestra ? " tl-prod-ico--color" : "") + '"' + (muestra ? ' style="background:' + esc(muestra) + '"' : ico && ico.color ? ' style="--c:' + esc(ico.color) + '"' : "") + ' aria-hidden="true">' + (muestra ? "" : esc(ico.emoji)) + "</span>"
+        (!(hoja.esFoto && hoja.esFoto(r)) && ico
+          ? '<span class="tl-prod-ico' + '"' + (ico.color ? ' style="--c:' + esc(ico.color) + '"' : "") + ' aria-hidden="true">' + esc(ico.emoji) + "</span>"
           : "") +
         '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(hoja.titulo(r, i, filas)) + "</span>" +
         '<span class="tl-item-linea"><span class="tl-item-sub">' + esc(hoja.sub(r)) + "</span>" +
@@ -4841,9 +4810,7 @@
       } else if (hoja.grupo) {
         const lista = hoja.grupo.lista(filas);
         filas.forEach((r) => { const g = grupoDe(r); if (g && lista.indexOf(g) === -1) lista.push(g); });
-        const faltan = (hoja.obligatorios || []).filter((g) => !filas.some((r) => grupoDe(r) === g && esSi(r[hoja.sw.k]) && r.opcion));
-        cuerpo = (faltan.length ? '<div class="tl-aviso-error">Falta al menos una opción disponible en: <strong>' + esc(faltan.join(", ")) + "</strong>. Mientras falte, la página usa la lista de respaldo.</div>" : "") +
-          lista.map((g) => {
+        cuerpo = lista.map((g) => {
             const items = filas.map((r, i) => [r, i]).filter((x) => grupoDe(x[0]) === g);
             return '<div class="tl-grupo-fila"><h3 class="tl-grupo">' + esc(g) + " <span>(" + items.length + ")</span></h3>" +
               ((hoja.grupo.fijo || []).indexOf(g) !== -1 ? "" : '<button type="button" class="tl-btn tl-btn--sec tl-btn--sm" data-acc="nuevo" data-grupo="' + esc(g) + '">' + IC.mas + esc((hoja.grupo.agregar || {})[g] || hoja.agregarTxt || (g === "Galería" ? "Agregar foto" : "Agregar")) + "</button>") + "</div>" +
@@ -4949,10 +4916,6 @@
       } else if (c.t === "lista") {
         control = '<input name="' + c.k + '" list="dl-' + c.k + '" value="' + esc(v) + '" autocomplete="off"><datalist id="dl-' + c.k + '">' +
           (hoja.sugerencias ? hoja.sugerencias(filas) : hoja.grupo.lista(filas)).filter((g) => g !== "Galería").map((g) => '<option value="' + esc(g) + '">').join("") + "</datalist>";
-      } else if (c.t === "color") {
-        const hex = /^#[0-9a-f]{6}$/i.test(v) ? v : "";
-        control = '<div class="tl-color"><label class="tl-switch"><input type="checkbox" data-color-auto' + (hex ? "" : " checked") + "><span>Automático</span></label>" +
-          '<input type="color" name="' + c.k + '" value="' + esc(hex || "#e8c98e") + '"' + (hex ? "" : " disabled") + "></div>";
       } else if (c.t === "foto") {
         control = '<div class="tl-foto-prev" id="fw-prev"></div>' +
           '<label class="tl-btn tl-btn--sec tl-btn--full" style="margin-top:10px">' + IC.camara + 'Subir o tomar foto<input type="file" accept="image/*" id="fw-file" hidden></label>' + AYUDA_PEGAR +
@@ -4978,7 +4941,7 @@
     });
     const f = m.el.querySelector("form");
 
-    // Campos que dependen de otro (ej.: precio base solo en «Tamaño»).
+    // Campos que dependen de otro (ej.: la dirección, solo si el botón lleva a otra página).
     function condiciones() {
       f.querySelectorAll("[data-si],[data-no]").forEach((el) => {
         const [k, vals] = (el.dataset.si || el.dataset.no).split(":");
@@ -4995,7 +4958,6 @@
     f.addEventListener("change", (e) => {
       condiciones();
       pintarPrevia();
-      if (e.target.matches("[data-color-auto]")) f.querySelector("input[type=color]").disabled = e.target.checked;
     });
 
     const $prev = m.el.querySelector("#fw-prev");
@@ -5047,8 +5009,7 @@
         if (c.t === "cats") { fila[c.k] = [...f.querySelectorAll('[data-cats="' + c.k + '"] input:checked')].map((x) => x.value).join(","); return; }
         const el = f.elements[c.k];
         const oculto = el && el.closest("[hidden]");
-        if (c.t === "color") fila[c.k] = oculto || f.querySelector("[data-color-auto]").checked ? "" : el.value;
-        else if (c.t === "foto") fila[c.k] = el.value.trim() || (quitarFoto ? "" : r[c.k] || "");
+        if (c.t === "foto") fila[c.k] = el.value.trim() || (quitarFoto ? "" : r[c.k] || "");
         else fila[c.k] = oculto || !el ? "" : el.value.trim();
       });
       fila[sw.k] = f.elements.__sw.checked ? "si" : "no";
@@ -6337,7 +6298,7 @@
     const m = abrirModal({
       titulo: i === null ? "Bloquear " + (desde ? fechaLarga(desde) : "días") : "Editar bloqueo",
       html: '<form class="tl-form" novalidate>' +
-        '<p class="tl-ayuda-hoja" style="margin:0">Ese día no se podrá elegir al encargar en guscake.cl (boleta, Arma tu torta y Banquetería). Desde el panel sí puedes anotar pedidos (te avisa).</p>' +
+        '<p class="tl-ayuda-hoja" style="margin:0">Ese día no se podrá elegir al encargar en guscake.cl (boleta y Banquetería). Desde el panel sí puedes anotar pedidos (te avisa).</p>' +
         '<div class="tl-fila"><label class="tl-campo"><span>Desde *</span><input name="desde" type="date" min="' + hIso + '" value="' + esc(b.desde || "") + '"></label>' +
         '<label class="tl-campo"><span>Hasta</span><input name="hasta" type="date" value="' + esc(b.hasta || "") + '"><small>Vacío = solo ese día.</small></label></div>' +
         '<label class="tl-campo"><span>Motivo</span><input name="motivo" maxlength="60" placeholder="Ej.: Vacaciones" value="' + esc(b.motivo || (i === null ? feriado(desde) : "")) + '"><small>El cliente lo ve: «Ese día no recibimos pedidos (Vacaciones)».</small></label>' +
@@ -7460,7 +7421,6 @@
       ["🍰", "Quiz", off("quiz") ? "Apagado" : quiz && quiz.length ? "Encendido · editado en el panel" : "Encendido · quiz original", off("quiz") ? "off" : "ok", "#/web/quiz"],
       ["🖼️", "Galería", fotosGal ? plural(fotosGal, "foto visible", "fotos visibles") : "Sin fotos todavía", fotosGal ? "ok" : "alerta", "#/web/galeria"],
       ["❓", "Preguntas frecuentes", faq ? plural(faqVis, "pregunta visible", "preguntas visibles") : "Las de la página, sin revisar", faq ? "ok" : "alerta", "#/web/faq"],
-      ["🎂", "Arma tu torta", off("arma_torta") ? "Apagado" : "Encendido", off("arma_torta") ? "off" : "ok", "#/web/arma_torta"],
       ["🥂", "Banquetería", off("banqueteria") ? "En pausa" : "Encendida", off("banqueteria") ? "off" : "ok", "#/web/banqueteria"],
       ["📅", "Próximo día bloqueado", proxBloq ? (finBloqueo(proxBloq) === proxBloq.desde ? fechaCorta(proxBloq.desde) : fechaCorta(proxBloq.desde) + " al " + fechaCorta(finBloqueo(proxBloq))) + (proxBloq.desde <= hIso ? " · hoy no se reciben pedidos" : "") : "Ninguno programado", proxBloq && proxBloq.desde <= hIso ? "alerta" : "ok", "#/inicio"],
     ];
@@ -7587,7 +7547,7 @@
       '<section class="tl-card"><h2>Accesos rápidos</h2><div class="tl-atajos">' +
       '<a href="#/inicio" data-nuevo-pedido>' + ico("pedidos") + "<strong>Nuevo pedido</strong><small>Anotarlo ahora</small></a>" +
       '<a href="#/web/cupones">' + ico("web") + "<strong>Ofertas</strong><small>Descuento a un producto</small></a>" +
-      '<a href="#/web/galeria">' + ico("web") + "<strong>Galería</strong><small>Subir fotos de encargos</small></a>" +
+      '<a href="#/web/galeria">' + ico("web") + "<strong>Galería</strong><small>Subir fotos de tortas</small></a>" +
       '<a href="#/web/ajustes">' + ico("ajustes") + "<strong>Ajustes</strong><small>Pago en línea, precios y avisos</small></a>" +
       '<a href="#/reportes/mes">' + ico("reportes") + "<strong>Reporte del mes</strong><small>PDF o Excel en un clic</small></a>" +
       '<a href="https://analytics.google.com/" target="_blank" rel="noopener">' + ico("control") + "<strong>Visitas</strong><small>Google Analytics</small></a>" +
@@ -7612,7 +7572,7 @@
      PANEL DE CONTROL · Visitas de guscake.cl (anónimas, sin cookies)
      ------------------------------------------------------------------ */
   const EV = { dias: 30 };
-  const PAGINAS_NOMBRE = { "/": "Inicio", "/index.html": "Inicio", "/encargos/": "Encargos y Arma tu torta", "/banqueteria-catering/": "Banquetería",
+  const PAGINAS_NOMBRE = { "/": "Inicio", "/index.html": "Inicio", "/banqueteria-catering/": "Banquetería",
     "/galeria/": "Galería", "/preguntas-frecuentes/": "Preguntas frecuentes", "/cursos-online/": "Cursos", "/mayoristas.html": "Mayoristas" };
   const nombrePagina = (p) => PAGINAS_NOMBRE[p] || PAGINAS_NOMBRE[String(p).replace(/index\.html$/, "")] || p;
   function nombreOrigen(o) {
@@ -7652,7 +7612,8 @@
     const lista = (items, vacio) => items.length ? '<ul class="tl-vis-lista">' + items.map((x) =>
       '<li><span class="tl-vis-n">' + esc(x.n) + '</span><span class="tl-vis-barra"><i style="width:' + Math.max(2, x.pct).toFixed(1) + '%"></i></span><strong>' + esc(x.v) + "</strong></li>").join("") + "</ul>" : '<p class="tl-mini-vacio">' + vacio + "</p>";
     const maxProd = Math.max(1, ...(R.productos || []).map((x) => x.vistas + x.carrito));
-    const maxPag = Math.max(1, ...(R.paginas_top || []).map((x) => x.n));
+    const paginasTop = (R.paginas_top || []).filter((x) => !/^\/encargos(\/|$)/.test(x.p));   // página que ya no existe
+    const maxPag = Math.max(1, ...paginasTop.map((x) => x.n));
     const maxOri = Math.max(1, ...(R.origenes || []).map((x) => x.n));
     main.innerHTML = cab +
       '<div class="tl-metricas tl-metricas--4">' +
@@ -7673,7 +7634,7 @@
       '<p class="tl-vis-nota">Celular: <strong>' + pct(R.movil || 0, ses) + "%</strong> de las visitas · Computador: <strong>" + (ses ? 100 - pct(R.movil || 0, ses) : 0) + "%</strong></p></section></div>" +
       '<div class="tl-tres">' +
       '<section class="tl-card"><h2>Productos más mirados</h2>' + lista((R.productos || []).map((x) => ({ n: x.n, v: x.vistas + " vistas" + (x.carrito ? " · " + x.carrito + " al carrito" : ""), pct: ((x.vistas + x.carrito) / maxProd) * 100 })), "Todavía nadie ha mirado productos en este período.") + "</section>" +
-      '<section class="tl-card"><h2>Páginas más visitadas</h2>' + lista((R.paginas_top || []).map((x) => ({ n: nombrePagina(x.p), v: String(x.n), pct: (x.n / maxPag) * 100 })), "Sin visitas en este período.") + "</section>" +
+      '<section class="tl-card"><h2>Páginas más visitadas</h2>' + lista(paginasTop.map((x) => ({ n: nombrePagina(x.p), v: String(x.n), pct: (x.n / maxPag) * 100 })), "Sin visitas en este período.") + "</section>" +
       '<section class="tl-card"><h2>De dónde llegan</h2>' + lista((R.origenes || []).map((x) => ({ n: nombreOrigen(x.o), v: String(x.n), pct: (x.n / maxOri) * 100 })), "Sin visitas en este período.") + "</section></div>" +
       '<p class="tl-vis-nota" style="margin-top:12px">Se cuenta cada visita con un número al azar que dura solo mientras la pestaña está abierta: sin cookies, sin IP y sin datos personales. No se cuentan los dispositivos del equipo ni los robots.</p>';
   }

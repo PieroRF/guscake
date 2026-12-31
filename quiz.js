@@ -366,9 +366,7 @@ if (window.GC_SITIO && GC_SITIO.quiz) GC_SITIO.quiz().then(aplicarQuizPanel).cat
     const otros = recs.slice(1);
     const optOf = (x) => x.prices[typeof defaultOption === "function" ? defaultOption(x) : 0];
     const opt = optOf(p);
-    const buyBtn = (x, label) => x.tagVariant === "encargo"
-      ? `<a class="btn btn-primary quiz-add" href="encargos/?encargo=${encodeURIComponent(x.name)}#pedidos">Encargar</a>`
-      : `<button type="button" class="btn btn-primary quiz-add" data-id="${esc(x.id)}" data-label="${esc(label)}">${label}</button>`;
+    const buyBtn = (x, label) => `<button type="button" class="btn btn-primary quiz-add" data-id="${esc(x.id)}" data-label="${esc(label)}">${label}</button>`;
     track("quiz_resultado", { perfil: perfil.nombre, producto: p.name, otros: otros.map(x => x.name).join(", ") });
 
     card.innerHTML = `

@@ -511,7 +511,7 @@ async function cargarFotosGaleria(g) {
     const form = $("#czForm"), nombre = $("#czNombre"), fecha = $("#czFecha");
     const personas = $("#czPersonas"), lugar = $("#czLugar"), comentarios = $("#czComentarios");
     const telefono = $("#czTelefono");
-    // Nombre y teléfono se recuerdan en este navegador (igual que en la boleta y en Arma tu torta).
+    // Nombre y teléfono se recuerdan en este navegador (igual que en la boleta).
     const DATOS_CLIENTE = "gc_datos_cliente";
     try {
       const g = JSON.parse(localStorage.getItem(DATOS_CLIENTE) || "{}");

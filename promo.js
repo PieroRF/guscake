@@ -3,7 +3,7 @@
 // Un aviso del tipo «Promoción con descuento» define el porcentaje, las
 // categorías de la vitrina con descuento y las fechas. Fuera de esas fechas,
 // apagado, o con la sección Avisos apagada, este archivo no hace nada y la
-// página se ve normal. Cursos, Banquetería y Arma tu torta no cargan este
+// página se ve normal. Cursos y Banquetería no cargan este
 // archivo, así que siempre mantienen sus precios.
 //
 // Al entrar al sitio aparece una ventana con el descuento y un temporizador
