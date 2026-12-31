@@ -1394,7 +1394,7 @@ function guardarDatosCliente() {
   let anterior = "";
   const contar = () => {
     const n = campo.value.trim() ? campo.value.trim().split(/\s+/).length : 0;
-    cuenta.textContent = n ? `${n} de ${PLACA.palabras} palabras` : `Máximo ${PLACA.palabras} palabras`;
+    cuenta.textContent = `${n} de ${PLACA.palabras} palabras`;
     cuenta.classList.toggle("is-tope", n >= PLACA.palabras);
   };
   const limitar = () => {

@@ -372,7 +372,7 @@ const TORTA_RESPALDO = [
               <small class="at-counter" id="atCounter">0/${A.mensajeMax}</small>
             </label>
             <div class="cart-placa at-placa" id="atPlaca">
-              <label class="cart-placa-op"><input type="checkbox" name="placa" id="atPlacaMarca" aria-controls="atPlacaCaja"><svg class="cart-placa-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="10" rx="3"/><path d="M7 9h10M12 14v7"/></svg><span>${A.placa.nombre}<small>Personalizada, hasta ${A.placa.palabras} palabras</small></span><b>+${money(A.placa.precio)}</b><i class="cart-placa-check" aria-hidden="true"></i></label>
+              <label class="cart-placa-op"><input type="checkbox" name="placa" id="atPlacaMarca" aria-controls="atPlacaCaja"><svg class="cart-placa-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="10" rx="3"/><path d="M7 9h10M12 14v7"/></svg><span>Placa personalizada<small>Máximo ${A.placa.palabras} palabras</small></span><b>+${money(A.placa.precio)}</b><i class="cart-placa-check" aria-hidden="true"></i></label>
               <div class="cart-placa-caja" id="atPlacaCaja" hidden>
                 <label class="at-field">
                   <span>¿Qué escribimos en la placa? <small class="at-required">(obligatorio)</small></span>
@@ -688,7 +688,7 @@ const TORTA_RESPALDO = [
       }
       placaAnterior = placaCampo.value;
       const n = Math.min(palabras.length, max);
-      placaCuenta.textContent = n ? `${n} de ${max} palabras` : `Máximo ${max} palabras`;
+      placaCuenta.textContent = `${n} de ${max} palabras`;
       placaCuenta.classList.toggle("is-tope", n >= max);
       state.placa = { on: placaMarca.checked, texto: placaCampo.value.replace(/\s+/g, " ").trim() };
       $("#atPlacaCaja").hidden = !placaMarca.checked;
