@@ -53,8 +53,8 @@ const DESPACHO: Record<string, number> = {
   "San Pedro de la Paz": 3000,
   "Chiguayante": 5000,
 };
-// Extra «Placa con mensaje» de la boleta: el mismo precio que PLACA en script.js y en encargos/arma-tu-torta.js.
-const PLACA = { precio: 1000, palabras: 3, nombre: "Placa con mensaje" };
+// Extra «Placa personalizada de chocolate» de la boleta: el mismo precio que PLACA en script.js y en encargos/arma-tu-torta.js.
+const PLACA = { precio: 1000, palabras: 3, nombre: "Placa personalizada de chocolate" };
 // Cursos con que parte la página: los mismos de secciones.js. Dejan de usarse en
 // cuanto se guardan los cursos en el panel (Página web → Cursos).
 const CURSOS_INICIALES = [
@@ -308,7 +308,7 @@ async function crear(db: Db, d: Record<string, unknown>, origen: string) {
       descuento = v.tipo === "monto" ? Math.min(v.valor, subtotal) : Math.round(subtotal * v.valor / 100);
     }
   }
-  // Placa con mensaje (extra): no entra en el cupón y su precio lo pone la función.
+  // Placa de chocolate (extra): no entra en el cupón y su precio lo pone la función.
   if (!digital && d.placa !== undefined && d.placa !== null) {
     const mensaje = texto(d.placa, 60);
     if (!/[\p{L}\p{N}]/u.test(mensaje)) throw new Aviso("Escribe el mensaje de la placa.", "placa_texto");

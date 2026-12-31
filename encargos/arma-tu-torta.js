@@ -48,9 +48,9 @@ const ARMA_TORTA_AJUSTES = {
   anticipacionHoras: 36,
   horaApertura: 9,
   whatsapp: "56920679622",
-  // Extra "Placa con mensaje". El mismo precio está en script.js y en
+  // Extra "Placa personalizada de chocolate". El mismo precio está en script.js y en
   // administracion/funcion-pagos.ts (PLACA): si lo cambias, cámbialo en los tres.
-  placa: { precio: 1000, palabras: 3, nombre: "Placa con mensaje" },
+  placa: { precio: 1000, palabras: 3, nombre: "Placa personalizada de chocolate" },
 };
 
 // ---------- Lista de respaldo (misma estructura que la planilla) ----------
@@ -363,8 +363,8 @@ const TORTA_RESPALDO = [
             <h3 class="at-panel-title">${s.title}</h3>
             <label class="at-field">
               <span>¿Para cuándo la necesitas? <small class="at-required">(obligatorio)</small></span>
-              <input type="date" id="atFecha" min="${isoDate(minDate)}" required>
-              <small class="at-hint" id="atFechaHint">Pide con al menos ${A.anticipacionHoras} horas de anticipación. Entregamos de lunes a sábado.</small>
+              <input type="date" id="atFecha" min="${isoDate(new Date())}" required>
+              <small class="at-hint" id="atFechaHint">Entregamos de lunes a sábado.</small>
             </label>
             <label class="at-field">
               <span>Mensaje escrito en la torta <small>(opcional, sin costo)</small></span>
@@ -372,7 +372,7 @@ const TORTA_RESPALDO = [
               <small class="at-counter" id="atCounter">0/${A.mensajeMax}</small>
             </label>
             <div class="cart-placa at-placa" id="atPlaca">
-              <label class="cart-placa-op"><input type="checkbox" name="placa" id="atPlacaMarca" aria-controls="atPlacaCaja"><svg class="cart-placa-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="10" rx="3"/><path d="M7 9h10M12 14v7"/></svg><span>Placa personalizada<small>Máximo ${A.placa.palabras} palabras</small></span><b>+${money(A.placa.precio)}</b><i class="cart-placa-check" aria-hidden="true"></i></label>
+              <label class="cart-placa-op"><input type="checkbox" name="placa" id="atPlacaMarca" aria-controls="atPlacaCaja"><svg class="cart-placa-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="10" rx="3"/><path d="M7 9h10M12 14v7"/></svg><span>${A.placa.nombre}<small>Máximo ${A.placa.palabras} palabras</small></span><b>+${money(A.placa.precio)}</b><i class="cart-placa-check" aria-hidden="true"></i></label>
               <div class="cart-placa-caja" id="atPlacaCaja" hidden>
                 <label class="at-field">
                   <span>¿Qué escribimos en la placa? <small class="at-required">(obligatorio)</small></span>
@@ -671,7 +671,7 @@ const TORTA_RESPALDO = [
       render();
     });
 
-    // ---------- Placa con mensaje (máximo 3 palabras) ----------
+    // ---------- Placa de chocolate (máximo 3 palabras) ----------
     const placaMarca = $("#atPlacaMarca");
     const placaCampo = $("#atPlacaTexto");
     const placaCuenta = $("#atPlacaCuenta");
@@ -753,7 +753,7 @@ const TORTA_RESPALDO = [
       } catch (e) { /* sin conexión */ }
     }
 
-    const FECHA_AYUDA = `Pide con al menos ${A.anticipacionHoras} horas de anticipación. Entregamos de lunes a sábado.`;
+    const FECHA_AYUDA = "Entregamos de lunes a sábado.";
     fechaInput.addEventListener("change", () => {
       const v = fechaInput.value;
       fechaHint.classList.remove("is-error");
@@ -761,8 +761,8 @@ const TORTA_RESPALDO = [
       state.fecha = "";
       if (v) {
         const [y, m, d] = v.split("-").map(Number);
-        if (v < isoDate(minDate)) {
-          fechaHint.textContent = `Necesitamos al menos ${A.anticipacionHoras} horas para prepararla. Elige desde el ${fechaLarga(isoDate(minDate))}.`;
+        if (v < isoDate(new Date())) {
+          fechaHint.textContent = "La fecha de entrega ya pasó. Elige otra.";
           fechaHint.classList.add("is-error");
           fechaInput.value = "";
         } else if (new Date(y, m - 1, d).getDay() === 0) {
@@ -773,6 +773,14 @@ const TORTA_RESPALDO = [
           fechaHint.textContent = GC_SITIO.avisoBloqueo(v);
           fechaHint.classList.add("is-error");
           fechaInput.value = "";
+        } else if (v < isoDate(minDate)) {
+          // Antes del plazo: se explica y se ofrece consultar por WhatsApp.
+          const consulta = ["¡Hola! Quiero consultar si alcanzan a preparar esta torta:", "",
+            ...["tamano", "bizcocho", "relleno", "cobertura"].filter((k) => state[k]).map((k) => "• " + state[k].label),
+            `Para el ${fechaLarga(v)}`].join("\n");
+          fechaHint.textContent = `Los pedidos se hacen con al menos ${A.anticipacionHoras} horas de anticipación: desde el ${fechaLarga(isoDate(minDate))}. ¿La necesitas antes? Consúltanos.`;
+          fechaHint.classList.add("is-error");
+          fechaHint.insertAdjacentHTML("beforeend", `<a class="at-consulta" target="_blank" rel="noopener" href="https://wa.me/${A.whatsapp}?text=${encodeURIComponent(consulta)}">Consultar por WhatsApp</a>`);
         } else {
           state.fecha = v;
         }

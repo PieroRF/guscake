@@ -2219,6 +2219,12 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-mini.is-pendiente:hover{background:#FCEBBC;}
 .tl-item.is-pendiente .tl-estado--pendiente, .tl-item.is-pendiente .tl-estado--preparacion{background:#fff;}
 .tl-mini.is-pendiente .tl-mini-cuando, .tl-mini.is-pendiente small, .tl-item.is-pendiente .tl-item-sub{color:#6B5426;}
+.tl-item.is-impago{background:#FBE0E2; border-color:#E6A5AC;}
+.tl-mini.is-impago{background:#FBE0E2; box-shadow:inset 3px 0 0 var(--rojo);}
+.tl-mini.is-impago:hover{background:#F7D0D4;}
+.tl-mini.is-impago .tl-mini-cuando, .tl-mini.is-impago small, .tl-item.is-impago .tl-item-sub{color:#7F2A36;}
+.tl-item.is-impago .tl-estado--entregado{background:#fff;}
+.tl-completo-ley i.es-impago{background:#FBE0E2; border-color:#E6A5AC; border-left-color:var(--rojo);}
 .tl-completo-ley i.es-pendiente{background:#FFF5D6; border-color:#EBD08F; border-left-color:var(--oro);}
 .tl-proximas .tl-mini-lista{gap:6px;}
 .tl-item.is-completo{background:#DDF1E3; border-color:#9CD0AF;}
@@ -2239,6 +2245,13 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-elim-op:hover{border-color:var(--rojo); background:#FFF7F7;}
 .tl-elim-op:focus-visible{outline:3px solid var(--oro); outline-offset:2px;}
 .tl-elim-op:disabled{opacity:0.55; cursor:progress;}
+.tl-elim-op[aria-expanded="true"]{border-color:var(--rojo); background:#FFF7F7;}
+.tl-elim-otro{margin:0 0 10px; padding:14px; border:1.5px solid var(--linea); border-radius:14px; background:#fff;}
+.tl-elim-otro textarea{min-height:84px; resize:vertical;}
+.tl-elim-otro .tl-btn{margin-top:10px;}
+.tl-elim-nota{display:block; margin:6px 0; font-weight:600;}
+.tl-ficha{display:contents;}
+.tl-ficha-chips{display:flex; flex-wrap:wrap; gap:6px; margin:-6px 0 14px;}
 .tl-elim-aviso{margin-bottom:12px;}
 .tl-elim-motivo{display:inline-block; padding:3px 9px; border-radius:999px; font-size:0.7rem; font-weight:700; white-space:nowrap; background:#FCECEE; color:var(--rojo);}
 .tl-elim-motivo--error{background:#F1ECE6; color:var(--suave);}
@@ -2285,7 +2298,7 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-qz-asignar .tl-btn{justify-content:center;}
 .tl-nav-nuevo{padding:0 14px 0 8px;}
 .tl-botones-2{grid-template-columns:repeat(2, minmax(0, 1fr));}
-.tl-mini.is-pendiente, .tl-mini.is-completo{padding-left:11px;}
+.tl-mini.is-pendiente, .tl-mini.is-completo, .tl-mini.is-impago{padding-left:11px;}
 @media (min-width:521px){ .tl-it-precio{flex-basis:146px;} }
 /* Celulares angostos: nada se sale de la pantalla ni se parte en dos líneas */
 .tl-lista, .tl-items, .tl-form{grid-template-columns:minmax(0, 1fr);}
@@ -2491,7 +2504,7 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 /* Ficha del pedido: link de pago como ícono, boleta en botón pequeño y «Editar» en azul */
 /* Secciones de un pedido (formulario y detalle), separadas por una línea delgada */
 .tl-sec{display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; padding-top:14px; border-top:1px solid #DCCFB4;}
-.tl-modal > .tl-sec, .tl-sec + .tl-sec{margin-top:0;}
+.tl-modal > .tl-sec, .tl-ficha > .tl-sec, .tl-sec + .tl-sec{margin-top:0;}
 .tl-form > .tl-sec:first-child{padding-top:0; border-top:0;}
 .tl-sec-cab{display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:32px;}
 .tl-sec-cab h3{display:flex; align-items:center; gap:8px; margin:0; font:700 0.95rem var(--f-texto); color:var(--texto);}
@@ -2751,3 +2764,23 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-dup-plan .tl-dup-pago{display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px; margin-top:4px; font-size:0.86rem; font-weight:600;}
 .tl-dup-pago .tl-bol{margin-left:8px;}
 @media (max-width:599px){ .tl-dup-acc .tl-btn{flex:1;} }
+
+/* Teléfonos angostos: que ningún texto quede pegado al borde ni se salga */
+@media (max-width:374px){
+  .tl-nav a{font-size:0.62rem; white-space:nowrap;}
+  .tl-metrica strong{font-size:1.05rem;}
+  .tl-estados{gap:6px;}
+  .tl-estados .tl-btn, .tl-modal .tl-modal-acciones.tl-ver-acc .tl-btn{font-size:0.76rem; padding-left:2px; padding-right:2px;}
+  .tl-estados .tl-btn svg{display:none;}
+  .tl-dia-acc--arriba{grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);}
+  .tl-dia-acc--arriba .tl-btn, .tl-dia-acc--arriba .tl-btn--bloq, .tl-dia-acc--arriba .tl-btn--desbloq{padding:8px 4px; font-size:0.8rem; gap:4px;}
+}
+/* Ranking: un nombre largo no ensancha la tarjeta; en el teléfono baja a otra línea */
+.tl-rk, .tl-rk-cuerpo{grid-template-columns:minmax(0, 1fr);}
+.tl-botones-2 .tl-btn{padding-left:8px; padding-right:8px; font-size:0.9rem; gap:6px;}
+/* Permisos de un usuario: en computador chico, el texto arriba y las opciones debajo */
+@media (min-width:900px) and (max-width:1320px){
+  .tl-permisos .tl-perm{grid-template-columns:minmax(0, 1fr); gap:6px;}
+  .tl-permisos .tl-perm-nivel{justify-self:start;}
+}
+@media (max-width:600px){ .tl-rk-tit strong{white-space:normal;} }

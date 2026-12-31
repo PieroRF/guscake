@@ -359,6 +359,7 @@
         if (!$modalRoot.children.length) document.body.style.overflow = "";
         if (previo && previo.focus && previo.isConnected) previo.focus();
         if (!$modalRoot.children.length && refrescoPendiente) setTimeout(refrescar, 150);
+        if (o.alCerrar) o.alCerrar();
       };
       if (sinMovimiento()) return fin();
       fondo.classList.add("is-cerrando");
@@ -366,7 +367,8 @@
     };
     const tecla = (e) => { if (e.key === "Escape" && fondo === $modalRoot.lastElementChild) cerrar(); };
     fondo.addEventListener("click", (e) => {
-      if (e.target === fondo || e.target.closest("[data-cerrar]")) cerrar();
+      // «fija»: solo se cierra con un botón, no al tocar fuera.
+      if ((e.target === fondo && !o.fija) || e.target.closest("[data-cerrar]")) cerrar();
     });
     document.addEventListener("keydown", tecla);
     $modalRoot.appendChild(fondo);
@@ -1050,11 +1052,14 @@
     } catch (e) { canalActividad = null; }
   }
   // Un evento nuevo: ventana flotante y aviso al panel de control (si está abierto).
+  // Solo se avisa lo que importa: pagos recibidos y pedidos eliminados. Los pedidos nuevos tienen
+  // su propio aviso (avisarPedido). Lo demás queda en Panel de control → Actividad.
+  const esPago = (a) => /^(Mercado Pago|Flow|Pago en línea)$/.test(a.nombre) && /recib/.test(a.texto);
+  const esRelevante = (a) => esPago(a) || /^eliminó un pedido/.test(a.texto) || (!veePedidos() && ES_PEDIDO_NUEVO.test(a.texto));
   function nuevoEvento(ev) {
     S.eventos.unshift(ev);
     S.eventos.length = Math.min(S.eventos.length, 50);
-    // Los pedidos nuevos ya tienen su propio aviso (avisarPedido): no se repiten.
-    if (!(veePedidos() && ES_PEDIDO_NUEVO.test(ev.texto))) avisoFlotante(ev);
+    if (esRelevante(ev)) avisoFlotante(ev);
     if (ev.tipo !== "conexion") pintarCampana();
     document.dispatchEvent(new CustomEvent("gc:actividad", { detail: ev }));
   }
@@ -1211,7 +1216,7 @@
   // ----- Campana -----
   async function cargarActividad() {
     if (!esAdmin()) return;
-    try { PV.actividad = await api.listar("actividad", { orden: ["-creado"], limite: 40 }); pintarCampana(); } catch (e) { /* sin tabla aún */ }
+    try { PV.actividad = await api.listar("actividad", { orden: ["-creado"], limite: 300 }); pintarCampana(); } catch (e) { /* sin tabla aún */ }
   }
   const claveVisto = () => "gc_avisos_visto_" + S.user.id;
   function vistoHasta() {
@@ -1219,7 +1224,7 @@
     try { v = localStorage.getItem(claveVisto()) || ""; } catch (e) { /* sin almacenamiento */ }
     return v ? new Date(v).getTime() : Date.now() - 864e5;   // la primera vez: lo del último día
   }
-  // Pedidos de la web o de otra persona + lo que hizo el equipo (administrador), de lo más nuevo a lo más viejo.
+  // Pedidos de la web o de otra persona + pagos y eliminaciones (administrador), de lo más nuevo a lo más viejo.
   function listaAvisos() {
     const ped = veePedidos() ? PV.lista.filter((p) => p.estado !== "cancelado" && !esMio(p)).map((p) => ({
       tipo: p.pago_id ? "pago" : "pedido", id: p.id, creado: p.creado, titulo: tituloPedido(p), texto: p.cliente + " · " + p.producto, monto: plata(p.total),
@@ -1227,11 +1232,11 @@
     })) : [];
     const vistos = new Set();
     const act = S.eventos.concat(PV.actividad).filter((a) => {
-      if (a.tipo === "conexion" || (veePedidos() && ES_PEDIDO_NUEVO.test(a.texto)) || (a.usuario === S.user.id && a.nombre !== "Mercado Pago")) return false;
+      if (!esRelevante(a) || (a.usuario === S.user.id && a.nombre !== "Mercado Pago")) return false;
       if (a.id && vistos.has(a.id)) return false;
       vistos.add(a.id);
       return true;
-    }).map((a) => ({ tipo: /recib/.test(a.texto) && /^(Mercado Pago|Flow|Pago en línea)$/.test(a.nombre) ? "pago" : "equipo", creado: a.creado, titulo: a.nombre, texto: a.texto }));
+    }).map((a) => ({ tipo: esPago(a) ? "pago" : "equipo", creado: a.creado, titulo: a.nombre, texto: a.texto }));
     return ped.concat(act).sort((a, b) => new Date(b.creado) - new Date(a.creado)).slice(0, 40);
   }
   let sinVer = 0;
@@ -1268,7 +1273,7 @@
           '<span class="tl-av-ico tl-av-ico--' + x.tipo + '">' + (x.tipo === "pago" ? IC.listo : x.tipo === "pedido" ? IC.boleta : esc(inicialDe(x.titulo))) + "</span>" +
           '<span class="tl-av-txt"><strong>' + esc(x.titulo) + (x.revisar ? " <em>Por revisar</em>" : "") + "</strong><span>" + esc(x.texto) + "</span></span>" +
           '<span class="tl-av-der"><time>' + esc(horaCorta(x.creado)) + "</time>" + (x.monto ? "<b>" + x.monto + "</b>" : "") + "</span></" + et + ">";
-      }).join("") : '<p class="tl-av-vacio">Aún no hay novedades. Aquí verás los pedidos nuevos' + (esAdmin() ? ", los pagos y lo que haga tu equipo" : "") + ".</p>") + "</div>" +
+      }).join("") : '<p class="tl-av-vacio">Aún no hay novedades. Aquí verás los pedidos nuevos' + (esAdmin() ? ", los pagos y los pedidos eliminados" : "") + ".</p>") + "</div>" +
       (permiso === "default" || esAdmin() ? '<div class="tl-av-pie">' + (permiso === "default" ? '<button type="button" data-av="permiso">Avisarme también en otra pestaña</button>' : "") +
         (esAdmin() ? '<a href="#/control/actividad">Ver toda la actividad</a>' : "") + "</div>" : "");
   }
@@ -1543,12 +1548,14 @@
   };
   // En la base, un pedido eliminado queda guardado con estado «cancelado» y su
   // motivo: no aparece en listas ni totales, y se puede restaurar.
-  const MOTIVOS_ELIMINAR = { error: "Error de ingreso", cancelado: "Pedido cancelado" };
+  const MOTIVOS_ELIMINAR = { error: "Error de ingreso", cancelado: "Pedido cancelado", otro: "Otro motivo" };
   const eliminado = (p) => p.estado === "cancelado";
   const motivoEliminado = (p) => MOTIVOS_ELIMINAR[p.eliminado_motivo] || MOTIVOS_ELIMINAR.cancelado;
   const estadoTxt = (p) => (eliminado(p) ? motivoEliminado(p) : ESTADOS[p.estado] || ESTADOS.pendiente);
   // Ciclo completo: pagado y entregado.
   const completo = (p) => p.estado === "entregado" && pagado(p);
+  // Color de la fila: verde = pagado y entregado, rojo = entregado sin pagar, amarillo = por entregar.
+  const claseFila = (p) => (completo(p) ? "is-completo" : p.estado === "entregado" ? "is-impago" : "is-pendiente");
   const PAGOS = { pendiente: "Pago pendiente", pagado: "Pagado" };
   const abierto = (p) => p.estado !== "entregado" && p.estado !== "cancelado";
   const pagado = (p) => p.pago === "pagado";
@@ -1625,7 +1632,7 @@
   function itemPedido(p, conFecha) {
     const d = desdeIso(p.fecha_entrega);
     const sub = [hora(p.hora_entrega), p.producto, modalidad(p)].filter(Boolean).join(" · ");
-    return '<li><button type="button" class="tl-item ' + (completo(p) ? "is-completo" : "is-pendiente") + '" data-acc="ver-pedido" data-id="' + p.id + '">' +
+    return '<li><button type="button" class="tl-item ' + claseFila(p) + '" data-acc="ver-pedido" data-id="' + p.id + '">' +
       (conFecha ? '<span class="tl-fecha-chip"><b>' + d.getDate() + "</b><small>" + esc(d.toLocaleDateString("es-CL", { month: "short" }).replace(".", "")) + "</small></span>" : "") +
       '<span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.cliente) +
       (p.origen === "web" ? ' <span class="tl-web' + (p.web_revisado === false ? " tl-web--nuevo" : "") + '">' + (p.web_revisado === false ? "Nuevo · web" : "Web") + "</span>" : "") +
@@ -1851,21 +1858,21 @@
     return d;
   }
 
+  // La ficha queda abierta al cambiar el estado, el pago o la boleta: se vuelve a dibujar
+  // en el mismo lugar y la pantalla de atrás se pone al día cuando la persona la cierra.
   function verPedido(p, alCambiar) {
+    const cuerpo = () => {
     const wa = numeroWhatsApp(p.telefono);
     const msg = soloCursos(p) ? "Hola " + p.cliente + ", te escribimos de Gus Cake. ¡Gracias por comprar " + p.items.map((it) => it.nombre).join(" y ") + "! Te enviamos el PDF por aquí."
       : "Hola " + p.cliente + ", te escribimos de Gus Cake por tu pedido de " + p.producto + " para el " + fechaLarga(p.fecha_entrega) + (p.hora_entrega ? " a las " + hora(p.hora_entrega) : "") + ".";
     const fila = (k, v) => (v ? "<div><dt>" + k + "</dt><dd style=\"font-family:var(--f-texto);font-weight:600;text-align:right\">" + v + "</dd></div>" : "");
     const esDespacho = p.entrega === "delivery";
     const { pago: pagoWeb, notas } = notasDe(p);
-    const m = abrirModal({
-      titulo: p.cliente,
-      clase: "tl-ver-sec",
-      html:
-        '<div style="margin:-6px 0 14px;display:flex;gap:6px;flex-wrap:wrap">' + chipEstado(p.estado) + chipPago(p) + (boletaEnviada(p) ? '<span class="tl-pago tl-bol-chip">' + iconoBoleta(p) + "Boleta enviada</span>" : "") + (p.origen === "web" ? '<span class="tl-web">Pedido web</span>' : "") + "</div>" +
+    return '<div class="tl-ficha-chips">' + chipEstado(p.estado) + chipPago(p) + (boletaEnviada(p) ? '<span class="tl-pago tl-bol-chip">' + iconoBoleta(p) + "Boleta enviada</span>" : "") + (p.origen === "web" ? '<span class="tl-web">Pedido web</span>' : "") + "</div>" +
         (eliminado(p)
           ? '<div class="tl-aviso tl-elim-aviso"><strong>🗂️ Pedido eliminado: ' + esc(motivoEliminado(p)) + ".</strong> " +
             (p.eliminado_en ? "Lo eliminó " + esc(p.eliminado_por || "el equipo") + " el " + esc(new Date(p.eliminado_en).toLocaleString("es-CL", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })) + ". " : "") +
+            (p.eliminado_nota ? '<span class="tl-elim-nota">«' + esc(p.eliminado_nota) + "»</span>" : "") +
             "Queda como respaldo y no se suma en los totales.</div>"
           : "") +
         (p.origen === "web" && p.web_revisado === false && !eliminado(p)
@@ -1922,10 +1929,16 @@
           (pagado(p) ? "Marcar pago como pendiente" : "✓ Marcar como pagado") + "</button>")) +
         (notas ? seccion(IC.lapiz, "Notas internas", '<p class="tl-ver-texto">' + esc(notas) + "</p>") : "") +
         '<div class="tl-modal-acciones tl-ver-acc">' +
-        (eliminado(p) ? '<button type="button" class="tl-btn tl-btn--pri" data-acc="restaurar">↩ Restaurar pedido</button></div>'
+        (eliminado(p) ? '<button type="button" class="tl-btn tl-btn--pri" data-acc="restaurar">↩ Restaurar pedido</button><button type="button" class="tl-btn tl-btn--sec" data-cerrar>Cerrar</button></div>'
           : '<button type="button" class="tl-btn tl-btn--peligro" data-acc="borrar">' + IC.basura + "Eliminar</button>" +
-            '<button type="button" class="tl-btn tl-btn--editar" data-acc="editar">' + IC.lapiz + "Editar</button></div>"),
+            '<button type="button" class="tl-btn tl-btn--editar" data-acc="editar">' + IC.lapiz + 'Editar</button><button type="button" class="tl-btn tl-btn--pri" data-cerrar>Cerrar</button></div>');
+    };
+    let cambiado = false;
+    const m = abrirModal({
+      titulo: p.cliente, clase: "tl-ver-sec", fija: true, html: '<div class="tl-ficha" data-ficha>' + cuerpo() + "</div>",
+      alCerrar: () => { if (cambiado) alCambiar(); },
     });
+    const completar = () => {
     const $mapa = m.el.querySelector("#pd-ver-mapa");
     if ($mapa) crearMapa($mapa, p.lat, p.lng, false);
     // ¿Es un cliente que vuelve a comprar?
@@ -1935,13 +1948,27 @@
       const caja = m.el.querySelector("[data-cli-hist]");
       if (caja && prev.length) { caja.textContent = textoConocido(c, prev); caja.hidden = false; }
     }).catch(() => {});
+    };
+    completar();
+    // Guarda un cambio y muestra la ficha al día, sin cerrarla ni mover la pantalla.
+    const guardar = async (b, cambios, aviso) => {
+      const igual = b.dataset.estado ? '[data-estado="' + b.dataset.estado + '"]' : '[data-acc="' + b.dataset.acc + '"]';
+      await conBoton(b, () => api.actualizar("pedidos", p.id, cambios));
+      Object.assign(p, cambios);
+      cambiado = true;
+      toast(aviso);
+      const y = m.el.scrollTop;
+      m.el.querySelector("[data-ficha]").innerHTML = cuerpo();
+      completar();
+      m.el.scrollTop = y;
+      const foco = m.el.querySelector(igual);
+      if (foco) foco.focus({ preventScroll: true });
+    };
     m.el.addEventListener("click", async (e) => {
       const be = e.target.closest("[data-estado]");
       if (be && be.dataset.estado !== p.estado) {
         try {
-          await conBoton(be, () => api.actualizar("pedidos", p.id, { estado: be.dataset.estado }));
-          toast("Estado: " + ESTADOS[be.dataset.estado]);
-          m.cerrar(); alCambiar();
+          await guardar(be, { estado: be.dataset.estado }, "Estado: " + ESTADOS[be.dataset.estado]);
         } catch (ex) { toast(errMsg(ex), true); }
         return;
       }
@@ -1950,36 +1977,30 @@
       if (b.dataset.acc === "pago") {
         const nuevo = pagado(p) ? "pendiente" : "pagado";
         try {
-          await conBoton(b, () => api.actualizar("pedidos", p.id, { pago: nuevo }));
-          toast(nuevo === "pagado" ? "Pedido pagado" : "Pago pendiente");
-          m.cerrar(); alCambiar();
+          await guardar(b, { pago: nuevo }, nuevo === "pagado" ? "Pedido pagado" : "Pago pendiente");
         } catch (ex) { toast(errMsg(ex), true); }
       }
       if (b.dataset.acc === "boleta") {
         try {
-          await conBoton(b, () => api.actualizar("pedidos", p.id, { boleta_enviada: p.boleta_enviada ? null : new Date().toISOString() }));
-          toast(p.boleta_enviada ? "Marca de boleta quitada" : "Boleta enviada");
-          m.cerrar(); alCambiar();
+          await guardar(b, { boleta_enviada: p.boleta_enviada ? null : new Date().toISOString() }, p.boleta_enviada ? "Marca de boleta quitada" : "Boleta enviada");
         } catch (ex) { toast(/boleta_enviada/.test((ex && ex.message) || "") ? "Falta ejecutar el supabase.sql actualizado en Supabase para marcar las boletas." : errMsg(ex), true); }
         return;
       }
       if (b.dataset.acc === "revisado") {
         try {
-          await conBoton(b, () => api.actualizar("pedidos", p.id, { web_revisado: true }));
-          toast("Pedido revisado");
-          m.cerrar(); alCambiar();
+          await guardar(b, { web_revisado: true }, "Pedido revisado");
         } catch (ex) { toast(errMsg(ex), true); }
       }
       if (b.dataset.acc === "comprobante") return verComprobante(p);
       if (b.dataset.acc === "link") return linkDePago(p, b);
       if (b.dataset.acc === "editar") { m.cerrar(); formPedido(p, null, alCambiar); }
       if (b.dataset.acc === "borrar") {
-        eliminarPedido(p, () => { m.cerrar(); alCambiar(); });
+        eliminarPedido(p, () => { cambiado = true; m.cerrar(); });
       }
       if (b.dataset.acc === "restaurar") {
         try {
-          await conBoton(b, () => api.actualizar("pedidos", p.id, { estado: ESTADOS[p.eliminado_estado] ? p.eliminado_estado : "pendiente", eliminado_motivo: "", eliminado_estado: "", eliminado_en: null, eliminado_por: "" }));
-          toast("Pedido restaurado"); m.cerrar(); alCambiar();
+          await conBoton(b, () => api.actualizar("pedidos", p.id, { estado: ESTADOS[p.eliminado_estado] ? p.eliminado_estado : "pendiente", eliminado_motivo: "", eliminado_estado: "", eliminado_en: null, eliminado_por: "", ...(p.eliminado_nota && { eliminado_nota: "" }) }));
+          toast("Pedido restaurado"); cambiado = true; m.cerrar();
         } catch (ex) { toast(errorEliminar(ex), true); }
       }
     });
@@ -2024,17 +2045,30 @@
         (p.pago_id && !p.pago_prueba && !(p.pago_devuelto >= p.total) ? '<div class="tl-error" style="margin-bottom:12px"><strong>Este pedido se pagó en línea.</strong> Eliminarlo no devuelve el dinero: la devolución se hace en ' + pasarelaDe(p) + ".</div>" : "") +
         opcion("error", "✏️", "Se anotó mal, está repetido o era una prueba.") +
         opcion("cancelado", "🚫", "El cliente o GusCake canceló el pedido.") +
+        '<button type="button" class="tl-elim-op" data-elim-otro aria-expanded="false" aria-controls="elim-otro"><span aria-hidden="true">📝</span><span><strong>' + MOTIVOS_ELIMINAR.otro + "</strong><small>Escribe tú la observación.</small></span></button>" +
+        '<div class="tl-elim-otro" id="elim-otro" hidden><label class="tl-campo"><span>Observación</span><textarea class="tl-input" rows="3" maxlength="300" data-elim-nota placeholder="Ej.: El cliente cambió la fecha y hará otro pedido"></textarea></label>' +
+        '<button type="button" class="tl-btn tl-btn--peligro tl-btn--full" data-motivo-elim="otro">Eliminar pedido</button></div>' +
         '<button type="button" class="tl-btn tl-btn--sec tl-btn--full" data-cerrar style="margin-top:6px">Volver sin eliminar</button>',
     });
     m.el.addEventListener("click", async (e) => {
+      const otro = e.target.closest("[data-elim-otro]"), $nota = m.el.querySelector("[data-elim-nota]");
+      if (otro) {
+        const caja = m.el.querySelector(".tl-elim-otro");
+        caja.hidden = !caja.hidden;
+        otro.setAttribute("aria-expanded", String(!caja.hidden));
+        if (!caja.hidden) { $nota.focus(); caja.scrollIntoView({ block: "nearest" }); }
+        return;
+      }
       const b = e.target.closest("[data-motivo-elim]");
       if (!b) return;
+      const nota = b.dataset.motivoElim === "otro" ? $nota.value.trim() : "";
+      if (b.dataset.motivoElim === "otro" && !nota) { $nota.focus(); return toast("Escribe la observación para eliminar el pedido", true); }
       const ops = m.el.querySelectorAll("[data-motivo-elim]");
       ops.forEach((x) => { x.disabled = true; });
       try {
         await api.actualizar("pedidos", p.id, {
           estado: "cancelado", eliminado_motivo: b.dataset.motivoElim, eliminado_estado: p.estado, eliminado_en: new Date().toISOString(),
-          eliminado_por: String(S.perfil.nombre || S.perfil.email || (S.user && S.user.email) || "").slice(0, 80), ...(p.origen === "web" && { web_revisado: true }),
+          eliminado_por: String(S.perfil.nombre || S.perfil.email || (S.user && S.user.email) || "").slice(0, 80), ...(p.origen === "web" && { web_revisado: true }), ...((nota || p.eliminado_nota) && { eliminado_nota: nota }),
         });
         toast("Pedido eliminado: " + MOTIVOS_ELIMINAR[b.dataset.motivoElim].toLowerCase());
         m.cerrar(); alListo();
@@ -2049,13 +2083,13 @@
     let filtro = "";
     const m = abrirModal({ titulo: "Pedidos eliminados", html: "<div data-elim></div>" });
     const $e = m.el.querySelector("[data-elim]");
-    const clave = (p) => (p.eliminado_motivo === "error" ? "error" : "cancelado");
+    const clave = (p) => (MOTIVOS_ELIMINAR[p.eliminado_motivo] ? p.eliminado_motivo : "cancelado");
     const pintar = () => {
       const l = lista.filter((p) => !filtro || clave(p) === filtro);
       $e.innerHTML = '<div class="tl-chips tl-chips--envolver" role="group" aria-label="Filtrar por motivo" style="margin-bottom:12px">' +
-        [["", "Todos"], ["cancelado", "Cancelados"], ["error", "Errores de ingreso"]].map(([k, t]) => '<button type="button" class="tl-chip' + (filtro === k ? " is-activo" : "") + '" data-filtro-elim="' + k + '" aria-pressed="' + (filtro === k) + '">' + t + " (" + lista.filter((p) => !k || clave(p) === k).length + ")</button>").join("") + "</div>" +
+        [["", "Todos"], ["cancelado", "Cancelados"], ["error", "Errores de ingreso"], ["otro", "Otros"]].map(([k, t]) => '<button type="button" class="tl-chip' + (filtro === k ? " is-activo" : "") + '" data-filtro-elim="' + k + '" aria-pressed="' + (filtro === k) + '">' + t + " (" + lista.filter((p) => !k || clave(p) === k).length + ")</button>").join("") + "</div>" +
         (l.length ? '<ul class="tl-lista">' + l.slice(0, 200).map((p) => '<li><button type="button" class="tl-item" data-elim-id="' + p.id + '"><span class="tl-item-cuerpo"><span class="tl-item-titulo">' + esc(p.cliente) +
-          '</span><span class="tl-item-sub">' + esc(p.producto) + '</span><span class="tl-item-sub">' + esc("Entrega " + fechaCorta(p.fecha_entrega) + (p.eliminado_en ? " · eliminado el " + fechaCorta(iso(new Date(p.eliminado_en))) + (p.eliminado_por ? " por " + p.eliminado_por : "") : "")) + "</span></span>" +
+          '</span><span class="tl-item-sub">' + esc(p.producto) + '</span><span class="tl-item-sub">' + esc("Entrega " + fechaCorta(p.fecha_entrega) + (p.eliminado_en ? " · eliminado el " + fechaCorta(iso(new Date(p.eliminado_en))) + (p.eliminado_por ? " por " + p.eliminado_por : "") : "")) + "</span>" + (p.eliminado_nota ? '<span class="tl-item-sub">«' + esc(p.eliminado_nota) + "»</span>" : "") + "</span>" +
           '<span class="tl-item-der"><span class="tl-elim-motivo tl-elim-motivo--' + clave(p) + '">' + esc(motivoEliminado(p)) + '</span><small class="tl-item-sub">' + plata(p.total) + "</small></span></button></li>").join("") + "</ul>"
           : '<div class="tl-vacio">No hay pedidos eliminados' + (filtro ? " por este motivo" : "") + ".</div>");
     };
@@ -2293,7 +2327,7 @@
     const subtotal = () => items.reduce((s, it) => s + (it.precio || 0) * (it.cantidad || 1), 0);
     const esDespacho = () => f.entrega.value === "delivery";
     const costoDespacho = () => (esDespacho() ? Math.max(0, Math.round(num(f.costo_despacho.value))) : 0);
-    // El cupón se calcula sobre los productos, sin la placa con mensaje (es un extra).
+    // El cupón se calcula sobre los productos, sin la placa de chocolate (es un extra).
     const descuento = () => descuentoDe(cuponSel(), subtotal() - items.reduce((s, it) => s + (it.slug === "placa" ? (it.precio || 0) * (it.cantidad || 1) : 0), 0));
     const calculado = () => subtotal() - descuento() + costoDespacho();
     // El total se calcula solo. Si lo cambias a mano y no coincide, se pide una observación.
@@ -2568,7 +2602,7 @@
   }
   function claveProductos(p) {
     const n = {};
-    itemsDe(p).forEach((it) => { const k = (sinTilde(it.nombre) + "|" + sinTilde(it.opcion).replace("precio unico", "")).replace(/\s+/g, " "); n[k] = (n[k] || 0) + it.cantidad; });
+    itemsDe(p).forEach((it) => { const k = it.slug === "placa" ? "placa" : (sinTilde(it.nombre) + "|" + sinTilde(it.opcion).replace("precio unico", "")).replace(/\s+/g, " "); n[k] = (n[k] || 0) + it.cantidad; });
     return Object.keys(n).sort().map((k) => k + "|" + n[k]).join(";");
   }
   const yaDistintos = (a, b) => [[a, b], [b, a]].some(([x, y]) => (x.no_duplicado || []).some((id) => String(id) === String(y.id)));
@@ -2653,9 +2687,9 @@
     const cuando = conFecha
       ? d.toLocaleDateString("es-CL", { weekday: "short", day: "numeric" }).replace(".", "")
       : (hora(p.hora_entrega) || "Sin hora");
-    return '<li><button type="button" class="tl-mini ' + (completo(p) ? "is-completo" : "is-pendiente") + '" data-acc="ver-pedido" data-id="' + p.id + '"' + (completo(p) ? ' title="Pagado y entregado"' : "") + ">" +
+    return '<li><button type="button" class="tl-mini ' + claseFila(p) + '" data-acc="ver-pedido" data-id="' + p.id + '"' + (completo(p) ? ' title="Pagado y entregado"' : p.estado === "entregado" ? ' title="Entregado, falta el pago"' : "") + ">" +
       '<span class="tl-mini-cuando">' + esc(cuando) + "</span>" +
-      '<span class="tl-mini-txt"><strong>' + esc(p.cliente) + "</strong><small>" + esc([completo(p) ? "Completado" : "", p.producto, modalidad(p)].filter(Boolean).join(" · ")) + "</small></span>" +
+      '<span class="tl-mini-txt"><strong>' + esc(p.cliente) + "</strong><small>" + esc([completo(p) ? "Completado" : p.estado === "entregado" ? "Entregado sin pagar" : "", p.producto, modalidad(p)].filter(Boolean).join(" · ")) + "</small></span>" +
       '<span class="tl-mini-ico">' + iconoBoleta(p) + iconoPago(p) + "</span></button></li>";
   }
 
@@ -2834,7 +2868,7 @@
       '<div><dt>Resultado</dt><dd class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</dd></div></dl>" +
       (tienePermiso("reportes") || tienePermiso("gastos") ? '<div class="tl-botones-2">' + (tienePermiso("reportes") ? '<a class="tl-btn tl-btn--oro tl-rep-link" href="#/reportes/mes">' + IC.reportes + "Reporte del mes</a>" : "") + (tienePermiso("gastos") ? '<a class="tl-btn tl-btn--sec" href="#/costos/gastos">Ver gastos</a>' : "") + "</div>" : "") +
       "</section></div></div>" +
-      '<div class="tl-proximas-cab"><h2 class="tl-seccion">Próximas entregas</h2><span class="tl-completo-ley"><span><i class="es-pendiente"></i>Pendiente</span><span><i></i>Pagado y entregado</span></span></div>' +
+      '<div class="tl-proximas-cab"><h2 class="tl-seccion">Próximas entregas</h2><span class="tl-completo-ley"><span><i class="es-pendiente"></i>Por entregar</span><span><i class="es-impago"></i>Entregado sin pagar</span><span><i></i>Pagado y entregado</span></span></div>' +
       '<div class="tl-proximas tl-proximas--' + (atrasados.length ? 4 : 3) + '">' +
       mini("Hoy", deHoy, "No hay entregas hoy.") +
       mini("Mañana", deManana, "No hay entregas mañana.") +
@@ -7456,7 +7490,7 @@
       '<div class="tl-rs-graf">' +
       '<div class="tl-rs-eje" aria-hidden="true"><span>' + tope + "</span><span>" + (tope / 2) + "</span><span>0</span></div>" +
       '<div class="tl-rs-semana" role="list">' + dias.map((x, k) => {
-        const etq = k === 0 ? "Hoy" : k === 1 ? "Mañana" : x.d.toLocaleDateString("es-CL", { weekday: "short" }).replace(".", "");
+        const etq = k === 0 ? "Hoy" : x.d.toLocaleDateString("es-CL", { weekday: "short" }).replace(".", "");
         const cerrado = x.bloqueado ? "Bloqueado" : x.domingo && !x.n ? "Cerrado" : "";
         const tip = fechaLarga(x.f) + ": " + (x.bloqueado ? "día bloqueado · " : x.domingo ? "domingo · " : "") + plural(x.n, "pedido", "pedidos") + (x.total ? " · " + plata(x.total) : "");
         return '<a class="tl-rs-dia' + (k === 0 ? " is-hoy" : "") + (cerrado ? " is-cerrado" : "") + (x.bloqueado ? " is-bloq" : "") + '" href="#/inicio" data-ir-dia="' + x.f + '" role="listitem" title="' + esc(tip) + '" aria-label="' + esc(tip) + '">' +

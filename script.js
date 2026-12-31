@@ -987,7 +987,7 @@ function despachoCarrito() {
 }
 // Extra de la boleta: placa con un mensaje personalizado. El precio también está
 // en administracion/funcion-pagos.ts y en encargos/arma-tu-torta.js: si lo cambias, cámbialo en los tres.
-const PLACA = { precio: 1000, palabras: 3, nombre: "Placa con mensaje" };
+const PLACA = { precio: 1000, palabras: 3, nombre: "Placa personalizada de chocolate" };
 // null = sin placa. {texto, precio}; el texto puede estar vacío mientras lo escriben.
 function placaCarrito() {
   const f = document.getElementById("cartDatos");
@@ -1327,7 +1327,6 @@ function primeraEntrega() {
   return fechaMinima();
 }
 const horaCarrito = () => { const h = campoCarrito("hora"); return h && /^\d/.test(h.value) ? h.value : ""; };
-const fechaCorta = (iso) => { const [a, m, d] = iso.split("-").map(Number); return new Date(a, m - 1, d).toLocaleDateString("es-CL", { day: "numeric", month: "long" }); };
 function campoCarrito(nombre) { return cartDatos.elements[nombre]; }
 function entregaCarrito() { return cartDatos.querySelector("[name=entrega]:checked").value; }
 function nombreCarrito() {
@@ -1359,7 +1358,7 @@ function guardarDatosCliente() {
   } catch (e) { /* modo privado: no pasa nada */ }
 }
 (function iniciarDatosCliente() {
-  campoCarrito("fecha").min = fechaMinima();
+  campoCarrito("fecha").min = fechaISO(new Date());   // con menos anticipación se ofrece consultar por WhatsApp
   if (campoCarrito("hora")) {   // falta si el navegador guardó la página anterior
     let horas = "";
     for (let m = HORA_APERTURA * 60; m < HORA_CIERRE * 60; m += 30) {
@@ -1385,7 +1384,7 @@ function guardarDatosCliente() {
   } catch (e) { /* datos viejos o dañados: se ignoran */ }
   mostrarDireccion();
 })();
-// Placa con mensaje: al marcarla se abre el cuadro para escribir (máximo 3 palabras).
+// Placa de chocolate: al marcarla se abre el cuadro para escribir (máximo 3 palabras).
 (function iniciarPlaca() {
   const marca = campoCarrito("placa"), campo = campoCarrito("placa_texto");
   if (!marca || !campo) return;
@@ -1474,10 +1473,7 @@ cartDatos.addEventListener("change", (e) => {
       e.target.value = "";
       return errorCarrito(bloqueo, e.target);
     }
-    if (e.target.value < fechaMinima()) {
-      e.target.value = "";
-      return errorCarrito(avisoAnticipacion(), e.target);
-    }
+    if (e.target.value < fechaMinima()) return errorAnticipacion();
   }
   errorCarrito("");
   guardarDatosCliente();
@@ -1494,7 +1490,21 @@ function errorCarrito(texto, campo) {
   }
   return false;
 }
-const avisoAnticipacion = () => `Los pedidos se encargan con al menos ${HORAS_ANTICIPACION} horas de anticipación: elige desde el ${fechaTexto(primeraEntrega()).toLowerCase()}.`;
+// Fecha con menos anticipación que la mínima: se explica y se ofrece consultar por WhatsApp.
+function errorAnticipacion(desde) {
+  const fecha = campoCarrito("fecha").value;
+  if (fecha < fechaISO(new Date())) return errorCarrito("La fecha de entrega ya pasó. Elige otra.", campoCarrito("fecha"));
+  errorCarrito(`Los pedidos se hacen con al menos ${HORAS_ANTICIPACION} horas de anticipación: desde el ${fechaTexto(desde || primeraEntrega()).toLowerCase()}. ¿Lo necesitas antes? Consúltanos.`, campoCarrito("fecha"));
+  const envio = despachoCarrito(), placa = placaCarrito(), nombre = nombreCarrito();
+  const texto = ["¡Hola! Quiero consultar si alcanzan a preparar este pedido:", "",
+    ...Object.values(cart).map((it) => `• ${it.qty}x ${it.name} (${it.label})`),
+    placa ? `• 1x ${PLACA.nombre}${placa.texto ? ` “${placa.texto}”` : ""}` : null, "",
+    `Para el ${fechaTexto(fecha).toLowerCase()}${horaCarrito() ? ` a las ${horaCarrito()}` : ""}`,
+    envio ? `Despacho${direccionCarrito() ? ` a ${direccionCarrito()}` : envio.comuna ? ` a ${envio.comuna}` : ""}` : "Retiro en tienda",
+    nombre ? `Nombre: ${nombre}` : null].filter((l) => l !== null).join("\n");
+  cartDatosError.insertAdjacentHTML("beforeend", `<a class="cart-consulta" target="_blank" rel="noopener" href="https://wa.me/56920679622?text=${encodeURIComponent(texto)}">Consultar por WhatsApp</a>`);
+  return false;
+}
 function validarDatosCarrito() {
   const fecha = campoCarrito("fecha").value;
   const cursos = soloCursos();
@@ -1502,7 +1512,7 @@ function validarDatosCarrito() {
   if (campoCarrito("apellidos").value.trim().length < 2) return errorCarrito("Escribe tus apellidos para agendar el pedido.", campoCarrito("apellidos"));
   if (cursos) { errorCarrito(""); return true; }   // un curso no tiene fecha ni entrega
   if (!fecha) return errorCarrito("Elige la fecha de entrega.", campoCarrito("fecha"));
-  if (fecha < fechaMinima()) return errorCarrito(avisoAnticipacion(), campoCarrito("fecha"));
+  if (fecha < fechaMinima()) return errorAnticipacion();
   const bloqueo = window.GC_SITIO && GC_SITIO.avisoBloqueo ? GC_SITIO.avisoBloqueo(fecha) : "";
   if (bloqueo) return errorCarrito(bloqueo, campoCarrito("fecha"));
   if (campoCarrito("hora") && !campoCarrito("hora").value) return errorCarrito("Elige la hora de entrega (o «Por coordinar»).", campoCarrito("hora"));
@@ -1572,7 +1582,7 @@ document.getElementById("cartCheckout").addEventListener("click", () => {
     "",
     envio || descuento || placa ? `Productos: ${clp(subtotalPedido)}` : "",
     descuento ? `Cupón ${cuponCarrito.codigo}: −${clp(descuento)}` : "",
-    placa ? `Placa con mensaje “${placa.texto}”: ${clp(placa.precio)}` : "",
+    placa ? `${PLACA.nombre} “${placa.texto}”: ${clp(placa.precio)}` : "",
     costoEnvio ? `Despacho ${envio.comuna}: ${clp(costoEnvio)}` : "",
     envio && envio.otra ? `Total sin despacho: ${clp(totalPedido)}` : `*Total a pagar: ${clp(totalPedido)}*`,
     envio && envio.otra ? `¿Hacen despacho a ${envio.comuna}? ¿Qué valor tendría?` : "",
@@ -1647,10 +1657,6 @@ function mostrarPagoEnLinea() {
   document.getElementById("cartCheckout").classList.toggle("is-segundo", ver);
   document.getElementById("cartPagoNota").hidden = !ver;
   desplegar(document.getElementById("cartCorreo"), !!(ver && pagoEnLinea.correo));   // solo lo pide la pasarela
-  const notaFecha = document.getElementById("cartFechaNota");
-  if (notaFecha) notaFecha.hidden = cursos;   // falta si el navegador guardó la página anterior
-  // Con pago en línea manda la fecha que informa el servidor (la hora del equipo podría estar mal).
-  if (notaFecha && !cursos) notaFecha.textContent = `Con al menos ${HORAS_ANTICIPACION} horas de anticipación: desde el ${fechaCorta([primeraEntrega(), (ver && pagoEnLinea.desde) || ""].sort().pop())}.`;
   const wsp = document.getElementById("cartCheckout");
   if (!ver) return wsp.removeAttribute("aria-label");
   document.getElementById("cartCheckoutTxt").textContent = "WhatsApp";
@@ -1666,7 +1672,7 @@ document.getElementById("cartPagar").addEventListener("click", async () => {
     return errorCarrito("Para pagar en línea escribe tu correo: ahí te llegará el comprobante del pago.", campoCarrito("correo"));
   }
   if (!soloCursos() && campoCarrito("fecha").value < pagoEnLinea.desde) {
-    return errorCarrito(`Los pedidos se encargan con al menos ${pagoEnLinea.horas} horas de anticipación: elige desde el ${fechaTexto(pagoEnLinea.desde).toLowerCase()}.`, campoCarrito("fecha"));
+    return errorAnticipacion(pagoEnLinea.desde);
   }
   guardarDatosCliente();
   const subtotal = items.reduce((s, it) => s + it.price * it.qty, 0);

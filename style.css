@@ -2932,7 +2932,7 @@ a.resena-autor:hover{color:var(--gold-deep);}
 .cart-placa-op{position:relative; display:flex; align-items:center; gap:10px; min-height:62px; padding:10px 12px; color:var(--espresso); font-size:0.93rem; font-weight:600; cursor:pointer;}
 .cart-placa-op input{position:absolute; opacity:0; width:1px; height:1px;}
 .cart-placa-ico{flex:none; width:25px; height:25px; color:var(--gold-deep);}
-.cart-placa-op span{flex:1; min-width:0;}
+.cart-placa-op span{flex:1; min-width:0; line-height:1.3; text-wrap:balance;}
 .cart-placa-op small{display:block; margin-top:1px; font-size:0.73rem; font-weight:400; opacity:0.78;}
 .cart-placa-op b{flex:none; font-weight:700;}
 .cart-placa-check{flex:none; width:22px; height:22px; display:grid; place-items:center; border:1.5px solid #CDBB93; border-radius:7px; background:#fff;}
@@ -3013,8 +3013,9 @@ a.resena-autor:hover{color:var(--gold-deep);}
 .cart-nota-curso{grid-column:1 / -1; margin:0; padding:10px 13px; border-radius:12px; background:#F6ECD3; font-size:0.84rem; line-height:1.45; color:var(--espresso);}
 .cart-cant--pdf{padding:5px 10px; font-size:0.78rem; white-space:nowrap; font-weight:600; color:var(--espresso-soft);}
 a.cart-btn{text-decoration:none;}
-.cart-fecha-nota{grid-column:1 / -1; margin:-4px 0 0; font-size:0.78rem; line-height:1.4; color:var(--espresso-soft);}
 .cart-datos-error{animation:cartSuave 0.25s var(--ease) both; margin:0 0 10px; padding:9px 13px; border-radius:12px; background:#FCECEE; color:#A3263A; font-size:0.86rem; font-weight:500;}
+.cart-consulta{display:flex; align-items:center; justify-content:center; min-height:40px; margin-top:9px; padding:8px 14px; border-radius:999px; background:#1F7A45; color:#fff; font-weight:600; text-align:center; text-decoration:none;}
+.cart-consulta:hover{background:#19663A;}
 @media (max-height:740px){
   .cart-pie{padding-top:10px; padding-bottom:calc(9px + env(safe-area-inset-bottom));}
   .cart-total{margin-bottom:8px;}
@@ -3024,8 +3025,10 @@ a.cart-btn{text-decoration:none;}
 @media (max-width:360px){
   .cart-pagar, .cart-checkout.is-segundo{gap:6px; padding:6px 8px; font-size:0.88rem;}
   .cart-pagar-ico svg, .cart-checkout.is-segundo svg{flex:none; width:18px; height:18px;}
-  .cart-fecha-nota{font-size:0.74rem;}
   .cart-pago-nota{font-size:0.7rem;}
+  .cart-placa-op{gap:8px;}
+  .cart-placa-ico{display:none;}
+  .cart-campo input[type=date]{padding-left:9px; padding-right:6px; letter-spacing:-0.03em;}
 }
 /* con el teclado abierto o pantallas bajas, el pie ocupa menos */
 @media (max-height:480px){
@@ -3867,3 +3870,9 @@ main :is(.hero-text, .historia-texto, .nosotros-copy p, .pedidos-text, .chef-bio
 .footer-links a{color:var(--espresso); font-weight:600; font-size:0.92rem; text-decoration:none; border-bottom:1.5px solid transparent; transition:border-color 0.2s, color 0.2s;}
 .footer-links a:hover{border-color:var(--gold-deep); color:var(--accent);}
 .footer-links a:focus-visible{outline:2px solid var(--gold); outline-offset:3px; border-radius:2px;}
+
+/* Teléfonos angostos: los tamaños («10 porc.») se leen completos */
+@media (max-width:340px){
+  .price-options{gap:4px;}
+  .price-chip{font-size:0.56rem; padding:7px 1px; letter-spacing:-0.03em;}
+}

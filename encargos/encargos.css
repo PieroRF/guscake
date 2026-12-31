@@ -447,6 +447,8 @@
 }
 .at-hint{font-size:0.78rem;}
 .at-hint.is-error{color:#A3223A; font-weight:600;}
+.at-consulta{display:flex; align-items:center; justify-content:center; min-height:42px; margin-top:10px; padding:8px 16px; border-radius:999px; background:#1F7A45; color:#fff; font-weight:600; text-align:center; text-decoration:none;}
+.at-consulta:hover{background:#19663A; color:#fff;}
 
 /* Datos de contacto para agendar el pedido */
 .at-contacto{

@@ -161,9 +161,11 @@ alter table public.pedidos add column if not exists motivo_total text not null d
 -- Cuándo se marcó como enviada la boleta al cliente (vacío = falta enviarla).
 alter table public.pedidos add column if not exists boleta_enviada timestamptz;
 -- Pedidos eliminados: no se borran, quedan de respaldo con estado «cancelado».
---   eliminado_motivo = 'error' (error de ingreso) | 'cancelado' (pedido cancelado)
+--   eliminado_motivo = 'error' (error de ingreso) | 'cancelado' (pedido cancelado) | 'otro'
+--   eliminado_nota   = la observación que se escribe con «Otro motivo»
 --   eliminado_estado = estado que tenía, para poder restaurarlo
 alter table public.pedidos add column if not exists eliminado_motivo text not null default '';
+alter table public.pedidos add column if not exists eliminado_nota   text not null default '';
 alter table public.pedidos add column if not exists eliminado_estado text not null default '';
 alter table public.pedidos add column if not exists eliminado_en     timestamptz;
 alter table public.pedidos add column if not exists eliminado_por    text not null default '';
@@ -337,10 +339,6 @@ update public.contenido
  where clave = 'avisos'
    and exists (select 1 from jsonb_array_elements(filas) f where coalesce(f->>'tipo', '') not in ('navidad', 'anonuevo', 'promo', 'aviso'));
 grant select, insert, update, delete on public.contenido to authenticated;
--- La anticipación mínima bajó de 48 a 36 horas: se corrige en las preguntas frecuentes guardadas.
-update public.contenido
-   set filas = replace(filas::text, 'al menos 48 horas de anticipación', 'al menos 36 horas de anticipación')::jsonb, actualizado = now()
- where clave = 'faq' and position('al menos 48 horas de anticipación' in filas::text) > 0;
 
 -- Fotos de los productos (almacenamiento público de solo lectura).
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -1271,7 +1269,8 @@ $$;
 create or replace function public.productos_clave(items jsonb) returns text
 language sql immutable set search_path = public as $$
   select string_agg(k || '|' || n, ';' order by k) from (
-    select public.texto_simple(e->>'nombre') || '|' || replace(public.texto_simple(e->>'opcion'), 'precio unico', '') as k,
+    select case when e->>'slug' = 'placa' then 'placa'
+           else public.texto_simple(e->>'nombre') || '|' || replace(public.texto_simple(e->>'opcion'), 'precio unico', '') end as k,
            sum(case when e->>'cantidad' ~ '^\d{1,4}$' then (e->>'cantidad')::int else 1 end) as n
       from jsonb_array_elements(case when jsonb_typeof(items) = 'array' then items else '[]'::jsonb end) e
      where jsonb_typeof(e) = 'object' and coalesce(e->>'nombre', '') <> ''

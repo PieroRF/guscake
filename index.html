@@ -263,7 +263,7 @@
           <a href="encargos/" class="btn btn-outline-light">Pedir por encargo</a>
         </div>
         <ul class="hero-facts hero-in" style="--i:5">
-          <li><span class="dot"></span>Encarga con 36 horas</li>
+          <li><span class="dot"></span>Entrega en 36 horas</li>
           <li><span class="dot"></span>100% artesanal, sin atajos</li>  
         </ul>
       </div>
@@ -532,7 +532,6 @@
     <label class="cart-campo cart-campo--ancho"><span>Teléfono</span><input type="tel" name="telefono" maxlength="20" autocomplete="tel" inputmode="tel" placeholder="+56 9 …"></label>
     <label class="cart-campo cart-fisico"><span>Fecha de entrega *</span><input type="date" name="fecha" required></label>
     <label class="cart-campo cart-fisico"><span>Hora *</span><select name="hora" required><option value="">Elegir…</option></select></label>
-    <p class="cart-fecha-nota" id="cartFechaNota" hidden></p>
     <!-- Solo si la boleta lleva un curso (cursos-online/) -->
     <p class="cart-nota-curso" id="cartNotaCurso" hidden>Te enviaremos el <b>PDF del curso por WhatsApp</b> dentro de 24 horas en días de atención, una vez confirmado el pago.</p>
     <!-- Se muestra solo si el pago en línea lo necesita (Flow) -->
@@ -552,9 +551,9 @@
       <label class="cart-campo cart-campo--ancho"><span>Más información (opcional)</span><input type="text" name="info" maxlength="70" autocomplete="off" placeholder="Depto., torre, block, referencia…"></label>
     </div>
     <p class="cart-datos-titulo cart-fisico"><b>3</b>¿Le agregamos un mensaje?</p>
-    <!-- Extra: placa con mensaje. El precio está en script.js (PLACA) y en la función «pagos» -->
+    <!-- Extra: placa de chocolate con mensaje. El precio está en script.js (PLACA) y en la función «pagos» -->
     <div class="cart-placa cart-fisico">
-      <label class="cart-placa-op"><input type="checkbox" name="placa" aria-controls="cartPlacaCaja"><svg class="cart-placa-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="10" rx="3"/><path d="M7 9h10M12 14v7"/></svg><span>Placa personalizada<small>Máximo 3 palabras</small></span><b id="cartPlacaPrecio">+$1.000</b><i class="cart-placa-check" aria-hidden="true"></i></label>
+      <label class="cart-placa-op"><input type="checkbox" name="placa" aria-controls="cartPlacaCaja"><svg class="cart-placa-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="10" rx="3"/><path d="M7 9h10M12 14v7"/></svg><span>Placa personalizada de chocolate<small>Máximo 3 palabras</small></span><b id="cartPlacaPrecio">+$1.000</b><i class="cart-placa-check" aria-hidden="true"></i></label>
       <div class="cart-placa-caja" id="cartPlacaCaja" hidden>
         <label class="cart-campo"><span>¿Qué escribimos en la placa? *</span><input type="text" name="placa_texto" maxlength="30" autocomplete="off" placeholder="Ej.: Feliz cumpleaños Ana" aria-describedby="cartPlacaCuenta"></label>
         <p class="cart-placa-cuenta" id="cartPlacaCuenta" aria-live="polite">0 de 3 palabras</p>
