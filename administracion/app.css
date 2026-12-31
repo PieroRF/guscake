@@ -244,9 +244,8 @@ button.tl-item:hover{border-color:var(--oro);}
 .tl-dia.is-sel b{color:#fff;}
 .tl-dia-n{
   font-size:0.66rem; font-weight:700; min-width:20px; padding:1px 5px; border-radius:999px;
-  background:var(--oro); color:var(--cafe);
+  background:rgba(43,29,18,0.1); color:var(--cafe);
 }
-.tl-dia.is-sel .tl-dia-n{background:#FFE3A3;}
 .tl-dia-chips{display:none;}
 
 /* ---------- Cálculo de cobro ---------- */
@@ -575,22 +574,20 @@ button.tl-item:hover{border-color:var(--oro);}
 }
 
 /* ---------- Calendario: intensidad por cantidad de pedidos ---------- */
-.tl-dia--n1, .tl-cal-escala .tl-dia--n1{background:#FBF1DC; border-color:#F1DDB3;}
-.tl-dia--n2, .tl-cal-escala .tl-dia--n2{background:#F5E0B0; border-color:#EBCB86;}
-.tl-dia--n3, .tl-cal-escala .tl-dia--n3{background:#EDC979; border-color:#E0B358;}
-.tl-dia--n4, .tl-cal-escala .tl-dia--n4{background:#E0AE4C; border-color:#CF9935;}
-.tl-dia--n5, .tl-cal-escala .tl-dia--n5{background:#C2861F; border-color:#A8711A;}
-.tl-dia--n5 b{color:#fff;}
-.tl-dia--n4 .tl-dia-chips span, .tl-dia--n5 .tl-dia-chips span{background:rgba(255,255,255,0.82);}
-.tl-dia--n3 .tl-dia-chips span{background:rgba(255,255,255,0.7);}
-.tl-dia--n1 .tl-dia-chips span, .tl-dia--n2 .tl-dia-chips span{background:rgba(255,255,255,0.75);}
+.tl-dia--n1, .tl-cal-escala .tl-dia--n1{background:#F8F5F1; border-color:#E8DFD5;}
+.tl-dia--n2, .tl-cal-escala .tl-dia--n2{background:#F0E9E1; border-color:#DDD0C2;}
+.tl-dia--n3, .tl-cal-escala .tl-dia--n3{background:#E6DBCF; border-color:#CFBFAE;}
+.tl-dia--n4, .tl-cal-escala .tl-dia--n4{background:#D9CBBB; border-color:#BDA994;}
+.tl-dia--n5, .tl-cal-escala .tl-dia--n5{background:#CAB8A4; border-color:#A8917A;}
+/* Cada pedido lleva el mismo color que en las listas; el fondo del día es café claro para no confundirse */
+.tl-dia-ped.is-pendiente, .tl-dp.is-pendiente{--ch:#FFF1C2; --bo:var(--oro);}
+.tl-dia-ped.is-completo, .tl-dp.is-completo{--ch:#D3EEDC; --bo:var(--verde);}
+.tl-dia-ped.is-impago, .tl-dp.is-impago{--ch:#FBD9DD; --bo:var(--rojo);}
+.tl-dp{flex:none; width:8px; height:8px; border-radius:50%; background:var(--bo);}
 .tl-dia--n4 .tl-dia-n, .tl-dia--n5 .tl-dia-n{background:var(--cafe); color:#fff;}
 .tl-dia.is-hoy{box-shadow:inset 0 0 0 2px var(--cafe-3);}
 .tl-dia.is-sel{background:var(--cafe); border-color:var(--cafe);}
-.tl-dia.is-sel .tl-dia-n{background:#FFE3A3; color:var(--cafe);}
 .tl-dia-pagos{display:flex; gap:2px; justify-content:center; flex-wrap:wrap;}
-.tl-dia-pagos .tl-pi{width:8px; height:8px; border-width:1.5px; margin:0;}
-.tl-dia-pagos .tl-pi--pagado::after{display:none;}
 .tl-dia-chips .tl-pi{width:10px; height:10px; margin:0 4px 0 0; vertical-align:-1px;}
 .tl-dia-chips .tl-pi--pagado::after{left:2.5px; top:0.5px; width:2.5px; height:5px;}
 
@@ -2236,6 +2233,10 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-completo-ley, .tl-completo-ley span{display:inline-flex; align-items:center; gap:7px;}
 .tl-completo-ley{gap:14px; font-size:0.8rem; color:var(--suave);}
 .tl-completo-ley i{width:15px; height:15px; border-radius:4px; background:#DDF1E3; border:1px solid #9CD0AF; border-left:3px solid var(--verde);}
+/* La leyenda de colores va junto al calendario solo cuando «Próximas entregas» (que la trae) queda lejos */
+.tl-cal-colores{font-size:inherit; flex-wrap:wrap; gap:6px 12px;}
+@media (min-width:1340px){ .tl-cal-leyenda .tl-cal-colores{display:none;} }
+@media (max-width:599px){ .tl-cal-leyenda .tl-cal-pagos{display:none;} }
 .tl-elim-link{margin:16px 0 0; text-align:center;}
 .tl-elim-txt{margin:0 0 14px; color:var(--suave); line-height:1.45;}
 .tl-elim-op{display:flex; align-items:center; gap:13px; width:100%; margin-bottom:10px; padding:14px; border:1.5px solid var(--linea); border-radius:14px; background:#fff; color:var(--texto); font:inherit; text-align:left; cursor:pointer;}
@@ -2346,8 +2347,8 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
   .tl-main{padding-left:12px; padding-right:12px;}
   .tl-cal-card{padding:12px 10px;}
   .tl-cal .tl-dia{height:62px; min-height:0; overflow:hidden;}
-  .tl-dia-pagos{flex-wrap:nowrap;}
-  .tl-dia-pagos .tl-pi{width:7px; height:7px;}
+  .tl-dia-pagos{flex-wrap:nowrap; gap:1.5px;}
+  .tl-dp{width:6px; height:6px;}
 }
 @media (min-width:600px){
   .tl-main{padding-left:18px; padding-right:18px;}
@@ -2384,7 +2385,7 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
   .tl-rep-mes-tit{min-width:0;}
   .tl-rep-mes-tit strong{font-size:1.45rem;}
 }
-@media (max-width:359px){ .tl-dia-pagos{gap:1px;} .tl-dia-pagos .tl-pi{width:6px; height:6px;} }
+@media (max-width:359px){ .tl-dia-pagos{gap:1px;} .tl-dp{width:5px; height:5px;} }
 
 /* Boleta enviada: ícono pequeño junto al pago */
 .tl-bol{flex:none; display:inline-block; width:13px; height:13px; margin-left:6px; color:var(--azul); vertical-align:-2px; line-height:0;}
@@ -2430,11 +2431,10 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 .tl-cal .tl-dia.is-hoy b{border-radius:999px; background:var(--cafe); color:#fff;}
 .tl-dia.is-sel{background:#fff; border-color:var(--cafe); color:inherit; box-shadow:inset 0 0 0 1.5px var(--cafe);}
 .tl-dia.is-sel b{color:inherit;}
-.tl-dia--n1.is-sel{background:#FBF1DC;} .tl-dia--n2.is-sel{background:#F5E0B0;} .tl-dia--n3.is-sel{background:#EDC979;}
-.tl-dia--n4.is-sel{background:#E0AE4C;} .tl-dia--n5.is-sel{background:#C2861F;} .tl-dia--n5.is-sel b{color:#fff;}
+.tl-dia--n1.is-sel{background:#F8F5F1;} .tl-dia--n2.is-sel{background:#F0E9E1;} .tl-dia--n3.is-sel{background:#E6DBCF;}
+.tl-dia--n4.is-sel{background:#D9CBBB;} .tl-dia--n5.is-sel{background:#CAB8A4;}
 .tl-dia.is-bloqueado.is-sel{background:repeating-linear-gradient(135deg, #FBE3E7 0 5px, #FFF6F7 5px 10px);}
 .tl-dia.is-bloqueado.is-sel b{color:var(--rojo);}
-.tl-dia.is-sel .tl-dia-n{background:var(--oro);} .tl-dia--n4.is-sel .tl-dia-n, .tl-dia--n5.is-sel .tl-dia-n{background:var(--cafe); color:#fff;}
 .tl-dia.is-sel .tl-bol{color:var(--azul);}
 @media (max-width:599px){
   .tl-cal .tl-dia{padding:3px 1px; gap:2px;}
@@ -2448,7 +2448,8 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
   .tl-dia:not(.is-hoy) b{min-width:0; padding:0 2px;}
   .tl-dia .tl-dia-n{display:block; position:absolute; top:9px; right:7px;}
   .tl-dia-chips{gap:2px;}
-  .tl-cal .tl-dia .tl-dia-chips > span, .tl-cal .tl-dia.is-sel .tl-dia-chips > span{align-items:center; height:22px; padding:0 5px; font-size:0.72rem; background:rgba(255,255,255,0.78); color:var(--texto);}
+  .tl-cal .tl-dia .tl-dia-chips > span, .tl-cal .tl-dia.is-sel .tl-dia-chips > span{align-items:center; height:22px; padding:0 5px; font-size:0.72rem; background:var(--ch, rgba(255,255,255,0.78)); color:var(--texto);}
+  .tl-cal .tl-dia .tl-dia-chips > .tl-dia-ped{padding-left:8px; box-shadow:inset 3px 0 0 var(--bo);}
   .tl-cal .tl-dia.is-sel .tl-dia-chips span.tl-chip-nom{background:none; color:inherit;}
   .tl-dia-chips .tl-pi{margin:0 4px 0 0;}
   .tl-dia-chips .tl-bol{margin-top:0;}

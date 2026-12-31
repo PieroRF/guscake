@@ -1556,6 +1556,9 @@
   const completo = (p) => p.estado === "entregado" && pagado(p);
   // Color de la fila: verde = pagado y entregado, rojo = entregado sin pagar, amarillo = por entregar.
   const claseFila = (p) => (completo(p) ? "is-completo" : p.estado === "entregado" ? "is-impago" : "is-pendiente");
+  const estadoFila = (p) => (completo(p) ? "Pagado y entregado" : p.estado === "entregado" ? "Entregado sin pagar" : "Por entregar");
+  // Lo que falta cobrar: pedidos por entregar con saldo + entregados que nunca se pagaron (de cualquier fecha).
+  const sinPagarEntregados = () => api.listar("pedidos", { filtros: [["estado", "in", ["entregado"]], ["pago", "neq", "pagado"]], orden: ["fecha_entrega", "hora_entrega"] });
   const PAGOS = { pendiente: "Pago pendiente", pagado: "Pagado" };
   const abierto = (p) => p.estado !== "entregado" && p.estado !== "cancelado";
   const pagado = (p) => p.pago === "pagado";
@@ -2680,6 +2683,45 @@
      ------------------------------------------------------------------ */
   const EP = { y: new Date().getFullYear(), m: new Date().getMonth(), sel: hoyIso(), tab: "cal" };
   const ABIERTOS = ["pendiente", "preparacion", "listo"];
+  const LEYENDA_COLORES = '<span><i class="es-pendiente"></i>Por entregar</span><span><i class="es-impago"></i>Entregado sin pagar</span><span><i></i>Pagado y entregado</span>';
+
+  /* Ventana con una lista de pedidos (los de un día, los que faltan por cobrar…). Al tocar uno se abre
+     su ficha; al volver, la lista sigue abierta y al día. La pantalla de atrás se recarga al cerrarla.
+       o.lista · o.cumple(p): qué pedidos muestra · o.resumen(l) · o.grupos(l): [[título, pedidos]] */
+  function abrirLista(o) {
+    let lista = o.lista.slice(), cambio = false;
+    const cuerpo = () => '<p class="tl-dia-resumen">' + o.resumen(lista) + "</p>" +
+      (lista.length
+        ? (o.grupos ? o.grupos(lista) : [["", lista]]).filter((g) => g[1].length).map((g) =>
+          (g[0] ? '<h3 class="tl-dia-titulo">' + esc(g[0]) + "</h3>" : "") + '<ul class="tl-lista">' + g[1].map((p) => itemPedido(p, o.conFecha)).join("") + "</ul>").join("")
+        : '<div class="tl-vacio">' + esc(o.vacio) + "</div>");
+    const m = abrirModal({
+      titulo: o.titulo,
+      html: "<div data-lista>" + cuerpo() + "</div>" +
+        (o.nuevo && puedeEditar("pedidos") ? '<button type="button" class="tl-btn tl-btn--oro tl-btn--full" style="margin-top:14px" data-acc="nuevo-dia">' + IC.mas + "Nuevo pedido</button>" : ""),
+      alCerrar: () => { if (cambio) navegar(); },
+    });
+    const alDia = async () => {
+      cambio = true;
+      const nuevos = await api.listar("pedidos", { filtros: [["id", "in", lista.map((p) => p.id)]] }).catch(() => null);
+      if (nuevos) lista = lista.map((p) => nuevos.find((x) => x.id === p.id)).filter(Boolean);
+      lista = lista.filter((p) => !eliminado(p) && o.cumple(p));
+      if (!m.el.isConnected) return navegar();
+      m.el.querySelector("[data-lista]").innerHTML = cuerpo();
+    };
+    m.el.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-acc]");
+      if (!b) return;
+      if (b.dataset.acc === "nuevo-dia") { m.cerrar(); return o.nuevo(); }
+      const p = b.dataset.acc === "ver-pedido" && lista.find((x) => String(x.id) === b.dataset.id);
+      if (p) verPedido(p, alDia);
+    });
+  }
+  const resumenLista = (l) => {
+    const debe = l.reduce((s, p) => s + saldo(p), 0);
+    return l.length + (l.length === 1 ? " pedido" : " pedidos") + " · " + plata(l.reduce((s, p) => s + (p.total || 0), 0)) +
+      (debe ? ' · <span class="tl-neg">por cobrar ' + plata(debe) + "</span>" : "");
+  };
 
   // Fila compacta para los cuadros de próximas entregas.
   function itemCompacto(p, conFecha) {
@@ -2700,13 +2742,14 @@
     const calDesde = primerDia(EP.y, EP.m), calHasta = ultimoDia(EP.y, EP.m);
     const desde = [calDesde, primerDia(y, mm), hIso].sort()[0];
     const hasta = [calHasta, ultimoDia(y, mm), semana].sort()[2];
-    const [pedidos, abiertos, gastos, nuevosWeb, bloqueosIni] = await Promise.all([
+    const [pedidos, abiertos, gastos, nuevosWeb, bloqueosIni, fiados] = await Promise.all([
       api.listar("pedidos", { filtros: [["fecha_entrega", "gte", desde], ["fecha_entrega", "lte", hasta]], orden: ["fecha_entrega", "hora_entrega"] }),
       api.listar("pedidos", { filtros: [["estado", "in", ABIERTOS]], orden: ["fecha_entrega", "hora_entrega"] }),
       api.listar("gastos", { filtros: [["fecha", "gte", primerDia(y, mm)], ["fecha", "lte", ultimoDia(y, mm)]] }),
       api.listar("pedidos", { filtros: [["origen", "eq", "web"], ["web_revisado", "eq", false]], orden: ["-creado"] })
         .then((l) => l.filter((p) => p.origen === "web" && p.web_revisado === false && !eliminado(p))).catch(() => []),
       api.leerContenido ? api.leerContenido("bloqueos").catch(() => null) : null,
+      sinPagarEntregados(),
     ]);
     if (!vigente()) return;
 
@@ -2715,14 +2758,16 @@
     const deManana = activos.filter((p) => p.fecha_entrega === mIso);
     const proximos = activos.filter((p) => p.fecha_entrega > mIso && p.fecha_entrega <= semana);
     const atrasados = abiertos.filter((p) => p.fecha_entrega < hIso);
-    const porCobrar = abiertos.reduce((s, p) => s + saldo(p), 0);
+    const deSemana = activos.filter((p) => p.fecha_entrega > hIso && p.fecha_entrega <= semana);
+    const conDeuda = fiados.concat(abiertos).filter((p) => saldo(p) > 0);
+    const porCobrar = conDeuda.reduce((s, p) => s + saldo(p), 0);
     const delMes = activos.filter((p) => p.fecha_entrega >= primerDia(y, mm) && p.fecha_entrega <= ultimoDia(y, mm));
     const ventasMes = delMes.reduce((s, p) => s + (p.total || 0), 0);
     const gastosMes = gastos.reduce((s, g) => s + (g.monto || 0), 0);
     const resultado = ventasMes - gastosMes;
     const despachosHoy = deHoy.filter((p) => p.entrega === "delivery" && abierto(p)).length;
     const nombre = (S.perfil.nombre || "").split(" ")[0];
-    const todos = pedidos.concat(abiertos, nuevosWeb);
+    const todos = pedidos.concat(abiertos, nuevosWeb, fiados);
 
     // ----- Calendario (o lista de pendientes) -----
     function htmlCalendario() {
@@ -2759,19 +2804,22 @@
       for (let i = offset; i > 0; i--) celdas += fuera(1 - i);
       for (let d = 1; d <= dias; d++) {
         const f = iso(new Date(EP.y, EP.m, d));
-        const lista = (porDia[f] || []).filter((p) => p.estado !== "cancelado");
+        const delDia = (porDia[f] || []).filter((p) => p.estado !== "cancelado");
+        const lista = delDia.filter((p) => !completo(p)).concat(delDia.filter(completo));   // los completados, al final
         const tope = lista.length > 3 ? 2 : 3;   // caben 3 líneas: el resto se ve al tocar el día
         const nivel = Math.min(lista.length, 5); // 0 = sin pedidos … 5 = 5 o más (color más intenso)
         const bloq = bloqueoDe(f, bloqueosIni);
         const cls = ["tl-dia", nivel ? "tl-dia--n" + nivel : "", f === hIso ? "is-hoy" : "", f === EP.sel ? "is-sel" : "", bloq ? "is-bloqueado" : ""].join(" ");
         const cuenta = { pagado: 0, abonado: 0, nopagado: 0 };
         lista.forEach((p) => { cuenta[estadoPago(p)]++; });
+        const porColor = {};
+        lista.forEach((p) => { const n = estadoFila(p).toLowerCase(); porColor[n] = (porColor[n] || 0) + 1; });
         const resumenPago = Object.keys(cuenta).filter((k) => cuenta[k]).map((k) => cuenta[k] + " " + PAGO_TXT[k].toLowerCase()).join(", ");
-        celdas += '<button type="button" class="' + cls + '" data-dia="' + f + '"' + (bloq ? ' title="' + esc("Día bloqueado" + (bloq.motivo ? ": " + bloq.motivo : "")) + '"' : "") + ' aria-label="' + esc(fechaLarga(f)) + (bloq ? ", día bloqueado" : "") + (lista.length ? ", " + lista.length + " pedido(s): " + resumenPago : "") + '">' +
+        celdas += '<button type="button" class="' + cls + '" data-dia="' + f + '"' + (bloq ? ' title="' + esc("Día bloqueado" + (bloq.motivo ? ": " + bloq.motivo : "")) + '"' : "") + ' aria-label="' + esc(fechaLarga(f)) + (bloq ? ", día bloqueado" : "") + (lista.length ? ", " + lista.length + " pedido(s): " + Object.keys(porColor).map((k) => porColor[k] + " " + k).join(", ") + "; " + resumenPago : "") + '">' +
           "<b>" + d + "</b>" +
           (lista.length ? '<span class="tl-dia-n">' + lista.length + "</span>" : "") +
-          (lista.length ? '<span class="tl-dia-pagos" aria-hidden="true">' + lista.slice(0, 4).map(iconoPago).join("") + "</span>" : "") +
-          '<span class="tl-dia-chips">' + lista.slice(0, tope).map((p) => '<span title="' + esc([hora(p.hora_entrega), p.cliente, p.producto, boletaEnviada(p) ? "Boleta enviada" : ""].filter(Boolean).join(" · ")) + '">' + iconoPago(p) + '<span class="tl-chip-nom">' + (p.hora_entrega ? '<small class="tl-chip-hora">' + esc(hora(p.hora_entrega)) + "</small> " : "") + esc(p.cliente) + "</span>" + iconoBoleta(p) + "</span>").join("") +
+          (lista.length ? '<span class="tl-dia-pagos" aria-hidden="true">' + lista.slice(0, 4).map((p) => '<i class="tl-dp ' + claseFila(p) + '"></i>').join("") + "</span>" : "") +
+          '<span class="tl-dia-chips">' + lista.slice(0, tope).map((p) => '<span class="tl-dia-ped ' + claseFila(p) + '" title="' + esc([hora(p.hora_entrega), p.cliente, p.producto, estadoFila(p), boletaEnviada(p) ? "Boleta enviada" : ""].filter(Boolean).join(" · ")) + '">' + iconoPago(p) + '<span class="tl-chip-nom">' + (p.hora_entrega ? '<small class="tl-chip-hora">' + esc(hora(p.hora_entrega)) + "</small> " : "") + esc(p.cliente) + "</span>" + iconoBoleta(p) + "</span>").join("") +
           (lista.length > tope ? '<span class="tl-chip-mas">+' + (lista.length - tope) + " más</span>" : "") + "</span></button>";
       }
       const resto = (7 - ((offset + dias) % 7)) % 7;
@@ -2780,6 +2828,7 @@
         '<div class="tl-cal">' + celdas + "</div>" +
         '<div class="tl-cal-leyenda">' +
         '<span class="tl-cal-escala" title="Cantidad de pedidos del día"><small>Menos</small><i class="tl-dia--n1"></i><i class="tl-dia--n2"></i><i class="tl-dia--n3"></i><i class="tl-dia--n4"></i><i class="tl-dia--n5"></i><small>Más pedidos</small></span>' +
+        '<span class="tl-completo-ley tl-cal-colores">' + LEYENDA_COLORES + "</span>" +
         '<span class="tl-cal-pagos"><span><i class="tl-pi tl-pi--pagado"></i>Pagado</span><span><i class="tl-pi tl-pi--abonado"></i>Abonado</span><span><i class="tl-pi tl-pi--nopagado"></i>No pagado</span><span><i class="tl-bol" aria-hidden="true">' + IC.boleta + '</i>Boleta enviada</span></span></div>';
     }
 
@@ -2808,22 +2857,33 @@
     function abrirDia(f) {
       const lista = activos.filter((p) => p.fecha_entrega === f);
       if (!lista.length) return false;
-      const debe = lista.reduce((s, p) => s + saldo(p), 0), t = fechaLarga(f);
-      const m = abrirModal({
-        titulo: t.charAt(0).toUpperCase() + t.slice(1),
-        html: '<p class="tl-dia-resumen">' + lista.length + (lista.length === 1 ? " pedido" : " pedidos") + " · " + plata(lista.reduce((s, p) => s + (p.total || 0), 0)) +
-          (debe ? ' · <span class="tl-neg">por cobrar ' + plata(debe) + "</span>" : "") + "</p>" +
-          '<ul class="tl-lista">' + lista.map((p) => itemPedido(p)).join("") + "</ul>" +
-          (puedeEditar("pedidos") ? '<button type="button" class="tl-btn tl-btn--oro tl-btn--full" style="margin-top:14px" data-acc="nuevo-dia">' + IC.mas + "Nuevo pedido</button>" : ""),
-      });
-      m.el.addEventListener("click", (e) => {
-        const b = e.target.closest("[data-acc]");
-        if (!b) return;
-        if (b.dataset.acc === "nuevo-dia") { m.cerrar(); return formPedido(null, f, recargar); }
-        const p = b.dataset.acc === "ver-pedido" && lista.find((x) => String(x.id) === b.dataset.id);
-        if (p) verPedido(p, () => { m.cerrar(); navegar(); });
+      const t = fechaLarga(f);
+      abrirLista({
+        titulo: t.charAt(0).toUpperCase() + t.slice(1), lista, resumen: resumenLista, vacio: "Sin pedidos este día.",
+        cumple: (p) => p.fecha_entrega === f, nuevo: () => formPedido(null, f, recargar),
       });
       return true;
+    }
+    // Los cuadros de arriba: al tocarlos se ve de qué pedidos (o cuentas) sale el número.
+    function abrirCuadro(cual) {
+      if (cual === "hoy") return abrirLista({
+        titulo: "Entregas hoy", lista: deHoy, resumen: resumenLista, vacio: "No hay entregas hoy.",
+        cumple: (p) => p.fecha_entrega === hIso, nuevo: () => formPedido(null, hIso, recargar),
+      });
+      if (cual === "semana") return abrirLista({
+        titulo: "Próximos 7 días", lista: deSemana, resumen: resumenLista, vacio: "No hay entregas en los próximos 7 días.",
+        cumple: (p) => p.fecha_entrega > hIso && p.fecha_entrega <= semana,
+        grupos: (l) => [...new Set(l.map((p) => p.fecha_entrega))].sort().map((f) => [fechaLarga(f), l.filter((p) => p.fecha_entrega === f)]),
+      });
+      if (cual === "cobrar") return abrirLista({
+        titulo: "Por cobrar", lista: conDeuda, conFecha: true, vacio: "No queda nada por cobrar. 🎉",
+        resumen: (l) => l.length + (l.length === 1 ? " pedido" : " pedidos") + ' · <span class="tl-neg">te deben ' + plata(l.reduce((s, p) => s + saldo(p), 0)) + "</span>",
+        cumple: (p) => saldo(p) > 0,
+        grupos: (l) => [["Entregados sin pagar", l.filter((p) => !abierto(p))], ["Por entregar", l.filter(abierto)]],
+      });
+      // Resultado del mes: el reporte lo explica completo; sin ese permiso, el resumen de esta pantalla.
+      if (tienePermiso("reportes")) { ERM.y = y; ERM.m = mm; location.hash = "#/reportes/mes"; return; }
+      document.getElementById("mes-card").scrollIntoView({ behavior: sinMovimiento() ? "auto" : "smooth", block: "center" });
     }
     // ----- Cuadros pequeños de próximas entregas -----
     const MAX_MINI = 5;
@@ -2846,10 +2906,9 @@
       '<a class="tl-btn tl-btn--sec" href="#/ruta">🚚 Ruta del día</a>' +
       "</div></div>" +
       '<div class="tl-metricas tl-metricas--ini">' +
-      '<div class="tl-metrica tl-metrica--oscura"><span>Entregas hoy</span><strong>' + deHoy.length + "</strong></div>" +
-      '<div class="tl-metrica"><span>Próximos 7 días</span><strong>' + activos.filter((p) => p.fecha_entrega > hIso && p.fecha_entrega <= semana).length + "</strong></div>" +
-      '<div class="tl-metrica"><span>Por cobrar</span><strong class="' + (porCobrar ? "tl-neg" : "") + '">' + plata(porCobrar) + "</strong></div>" +
-      '<div class="tl-metrica"><span>Resultado del mes</span><strong class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</strong></div></div>" +
+      [["hoy", "Entregas hoy", deHoy.length, ""], ["semana", "Próximos 7 días", deSemana.length, ""], ["cobrar", "Por cobrar", plata(porCobrar), porCobrar ? "tl-neg" : ""],
+        ["mes", "Resultado del mes", plata(resultado), resultado >= 0 ? "tl-pos" : "tl-neg"]].map((c) =>
+        '<button type="button" class="tl-metrica tl-metrica--btn' + (c[0] === "hoy" ? " tl-metrica--oscura" : "") + '" data-cuadro="' + c[0] + '"><span>' + c[1] + '</span><strong class="' + c[3] + '">' + c[2] + "</strong></button>").join("") + "</div>" +
       (iva ? '<a class="tl-iva-barra' + (iva.ultimo ? " is-ultimo" : "") + '" href="https://www.sii.cl/" target="_blank" rel="noopener">' + IC.boleta + "<span><strong>Hay que pagar el IVA de " + esc(iva.periodo) + ".</strong> " + esc(iva.plazo) + ".</span><b>Ir a sii.cl →</b></a>" : "") +
       (despachosHoy ? '<a class="tl-ruta-banner" href="#/ruta"><span>🚚 Hoy hay <strong>' + despachosHoy + "</strong> despacho(s) por entregar</span><span>Ver la ruta del día →</span></a>" : "") +
       (atrasados.length ? '<div class="tl-error tl-bloque">Hay <strong>' + atrasados.length + "</strong> pedido(s) con fecha pasada que no están marcados como entregados.</div>" : "") +
@@ -2861,14 +2920,14 @@
       '<section class="tl-card tl-cal-card" id="cal-card">' + htmlCalendario() + "</section>" +
       '<div class="tl-agenda-lado">' +
       '<section class="tl-card" id="dia-card">' + htmlDia() + "</section>" +
-      '<section class="tl-card"><h2 class="tl-cap">' + esc(mesNombre(y, mm)) + '</h2><dl class="tl-desglose">' +
+      '<section class="tl-card" id="mes-card"><h2 class="tl-cap">' + esc(mesNombre(y, mm)) + '</h2><dl class="tl-desglose">' +
       "<div><dt>Pedidos del mes</dt><dd>" + delMes.length + "</dd></div>" +
       "<div><dt>Ventas del mes</dt><dd>" + plata(ventasMes) + "</dd></div>" +
       "<div><dt>Gastos registrados</dt><dd>" + plata(gastosMes) + "</dd></div>" +
       '<div><dt>Resultado</dt><dd class="' + (resultado >= 0 ? "tl-pos" : "tl-neg") + '">' + plata(resultado) + "</dd></div></dl>" +
       (tienePermiso("reportes") || tienePermiso("gastos") ? '<div class="tl-botones-2">' + (tienePermiso("reportes") ? '<a class="tl-btn tl-btn--oro tl-rep-link" href="#/reportes/mes">' + IC.reportes + "Reporte del mes</a>" : "") + (tienePermiso("gastos") ? '<a class="tl-btn tl-btn--sec" href="#/costos/gastos">Ver gastos</a>' : "") + "</div>" : "") +
       "</section></div></div>" +
-      '<div class="tl-proximas-cab"><h2 class="tl-seccion">Próximas entregas</h2><span class="tl-completo-ley"><span><i class="es-pendiente"></i>Por entregar</span><span><i class="es-impago"></i>Entregado sin pagar</span><span><i></i>Pagado y entregado</span></span></div>' +
+      '<div class="tl-proximas-cab"><h2 class="tl-seccion">Próximas entregas</h2><span class="tl-completo-ley">' + LEYENDA_COLORES + "</span></div>" +
       '<div class="tl-proximas tl-proximas--' + (atrasados.length ? 4 : 3) + '">' +
       mini("Hoy", deHoy, "No hay entregas hoy.") +
       mini("Mañana", deManana, "No hay entregas mañana.") +
@@ -2891,7 +2950,11 @@
       if (fecha) { const d = desdeIso(fecha); EP.y = d.getFullYear(); EP.m = d.getMonth(); EP.sel = fecha; EP.tab = "cal"; }
       navegar();
     };
+    // Desde Panel de control → «Por cobrar» se llega aquí con la lista abierta.
+    if (subRuta() === "cobrar") { history.replaceState(null, "", location.pathname + location.search + "#/inicio"); abrirCuadro("cobrar"); }
     main.onclick = (e) => {
+      const cuadro = e.target.closest("[data-cuadro]");
+      if (cuadro) return abrirCuadro(cuadro.dataset.cuadro);
       const tab = e.target.closest("[data-tab]");
       if (tab) { EP.tab = tab.dataset.tab; return navegar(); }
       const dia = e.target.closest("[data-dia]");
@@ -7302,7 +7365,7 @@
     const hastaPrev = iso(new Date(prevD.getFullYear(), prevD.getMonth(), Math.min(hoy.getDate(), new Date(y, m, 0).getDate())));
     const en7 = iso(sumarDias(hoy, 6));
     const leer = (k) => api.leerContenido(k).catch(() => null);
-    const [pedidos, abiertos, webNuevos, perfiles, productos, cupones, avisos, bloqueos, galeria, faq, quiz, historial, , ofertas] = await Promise.all([
+    const [pedidos, abiertos, webNuevos, perfiles, productos, cupones, avisos, bloqueos, galeria, faq, quiz, historial, , ofertas, fiados] = await Promise.all([
       api.listar("pedidos", { filtros: [["fecha_entrega", "gte", iniPrev], ["fecha_entrega", "lte", en7 > finMes ? en7 : finMes]] }),
       api.listar("pedidos", { filtros: [["estado", "in", ["pendiente", "preparacion", "listo"]]] }),
       api.listar("pedidos", { filtros: [["origen", "eq", "web"], ["web_revisado", "eq", false]] })
@@ -7314,6 +7377,7 @@
       api.listar("actividad", { orden: ["-creado"], limite: 5 }).catch(() => null),
       leerSecciones().catch(() => null),
       leer("ofertas"),
+      sinPagarEntregados(),
     ]);
     if (!vigente()) return;
 
@@ -7323,8 +7387,8 @@
     const mesA = entre(ini, hIso), mesP = entre(iniPrev, hastaPrev);
     const ventas = suma(mesA), ventasP = suma(mesP);
     const agendado = suma(entre(iso(sumarDias(hoy, 1)), finMes));
-    const porCobrar = abiertos.reduce((s, p) => s + saldo(p), 0);
-    const conSaldo = abiertos.filter((p) => saldo(p) > 0).length;
+    const conDeuda = fiados.concat(abiertos).filter((p) => saldo(p) > 0);
+    const porCobrar = conDeuda.reduce((s, p) => s + saldo(p), 0), conSaldo = conDeuda.length;
     const mesTxt = mesNombre(y, m).split(" ")[0];
     const mesPrevTxt = mesNombre(prevD.getFullYear(), prevD.getMonth()).split(" ")[0];
     const vis = productos.filter((p) => p.visible);
@@ -7472,7 +7536,7 @@
       '<div class="tl-metricas tl-rs-kpis">' +
       kpi("Vendido en " + mesTxt, esc(plata(ventas)), deltaHtml(ventas, ventasP, mesPrevTxt + " a la fecha"), agendado ? "+ " + plata(agendado) + " agendado este mes" : "", "#/reportes/mes", true) +
       kpi("Pedidos del mes", String(mesA.length), deltaHtml(mesA.length, mesP.length, mesPrevTxt + " a la fecha"), "", "#/reportes/mes") +
-      kpi("Por cobrar", esc(plata(porCobrar)), "", conSaldo ? plural(conSaldo, "pedido abierto con saldo", "pedidos abiertos con saldo") : "Todo cobrado", "#/inicio", false, porCobrar ? "tl-neg" : "") +
+      kpi("Por cobrar", esc(plata(porCobrar)), "", conSaldo ? plural(conSaldo, "pedido con saldo", "pedidos con saldo") : "Todo cobrado", "#/inicio/cobrar", false, porCobrar ? "tl-neg" : "") +
       "</div>" +
       htmlMeta() +
 

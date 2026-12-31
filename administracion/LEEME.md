@@ -295,7 +295,9 @@ Cuando un cliente pulsa el botón de WhatsApp en la **boleta** de la portada, en
    - **Apagar una categoría completa:** junto al título de cada categoría (por ejemplo, Navidad) hay un interruptor. Apagada, ninguno de sus productos se muestra en la página, aunque cada uno siga marcado «En vitrina». Al encenderla vuelven todos como estaban.
    - **Crear una categoría nueva:** botón **Nueva categoría** (arriba, junto a «Nuevo producto»). Pide el nombre y un emoji opcional. La categoría aparece en la vitrina como una fila nueva, después de las de siempre, en cuanto tenga al menos un producto visible. Una categoría creada por el equipo se puede eliminar mientras no tenga productos. (Necesita haber ejecutado el `supabase.sql` actualizado.)
 
-**Calendario de pedidos:** el color de cada día es más intenso mientras más pedidos tiene. Cada pedido lleva un ícono de pago: ✓ verde = pagado, círculo a medias naranjo = abonado (pagó una parte), círculo rojo vacío = no pagado. La leyenda está debajo del calendario.
+**Cuadros de Inicio:** al tocarlos se ve de dónde sale cada número: **Entregas hoy** y **Próximos 7 días** abren esos pedidos; **Por cobrar**, los que tienen saldo (primero los entregados sin pagar, que también se suman, y luego los por entregar); **Resultado del mes** lleva al reporte del mes.
+
+**Calendario de pedidos:** el fondo café de cada día es más intenso mientras más pedidos tiene, y cada pedido lleva el color de las listas: amarillo = por entregar, verde = pagado y entregado, rojo = entregado sin pagar. En el teléfono se ven como puntos de esos colores. En computador y tablet, cada pedido lleva un ícono de pago: ✓ verde = pagado, círculo a medias naranjo = abonado (pagó una parte), círculo rojo vacío = no pagado. La leyenda está debajo del calendario.
 
 ## Ruta del día
 En **Inicio → Ruta del día** (o desde el aviso en Inicio) se ordenan los despachos del día para hacer el menor recorrido posible, respetando las horas comprometidas.
