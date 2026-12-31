@@ -2849,7 +2849,7 @@ a.resena-autor:hover{color:var(--gold-deep);}
   flex:none; width:26px; height:26px; display:grid; place-items:center; border-radius:50%;
   background:#28110A; color:#FFE38A; font:700 0.8rem var(--font-body);
 }
-.cart-campo{display:flex; flex-direction:column; gap:5px; min-width:0;}
+.cart-campo{display:flex; flex-direction:column; justify-content:flex-end; gap:5px; min-width:0;}
 .cart-campo--ancho{grid-column:1 / -1;}
 .cart-campo > span{font-size:0.78rem; font-weight:600; color:var(--espresso-soft);}
 .cart-campo input,
@@ -2865,6 +2865,14 @@ a.resena-autor:hover{color:var(--gold-deep);}
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2328110A' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat:no-repeat; background-position:right 12px center; background-size:18px;
 }
+/* La fecha mide y se alinea igual que la hora: sin esto iPhone y iPad le dan su propio ancho y se monta sobre el cuadro de al lado. */
+.cart-campo input[type=date]{-webkit-appearance:none; appearance:none; display:block; max-width:100%; margin:0; line-height:43px; padding-top:0; padding-bottom:0; text-align:left;}
+.cart-campo input[type=date]::-webkit-date-and-time-value{margin:0; text-align:left;}
+.cart-campo input[type=date]::-webkit-calendar-picker-indicator{margin-left:auto; cursor:pointer;}
+@supports (-webkit-touch-callout:none){   /* solo iPhone y iPad */
+  .cart-campo input[type=date].is-vacia::before{content:"Elegir…";}
+  .cart-campo input[type=date].is-vacia::-webkit-date-and-time-value{display:none;}
+}
 .cart-campo input::placeholder, .cart-cupon-fila input::placeholder{color:#A9987F;}
 .cart-campo input:focus,
 .cart-campo select:focus,
@@ -2872,7 +2880,7 @@ a.resena-autor:hover{color:var(--gold-deep);}
 .cart-campo.is-error input, .cart-campo.is-error select{border-color:#C0392B; box-shadow:0 0 0 3px rgba(192,57,43,0.14);}
 
 /* Retiro o despacho: dos tarjetas */
-.cart-entrega{grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+.cart-entrega{grid-column:1 / -1; display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); gap:10px;}
 .cart-entrega label{
   position:relative; display:flex; align-items:center; gap:10px; min-height:62px; padding:10px 12px;
   border:1.5px solid #E3D6BA; border-radius:16px; background:#fff; color:var(--espresso);
@@ -2901,7 +2909,7 @@ a.resena-autor:hover{color:var(--gold-deep);}
 .cart-placa-op{position:relative; display:flex; align-items:center; gap:10px; min-height:62px; padding:10px 12px; color:var(--espresso); font-size:0.93rem; font-weight:600; cursor:pointer;}
 .cart-placa-op input{position:absolute; opacity:0; width:1px; height:1px;}
 .cart-placa-ico{flex:none; width:25px; height:25px; color:var(--gold-deep);}
-.cart-placa-op span{flex:1; min-width:0; line-height:1.3; text-wrap:balance;}
+.cart-placa-op span{flex:1; min-width:0; line-height:1.3; white-space:nowrap;}
 .cart-placa-op small{display:block; margin-top:1px; font-size:0.73rem; font-weight:400; opacity:0.78;}
 .cart-placa-op b{flex:none; font-weight:700;}
 .cart-placa-check{flex:none; width:22px; height:22px; display:grid; place-items:center; border:1.5px solid #CDBB93; border-radius:7px; background:#fff;}
@@ -2985,6 +2993,9 @@ a.cart-btn{text-decoration:none;}
 .cart-datos-error{animation:cartSuave 0.25s var(--ease) both; margin:0 0 10px; padding:9px 13px; border-radius:12px; background:#FCECEE; color:#A3263A; font-size:0.86rem; font-weight:500;}
 .cart-consulta{display:flex; align-items:center; justify-content:center; min-height:40px; margin-top:9px; padding:8px 14px; border-radius:999px; background:#1F7A45; color:#fff; font-weight:600; text-align:center; text-decoration:none;}
 .cart-consulta:hover{background:#19663A;}
+/* Fecha con menos de 36 horas: no se puede pedir ni pagar, solo consultar */
+.cart-panel.is-corta .cart-acciones, .cart-panel.is-corta .cart-pago-nota{display:none;}
+.cart-panel.is-corta .cart-total{margin-bottom:0;}
 @media (max-height:740px){
   .cart-pie{padding-top:10px; padding-bottom:calc(9px + env(safe-area-inset-bottom));}
   .cart-total{margin-bottom:8px;}
@@ -2997,6 +3008,7 @@ a.cart-btn{text-decoration:none;}
   .cart-pago-nota{font-size:0.7rem;}
   .cart-placa-op{gap:8px;}
   .cart-placa-ico{display:none;}
+  .cart-campo input[type=date]::-webkit-calendar-picker-indicator{margin-left:0; padding:0;}
   .cart-campo input[type=date]{padding-left:9px; padding-right:6px; letter-spacing:-0.03em;}
 }
 /* con el teclado abierto o pantallas bajas, el pie ocupa menos */

@@ -168,7 +168,7 @@ a{color:var(--oro-2);}
 .tl-form select{background-image:linear-gradient(45deg, transparent 50%, var(--suave) 50%), linear-gradient(135deg, var(--suave) 50%, transparent 50%); background-position:calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size:5px 5px; background-repeat:no-repeat; padding-right:34px;}
 .tl-form textarea{min-height:84px; resize:vertical;}
 .tl-form input:focus, .tl-form select:focus, .tl-form textarea:focus, .tl-input:focus{outline:none; border-color:var(--oro); box-shadow:0 0 0 3px rgba(217,169,79,0.22);}
-.tl-fila{display:grid; gap:12px; grid-template-columns:1fr 1fr;}
+.tl-fila{display:grid; gap:12px; grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);}
 .tl-fila--3{grid-template-columns:1fr 1fr 1fr;}
 .tl-error{background:#FCECEE; color:var(--rojo); border:1px solid #F1C6CC; padding:10px 12px; border-radius:12px; font-size:0.88rem;}
 .tl-ok{background:#E9F5EE; color:var(--verde); border:1px solid #C5E3D1; padding:10px 12px; border-radius:12px; font-size:0.88rem;}
@@ -2316,6 +2316,8 @@ button.tl-item:hover, .tl-podio-item:hover{transform:translateY(-2px); box-shado
 }
 /* Los campos en pareja (fecha y hora) se encogen en vez de salirse */
 .tl-form .tl-campo{min-width:0;}
+.tl-form input[type=date], .tl-form input[type=time]{display:block; height:46px; margin:0; text-align:left;}
+.tl-form input[type=date]::-webkit-date-and-time-value, .tl-form input[type=time]::-webkit-date-and-time-value{margin:0; text-align:left;}
 .tl-form .tl-campo input, .tl-form .tl-campo select, .tl-form .tl-campo textarea{min-width:0; max-width:100%;}
 @media (max-width:360px){ .tl-comp-acc .tl-btn{padding:10px 3px; font-size:0.8rem; gap:4px; white-space:nowrap;} }
 /* Dos botones juntos: si no caben, uno debajo del otro */

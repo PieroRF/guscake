@@ -1106,6 +1106,7 @@ function renderCart() {
   document.getElementById("cartTotalTxt").textContent = envio && !envio.costo ? "Total sin despacho" : "Total";
   document.getElementById("cartCheckoutTxt").textContent = envio && envio.otra ? "Consultar por WhatsApp" : "Confirmar por WhatsApp";
   mostrarPagoEnLinea();
+  revisarAnticipacion();
   if (cuponCarrito && !desc && total < (cuponCarrito.minimo || 0)) mensajeCupon(`El cupón ${cuponCarrito.codigo} aplica en compras desde ${clp(cuponCarrito.minimo)}.`);
   else if (cuponCarrito && desc) mensajeCupon(`Cupón ${cuponCarrito.codigo} aplicado: ${cuponCarrito.tipo === "monto" ? clp(cuponCarrito.valor) : cuponCarrito.valor + "%"} de descuento.`, true);
 }
@@ -1274,14 +1275,19 @@ function fechaMinima() {
   if (d > new Date(d.getFullYear(), d.getMonth(), d.getDate(), HORA_APERTURA)) d.setDate(d.getDate() + 1);
   return fechaISO(d);
 }
-// Primer día en que de verdad se entrega: sin domingos ni días bloqueados.
-function primeraEntrega() {
-  const [a, m, d] = fechaMinima().split("-").map(Number);
-  for (let i = 0; i < 120; i++) {
-    const x = new Date(a, m - 1, d + i), iso = fechaISO(x);
-    if (x.getDay() !== 0 && !(window.GC_SITIO && GC_SITIO.avisoBloqueo && GC_SITIO.avisoBloqueo(iso))) return iso;
-  }
-  return fechaMinima();
+// ¿La fecha elegida tiene menos anticipación que la mínima? (los cursos no llevan fecha)
+function fechaCorta() {
+  const f = campoCarrito("fecha").value;
+  return !!f && f >= fechaISO(new Date()) && f < fechaMinima() && Object.keys(cart).length > 0 && !soloCursos();
+}
+// Mientras la fecha sea muy próxima no se puede pedir ni pagar: el aviso queda fijo y sus
+// botones se cambian por «Consultar por WhatsApp» (.is-corta en style.css).
+function revisarAnticipacion() {
+  const corta = fechaCorta(), antes = cartPanel.classList.contains("is-corta");
+  cartPanel.classList.toggle("is-corta", corta);
+  if (corta) errorAnticipacion(false);
+  else if (antes) errorCarrito("");
+  return corta;
 }
 const horaCarrito = () => { const h = campoCarrito("hora"); return h && /^\d/.test(h.value) ? h.value : ""; };
 function campoCarrito(nombre) { return cartDatos.elements[nombre]; }
@@ -1413,6 +1419,7 @@ function guardarDatosCliente() {
 })();
 cartDatos.addEventListener("change", (e) => {
   if (e.target.name === "cupon") return;
+  if (e.target.name === "fecha") { marcarFechaVacia(); revisarAnticipacion(); }
   // Si en «Otra comuna» escriben una que sí tiene tarifa, se elige de la lista.
   if (e.target.name === "otra_comuna") {
     const conocida = GC_DESPACHO.comunaDe("x, " + e.target.value);
@@ -1423,35 +1430,43 @@ cartDatos.addEventListener("change", (e) => {
     const [a, m, d] = e.target.value.split("-").map(Number);
     if (new Date(a, m - 1, d).getDay() === 0) {
       e.target.value = "";
+      marcarFechaVacia(); revisarAnticipacion();
       return errorCarrito("Los domingos no hacemos entregas. Elige otro día.", e.target);
     }
     const bloqueo = window.GC_SITIO && GC_SITIO.avisoBloqueo ? GC_SITIO.avisoBloqueo(e.target.value) : "";
     if (bloqueo) {
       e.target.value = "";
+      marcarFechaVacia(); revisarAnticipacion();
       return errorCarrito(bloqueo, e.target);
     }
-    if (e.target.value < fechaMinima()) return errorAnticipacion();
+    if (e.target.value < fechaISO(new Date())) return errorAnticipacion();
   }
   errorCarrito("");
   guardarDatosCliente();
+  revisarAnticipacion();
 });
 cartDatos.addEventListener("submit", (e) => e.preventDefault());
+// En iPhone y iPad una fecha sin elegir se ve como un cuadro en blanco: ahí se muestra «Elegir…».
+function marcarFechaVacia() { campoCarrito("fecha").classList.toggle("is-vacia", !campoCarrito("fecha").value); }
+campoCarrito("fecha").addEventListener("input", marcarFechaVacia);
+window.addEventListener("pageshow", marcarFechaVacia);
+marcarFechaVacia();
 
-function errorCarrito(texto, campo) {
+function errorCarrito(texto, campo, enfocar = true) {
   cartDatosError.textContent = texto;
   cartDatosError.hidden = !texto;
   cartDatos.querySelectorAll(".is-error").forEach((x) => x.classList.remove("is-error"));
   if (campo) {
     campo.closest(".cart-campo")?.classList.add("is-error");
-    campo.focus();
+    if (enfocar) campo.focus();
   }
   return false;
 }
 // Fecha con menos anticipación que la mínima: se explica y se ofrece consultar por WhatsApp.
-function errorAnticipacion(desde) {
+function errorAnticipacion(enfocar = true) {
   const fecha = campoCarrito("fecha").value;
   if (fecha < fechaISO(new Date())) return errorCarrito("La fecha de entrega ya pasó. Elige otra.", campoCarrito("fecha"));
-  errorCarrito(`Los pedidos se hacen con al menos ${HORAS_ANTICIPACION} horas de anticipación: desde el ${fechaTexto(desde || primeraEntrega()).toLowerCase()}. ¿Lo necesitas antes? Consúltanos.`, campoCarrito("fecha"));
+  errorCarrito(`Los pedidos se hacen con al menos ${HORAS_ANTICIPACION} horas de anticipación. ¿Lo necesitas antes? Consúltanos.`, campoCarrito("fecha"), enfocar);
   const envio = despachoCarrito(), placa = placaCarrito(), nombre = nombreCarrito();
   const texto = ["¡Hola! Quiero consultar si alcanzan a preparar este pedido:", "",
     ...Object.values(cart).map((it) => `• ${it.qty}x ${it.name} (${it.label})`),
@@ -1465,6 +1480,7 @@ function errorAnticipacion(desde) {
 function validarDatosCarrito() {
   const fecha = campoCarrito("fecha").value;
   const cursos = soloCursos();
+  if (revisarAnticipacion()) return false;   // lo primero: con menos de 36 horas no se pide, se consulta
   if (campoCarrito("nombres").value.trim().length < 2) return errorCarrito("Escribe tus nombres para agendar el pedido.", campoCarrito("nombres"));
   if (campoCarrito("apellidos").value.trim().length < 2) return errorCarrito("Escribe tus apellidos para agendar el pedido.", campoCarrito("apellidos"));
   if (cursos) { errorCarrito(""); return true; }   // un curso no tiene fecha ni entrega
@@ -1629,7 +1645,7 @@ document.getElementById("cartPagar").addEventListener("click", async () => {
     return errorCarrito("Para pagar en línea escribe tu correo: ahí te llegará el comprobante del pago.", campoCarrito("correo"));
   }
   if (!soloCursos() && campoCarrito("fecha").value < pagoEnLinea.desde) {
-    return errorAnticipacion(pagoEnLinea.desde);
+    return errorAnticipacion();
   }
   guardarDatosCliente();
   const subtotal = items.reduce((s, it) => s + it.price * it.qty, 0);
