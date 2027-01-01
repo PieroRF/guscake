@@ -5,3 +5,12 @@
 /administracion/productos-iniciales.sql
 /administracion/funcion-avisos-pedidos.ts
 /administracion/funcion-pagos.ts
+
+# Guías, plantillas y herramientas internas: quedan en la carpeta, pero no se publican
+/SEO.md
+/LEGAL.md
+/herramientas
+/banqueteria-catering/LEEME.md
+/banqueteria-catering/banqueteria.csv
+/banqueteria-catering/img/LEEME.txt
+/video/LEEME.txt
